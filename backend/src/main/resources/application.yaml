@@ -30,6 +30,15 @@ app:
     secret: ${JWT_SECRET}
     expiration: ${JWT_EXPIRATION:PT1H}
     issuer: ingat-lah
+  cookie:
+    # Auth + CSRF cookies are HTTPS-only. Browsers treat http://localhost as secure, so true works locally too.
+    secure: ${COOKIE_SECURE:true}
+
+springdoc:
+  swagger-ui:
+    # Swagger UI reads the XSRF-TOKEN cookie and sends X-XSRF-TOKEN, so "Try it out" works with CSRF on.
+    csrf:
+      enabled: true
 
 logging:
   level:

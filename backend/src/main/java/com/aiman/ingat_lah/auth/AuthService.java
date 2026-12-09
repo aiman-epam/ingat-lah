@@ -6,5 +6,5 @@ public interface AuthService {
 
     UserResponse register(RegisterRequest request);
 
-    AuthResponse login(LoginRequest request);
+    LoginResult login(LoginRequest request);
 }

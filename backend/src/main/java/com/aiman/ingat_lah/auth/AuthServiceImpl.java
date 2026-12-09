@@ -2,6 +2,7 @@ package com.aiman.ingat_lah.auth;
 
 import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.security.AuthUser;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
 import com.aiman.ingat_lah.user.User;
@@ -24,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    private static final String TOKEN_TYPE = "Bearer";
     // @Size counts characters; BCrypt's limit is bytes, so multi-byte passwords need this extra check.
     private static final int BCRYPT_MAX_BYTES = 72;
 
@@ -54,15 +54,18 @@ public class AuthServiceImpl implements AuthService {
 
     /** Bad credentials throw {@code BadCredentialsException}, which the exception handler turns into a 401. */
     @Override
-    public AuthResponse login(LoginRequest request) {
+    @Transactional(readOnly = true)
+    public LoginResult login(LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password()));
-        AuthUser user = (AuthUser) authentication.getPrincipal();
+        AuthUser authUser = (AuthUser) authentication.getPrincipal();
+        User user = userRepository.findById(authUser.id())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        log.info("User {} logged in", user.id());
-        return new AuthResponse(
-                tokenProvider.generateToken(user),
-                TOKEN_TYPE,
-                tokenProvider.expiration().toSeconds());
+        log.info("User {} logged in", user.getId());
+        return new LoginResult(
+                tokenProvider.generateToken(authUser),
+                tokenProvider.expiration(),
+                userMapper.toResponse(user));
     }
 }

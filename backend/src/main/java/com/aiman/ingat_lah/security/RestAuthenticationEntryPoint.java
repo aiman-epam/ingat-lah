@@ -4,7 +4,6 @@ import com.aiman.ingat_lah.common.ResponseUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -14,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/** 401 from the filter chain (no token, bad token, expired token), in the {@link ResponseUtil} shape. */
+/** 401 from the filter chain (no cookie, bad token, expired token), in the {@link ResponseUtil} shape. */
 @Component
 @RequiredArgsConstructor
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
@@ -31,7 +30,6 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
         String message = reason != null ? reason.toString() : DEFAULT_MSG;
 
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         jsonMapper.writeValue(response.getOutputStream(), ResponseUtil.createErrorResponse(message));
