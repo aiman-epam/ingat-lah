@@ -1,0 +1,140 @@
+package com.aiman.ingat_lah.common.exception;
+
+import com.aiman.ingat_lah.common.ResponseUtil;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
+import org.springframework.validation.ObjectError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * The only place where exceptions become HTTP responses. Every body is a {@link ResponseUtil}.
+ * <p>
+ * Extends {@link ResponseEntityExceptionHandler} so Spring MVC's own exceptions (malformed JSON,
+ * unknown URL, wrong method, type mismatch, ...) keep their correct status codes instead of falling
+ * through to the generic 500 handler.
+ */
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final String VALIDATION_FAILED_MSG = "Validation failed";
+    private static final String INTERNAL_ERROR_MSG = "An unexpected error occurred";
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ResponseUtil> handleNotFound(ResourceNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ResponseUtil> handleForbidden(ForbiddenException ex) {
+        return error(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ResponseUtil> handleConflict(ConflictException ex) {
+        return error(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ResponseUtil> handleBadRequest(BadRequestException ex) {
+        return error(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    /** Safety net for constraint violations the service layer did not catch first (e.g. a race on a unique key). */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ResponseUtil> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        return error(HttpStatus.CONFLICT, "Request conflicts with existing data");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ResponseUtil> handleUnexpected(Exception ex) {
+        log.error("Unhandled exception", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ResponseUtil.createErrorResponse(INTERNAL_ERROR_MSG));
+    }
+
+    /** {@code @Valid @RequestBody} failures: field name to message, returned in {@code data}. */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+                                                                  HttpHeaders headers,
+                                                                  HttpStatusCode status,
+                                                                  WebRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
+            errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
+        }
+        for (ObjectError globalError : ex.getBindingResult().getGlobalErrors()) {
+            errors.putIfAbsent(globalError.getObjectName(), globalError.getDefaultMessage());
+        }
+        log.warn("Validation failed: {}", errors);
+        return ResponseEntity.status(status)
+                .headers(headers)
+                .body(ResponseUtil.createErrorResponse(VALIDATION_FAILED_MSG, errors));
+    }
+
+    /** Validation failures on {@code @RequestParam}/{@code @PathVariable} constraints. */
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
+                                                                            HttpHeaders headers,
+                                                                            HttpStatusCode status,
+                                                                            WebRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        ex.getParameterValidationResults().forEach(result -> {
+            String name = result.getMethodParameter().getParameterName();
+            result.getResolvableErrors().forEach(error -> errors.putIfAbsent(name, error.getDefaultMessage()));
+        });
+        log.warn("Validation failed: {}", errors);
+        return ResponseEntity.status(status)
+                .headers(headers)
+                .body(ResponseUtil.createErrorResponse(VALIDATION_FAILED_MSG, errors));
+    }
+
+    /** Every other Spring MVC exception: keep Spring's status, swap the ProblemDetail body for ResponseUtil. */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(Exception ex,
+                                                             Object body,
+                                                             HttpHeaders headers,
+                                                             HttpStatusCode statusCode,
+                                                             WebRequest request) {
+        String message;
+        if (statusCode.is5xxServerError()) {
+            log.error("Spring MVC error", ex);
+            message = INTERNAL_ERROR_MSG;
+        } else {
+            log.warn("Request rejected ({}): {}", statusCode.value(), ex.getMessage());
+            message = detailOf(ex, body);
+        }
+        return ResponseEntity.status(statusCode)
+                .headers(headers)
+                .body(ResponseUtil.createErrorResponse(message));
+    }
+
+    /** Spring's own 4xx messages are safe to show (e.g. "No static resource api/foo."). */
+    private static String detailOf(Exception ex, Object body) {
+        ProblemDetail problem = body instanceof ProblemDetail pd ? pd
+                : ex instanceof ErrorResponse errorResponse ? errorResponse.getBody()
+                : null;
+        return problem != null && problem.getDetail() != null ? problem.getDetail() : ResponseUtil.FAILED_MSG;
+    }
+
+    private ResponseEntity<ResponseUtil> error(HttpStatus status, String message) {
+        log.warn("Request rejected ({}): {}", status.value(), message);
+        return ResponseEntity.status(status).body(ResponseUtil.createErrorResponse(message));
+    }
+}
