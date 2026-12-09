@@ -10,24 +10,38 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.time.LocalDate;
 
+/**
+ * Soft-deleted: {@link SQLRestriction} hides rows with {@code deleted_at} set from every query, including
+ * {@code findById}. {@link SQLDelete} turns an accidental {@code repository.delete()} into a soft delete too,
+ * so rows are never removed. The normal path is {@link #markDeleted(Instant)}.
+ * <p>
+ * Status, completion and deletion have no setters: they change only through the methods below,
+ * so {@code status} and {@code completedAt} can't get out of sync.
+ */
 @Getter
 @Setter
 @Entity
 @Table(name = "tasks")
+@SQLRestriction("deleted_at IS NULL")
+@SQLDelete(sql = "UPDATE tasks SET deleted_at = now() WHERE id = ?")
 public class Task extends BaseEntity {
 
     @Column(name = "title", nullable = false, length = 200)
     private String title;
 
-    @Column(name = "description", columnDefinition = "text")
+    @Column(name = "description", length = 2000)
     private String description;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private TaskStatus status = TaskStatus.TODO;
@@ -40,13 +54,35 @@ public class Task extends BaseEntity {
     private LocalDate dueDate;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "owner_id", nullable = false)
+    @JoinColumn(name = "owner_id", nullable = false, updatable = false)
     private User owner;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "assignee_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "assignee_id", nullable = false)
     private User assignee;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "completed_at")
     private Instant completedAt;
+
+    @Setter(AccessLevel.NONE)
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    /** {@code completedAt} is set when the task becomes DONE and cleared when it leaves DONE. */
+    public void changeStatus(TaskStatus newStatus, Instant now) {
+        if (newStatus == status) {
+            return;
+        }
+        this.status = newStatus;
+        this.completedAt = newStatus == TaskStatus.DONE ? now : null;
+    }
+
+    public boolean isCompleted() {
+        return status == TaskStatus.DONE;
+    }
+
+    public void markDeleted(Instant now) {
+        this.deletedAt = now;
+    }
 }
