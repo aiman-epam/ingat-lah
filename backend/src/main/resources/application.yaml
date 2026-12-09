@@ -24,6 +24,13 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+app:
+  jwt:
+    # Base64-encoded HMAC-SHA key, at least 256 bits. No default on purpose.
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION:PT1H}
+    issuer: ingat-lah
+
 logging:
   level:
     com.aiman.ingat_lah: INFO
