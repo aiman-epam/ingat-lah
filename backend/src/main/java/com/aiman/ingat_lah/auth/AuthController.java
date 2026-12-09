@@ -38,11 +38,15 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ResponseUtil> login(@Valid @RequestBody LoginRequest request,
-                                              HttpServletRequest httpRequest,
-                                              HttpServletResponse httpResponse) {
+    public ResponseEntity<ResponseUtil> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
         LoginResult result = authService.login(request);
+
         authCookieManager.writeLoginCookies(result.accessToken(), result.expiresIn(), httpRequest, httpResponse);
+
         return ResponseEntity.ok(ResponseUtil.success(
                 new LoginResponse(result.user(), result.expiresIn().toSeconds())));
     }
