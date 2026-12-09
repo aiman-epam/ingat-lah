@@ -85,7 +85,7 @@ This feeds the README section on why we chose each tool.
 | Secrets in logs | Records with passwords override `toString()`. `AuthUser.toString()` hides the hash. The aspect never logs arguments | Defense in depth: one careless `log.info("{}", request)` shouldn't leak a password | Relying on "nobody will log that" |
 
 ### Not done yet (on purpose)
-- No refresh tokens or server-side revocation (logout was added in the revision, but it only clears the cookie). A token is valid until it expires (1h). Revocation would need a
+- No refresh tokens or server-side revocation *(done later: see "Slice 2 refresh tokens")*. Revocation would need a
   denylist or short-lived access tokens plus refresh tokens.
 - No CORS config. The Angular dev server can use a proxy to `/api`. If the frontend calls the API from another
   origin, we'll add `CorsConfigurationSource` with an allowed-origins env var.
@@ -136,5 +136,57 @@ cross-origin URLs.
 ### Trade-offs to remember
 - **Non-browser clients** (curl, Postman, mobile apps) now need a cookie jar and must send `X-XSRF-TOKEN` taken
   from the `XSRF-TOKEN` cookie. If a mobile app is added later, it may want a separate Bearer-token flow.
-- Logout clears the cookie but doesn't revoke the JWT. A copied token stays valid until it expires. That's
+- Logout clears the cookie but doesn't revoke the JWT *(later: logout now revokes the refresh token, and the access token lives 15 min)*. A copied token stays valid until it expires. That's
   acceptable because the cookie is HttpOnly, but a denylist would be needed for "log out everywhere".
+
+---
+
+## Slice 2 refresh tokens
+
+### What we built
+- The access token (JWT, `access_token` cookie) now lasts **15 minutes** instead of 1 hour.
+- **Refresh token:** 32 random bytes from `SecureRandom`, base64url-encoded, in an HttpOnly `refresh_token`
+  cookie with `Path=/api/auth`, so the browser only sends it to the auth endpoints. Lifetime is **7 days**,
+  and each refresh issues a new 7-day token, so active users stay logged in.
+- Migration **V2** adds the `refresh_tokens` table. It stores only the SHA-256 hash, plus `family_id`,
+  `expires_at`, `revoked_at` and `revoked_reason`.
+- `POST /api/auth/refresh` (public, CSRF-protected) swaps the refresh token for a new access token and a new
+  refresh token. On failure it returns 401 and clears both cookies.
+- **Rotation:** every refresh token works once. Using it revokes it (`ROTATED`) and creates the next one in the
+  same family.
+- **Reuse detection:** if a rotated token comes back after the grace window, the whole family is revoked
+  (`REUSE_DETECTED`) and a warning is logged. The legitimate user then has to log in again.
+- **Grace window (10s):** a token rotated less than 10s ago is still accepted once more, as long as its
+  family is still alive. That way two tabs or parallel 401s refreshing together don't trigger reuse detection.
+- `POST /api/auth/logout` now revokes the family (`LOGOUT`) on the server as well as clearing the cookies.
+- A nightly job (`RefreshTokenCleanupJob`, 03:00) deletes expired rows.
+- New `UnauthorizedException` → 401, alongside the four custom exceptions from the brief.
+
+### Flow for the Angular app
+- **On any 401** from a normal API call: call `POST /api/auth/refresh` **once**, then retry the original request.
+  Don't rely on the 401 message. The access cookie's lifetime matches the token's, so after expiry the browser
+  stops sending it and the message is "Authentication required", not "Token has expired".
+- **Run only one refresh at a time** in the interceptor (one shared promise). The grace window covers races
+  between tabs, not a client that keeps retrying.
+- **If refresh returns 401**, send the user to the login page.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Token format | Opaque random value, not a JWT | Revocation, rotation and reuse detection all need a server-side record, which cancels out the JWT's "no lookup" advantage. Same approach as Google, Auth0, Okta and Spring Authorization Server | JWT refresh token (can't be revoked unless it's also stored, at which point the signature adds nothing) |
+| Storage | SHA-256 hex hash | A DB leak doesn't reveal usable tokens. A fast hash is safe because the input is 256 random bits, not a guessable password, and it lets us look a token up by its hash | BCrypt (needless cost, and its random salt rules out lookup by hash). Plain text (a DB leak becomes a session leak) |
+| Rotation + families | Single use. Reusing a rotated token revokes the family | This is the OAuth 2.0 Security BCP (RFC 9700) recommendation for browser clients. Whichever side refreshes second (attacker or victim) exposes the theft | Reusable refresh tokens (a stolen one works silently for 7 days) |
+| Grace window | 10s, only while the family has an active token | Without it, two tabs whose access tokens expire together would log the user out (we reproduced this: parallel refreshes now both return 200). The "family still active" check stops a replay from undoing a logout | No grace (logs users out at random). A longer window (gives an attacker more room) |
+| Concurrency | `PESSIMISTIC_WRITE` lock on the token row | Two refreshes with the same token run one after the other, so the second sees the first one's rotation instead of both "winning" | Optimistic locking (needs a `version` column plus retry logic) |
+| Revocation survives the error | `rotate()` uses `@Transactional(noRollbackFor = UnauthorizedException.class)` | Reuse detection revokes the family and then throws. A normal rollback would undo the revocation | Revoking in a separate `REQUIRES_NEW` transaction (more moving parts) |
+| Lifetimes | Access 15 min, refresh 7 days, renewed on each refresh | A stolen access token is useful for at most 15 minutes. The refresh token can be revoked, so it can live longer | A fixed 7-day maximum regardless of activity (forces a weekly re-login. Could be added later as a family `max_expires_at`) |
+| Refresh cookie path | `/api/auth` | Sent only to refresh and logout, not to every API call. Less exposure in logs and proxies | `/api` (sent with every request for no reason) |
+| CSRF on refresh | Protected, and the CSRF token isn't rotated on refresh | A cross-site refresh would only replace the victim's cookies, but protecting it is consistent. Rotation stays tied to login and logout | Exempting `/refresh` |
+| Cleanup | Daily `@Scheduled` DELETE of expired rows | Expired tokens are useless, even for reuse detection (they're rejected as expired anyway). Safe to run on several instances | No cleanup (the table grows forever). A DB-side job (`pg_cron`) |
+
+### Not done (on purpose)
+- **"Log out everywhere"** (revoke all of a user's families). The table supports it; it would be one repository
+  method plus an endpoint.
+- **A device/session list for the user** (needs a user-agent or label column).
+- **An absolute session limit** (e.g. re-login after 30 days even if active).
