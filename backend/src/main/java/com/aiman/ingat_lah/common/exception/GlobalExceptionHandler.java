@@ -9,6 +9,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.validation.ObjectError;
@@ -57,6 +60,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 ex.getMessage()
         );
+    }
+
+    /** Thrown inside controllers/services (e.g. wrong password at login). Filter-chain 401s go through the entry point. */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ResponseUtil> handleAuthentication(AuthenticationException ex) {
+        String message = ex instanceof BadCredentialsException ? "Invalid email or password" : "Authentication failed";
+        return error(HttpStatus.UNAUTHORIZED, message);
+    }
+
+    /** Thrown inside controllers/services (e.g. method security). Filter-chain 403s go through the access denied handler. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ResponseUtil> handleAccessDenied(AccessDeniedException ex) {
+        return error(HttpStatus.FORBIDDEN, "Access denied");
     }
 
     /** Safety net for constraint violations the service layer did not catch first (e.g. a race on a unique key). */
