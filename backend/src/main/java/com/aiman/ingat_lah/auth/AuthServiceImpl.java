@@ -1,8 +1,11 @@
 package com.aiman.ingat_lah.auth;
 
+import com.aiman.ingat_lah.auth.refresh.RefreshTokenService;
+import com.aiman.ingat_lah.auth.refresh.RotatedRefreshToken;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
+import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthUser;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
 import com.aiman.ingat_lah.user.User;
@@ -17,6 +20,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 
@@ -33,6 +37,7 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider tokenProvider;
+    private final RefreshTokenService refreshTokenService;
 
     @Override
     @Transactional
@@ -52,9 +57,12 @@ public class AuthServiceImpl implements AuthService {
         return userMapper.toResponse(saved);
     }
 
-    /** Bad credentials throw {@code BadCredentialsException}, which the exception handler turns into a 401. */
+    /**
+     * Bad credentials throw {@code BadCredentialsException}, which the exception handler turns into a 401.
+     * Read-write transaction: login stores a new refresh token.
+     */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResult login(LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password()));
@@ -62,10 +70,34 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(authUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        String refreshToken = refreshTokenService.issue(user);
         log.info("User {} logged in", user.getId());
+        return toLoginResult(user, refreshToken);
+    }
+
+    /** Not transactional itself: {@code rotate} runs its own transaction so a reuse-triggered revocation is committed. */
+    @Override
+    public LoginResult refresh(String refreshToken) {
+        if (!StringUtils.hasText(refreshToken)) {
+            throw new UnauthorizedException("Refresh token is missing");
+        }
+        RotatedRefreshToken rotated = refreshTokenService.rotate(refreshToken);
+        return toLoginResult(rotated.user(), rotated.rawToken());
+    }
+
+    @Override
+    public void logout(String refreshToken) {
+        if (StringUtils.hasText(refreshToken)) {
+            refreshTokenService.revoke(refreshToken);
+        }
+    }
+
+    private LoginResult toLoginResult(User user, String refreshToken) {
         return new LoginResult(
-                tokenProvider.generateToken(authUser),
+                tokenProvider.generateToken(AuthUser.from(user)),
                 tokenProvider.expiration(),
+                refreshToken,
+                refreshTokenService.expiration(),
                 userMapper.toResponse(user));
     }
 }
