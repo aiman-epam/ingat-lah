@@ -190,3 +190,57 @@ cross-origin URLs.
   method plus an endpoint.
 - **A device/session list for the user** (needs a user-agent or label column).
 - **An absolute session limit** (e.g. re-login after 30 days even if active).
+
+---
+
+## Slice 3: Task CRUD (personal tasks)
+
+### What we built
+- Endpoints, all behind the JWT cookie and CSRF:
+  - `POST /api/tasks` (201)
+  - `GET /api/tasks/{id}`
+  - `PUT /api/tasks/{id}`
+  - `PATCH /api/tasks/{id}/complete`
+  - `DELETE /api/tasks/{id}` (soft delete)
+- Migration **V3**:
+  - adds `deleted_at`
+  - makes `assignee_id` `NOT NULL`, backfilling it from `owner_id`. The FK is recreated without V1's `ON DELETE SET NULL`, which contradicted `NOT NULL`
+  - limits `description` to `VARCHAR(2000)`, matching the API
+  - adds indexes on `status`, `priority` and `deleted_at`
+
+  The status/priority CHECKs and the `owner_id`/`assignee_id` indexes already existed in V1.
+- On create, the owner comes from the JWT and the assignee is set to the owner. The request has no owner, assignee or
+  status fields, so unknown JSON fields like `"assigneeId"` are simply ignored.
+- `Task` changes status, completion and deletion only through `changeStatus`, `markDeleted` and `isCompleted`.
+  `completedAt` is set when a task becomes `DONE` (via `PUT` or `/complete`) and cleared when it leaves `DONE`.
+  `/complete` on a task that is already done returns 200 and changes nothing.
+- `TaskResponse` shows the owner and assignee as `UserSummary {id, fullName}`. No email, no password hash.
+- Bad enum or wrongly typed values in a body (e.g. `"priority": "URGENT"`) now return 400 with a field error in
+  `data` (`"must be one of [LOW, MEDIUM, HIGH]"`), the same shape as validation errors. Malformed JSON stays a plain 400.
+- Tests: 8 service unit tests (Mockito, real MapStruct mapper) and 11 `@WebMvcTest` controller tests. The
+  controller tests run the app's real security chain (`WebMvcSecurityTestConfig`), so 401/403/CSRF behave as in
+  production.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| **Personal tasks first** | Only the owner can see or change a task. Teams come in a later slice | The smallest useful product: one user, their own list. It gets the core model, the access check and soft delete right before sharing adds membership, invites and roles. Personal tasks also stay private after teams arrive, so this mode never goes away | Building teams now (more schema and rules before anything works end to end). An "everyone sees everything" demo mode (would have to be removed later) |
+| **One access check** | `TaskServiceImpl.findAccessibleTask(taskId, userId)` is the only way a service method loads a task. It calls the only owner-filtered query (`findByIdAndOwnerId`) | When teams arrive, "owner, or member of the task's team" changes one method and one query, not every endpoint. Nothing else in the code compares `owner_id` | Checking `task.getOwner().getId().equals(userId)` in each method (easy to forget on a new endpoint). `@PreAuthorize` with SpEL (the rule moves into annotation strings, harder to test and change) |
+| **404 instead of 403** | Someone else's task, an unknown id and a deleted task all return the same 404 "Task not found" | A 403 confirms the id exists, which lets someone probe for other users' task ids. With 404, a caller can't tell "not yours" from "doesn't exist". GitHub does the same for private repositories | 403 for "exists but not yours" (more precise, but leaks existence. Was in the original issue text) |
+| **Soft delete** | `deleted_at` timestamp. Hibernate `@SQLRestriction("deleted_at IS NULL")` hides deleted rows from every entity query, including `findById`. `@SQLDelete` turns an accidental `repository.delete()` into a soft delete too | Task history (slice 5) must stay readable after a delete: "who deleted it, and when" is part of the history. Accidental deletes can be undone | Hard delete (history would lose its task, or need no FK). An `is_deleted` boolean (loses *when*). Hibernate 7 `@SoftDelete(strategy = TIMESTAMP)` (does the same, but hides the column from the entity, so code can't read `deletedAt`) |
+| **`assignee_id` as a column on `tasks`** | One `NOT NULL` FK to `users`, set to the owner for now | A task has exactly one assignee, so a column is the simplest correct model: one join, easy to index and filter ("assigned to me" in slice 4). In team mode the rule becomes "assignee must be the owner or a team member". That's a check in the service, not a schema change | A `task_assignees` join table (only needed for several assignees per task, which isn't a requirement). Leaving it `NULL` until teams (every reader would need null handling for a value that is always the owner today) |
+| Assignee `NOT NULL` now | V3 sets `NOT NULL` and removes `ON DELETE SET NULL` | The brief says the assignee is always set. The teams migration may relax this later if "unassigned" becomes a real state | Keeping V1's nullable column |
+| `PUT` for update | Full replacement of title, description, status, priority and due date. Omitting description or due date clears it | No ambiguity about whether `null` means "unchanged" or "clear". Status is in `PUT` so a task can move `TODO → IN_PROGRESS` | `PATCH` with partial fields (needs a way to tell "absent" from "null", e.g. `JsonNullable`) |
+| Status and completion rules | Live in the entity (`changeStatus`). Status has no setter | `PUT` and `/complete` can't disagree about `completedAt`, and MapStruct can't overwrite status by accident | Setting `completedAt` in each service method |
+| Response user fields | `UserSummary {id, fullName}` | Enough for a task card. Email stays private, which matters once team members see each other's tasks | Reusing `UserResponse` (would expose email) |
+
+### Kept from V1 (review)
+- `completed_at` stays, though it isn't in the slice 3 field list. It answers "when was this finished" without
+  reading history, and slice 4 can sort by it. Dropping it would need a new migration.
+
+### Known limits
+- `status` and `priority` each have their own index, as asked. On their own they help little (few distinct
+  values). Slice 4 should check real query plans, and may replace them with a partial composite index such as
+  `(owner_id, status) WHERE deleted_at IS NULL`.
+- Soft-deleted tasks can't be restored through the API, and nothing purges them.
