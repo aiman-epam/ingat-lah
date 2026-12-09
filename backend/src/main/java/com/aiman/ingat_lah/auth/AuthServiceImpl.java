@@ -65,7 +65,10 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public LoginResult login(LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
-                UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password()));
+                UsernamePasswordAuthenticationToken.unauthenticated(
+                        request.email(), request.password()
+                ));
+
         AuthUser authUser = (AuthUser) authentication.getPrincipal();
         User user = userRepository.findById(authUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
