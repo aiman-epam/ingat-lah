@@ -2,6 +2,7 @@ package com.aiman.ingat_lah.common.exception;
 
 import com.aiman.ingat_lah.common.ResponseUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -52,14 +53,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ResponseUtil> handleBadRequest(BadRequestException ex) {
-        return error(HttpStatus.BAD_REQUEST, ex.getMessage());
+        return error(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage()
+        );
     }
 
     /** Safety net for constraint violations the service layer did not catch first (e.g. a race on a unique key). */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ResponseUtil> handleDataIntegrity(DataIntegrityViolationException ex) {
-        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
-        return error(HttpStatus.CONFLICT, "Request conflicts with existing data");
+        log.warn(
+                "Data integrity violation: {}",
+                ex.getMostSpecificCause().getMessage()
+        );
+        return error(
+                HttpStatus.CONFLICT,
+                "Request conflicts with existing data"
+        );
     }
 
     @ExceptionHandler(Exception.class)
@@ -71,10 +81,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** {@code @Valid @RequestBody} failures: field name to message, returned in {@code data}. */
     @Override
-    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
-                                                                  HttpHeaders headers,
-                                                                  HttpStatusCode status,
-                                                                  WebRequest request) {
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request
+    ) {
         Map<String, String> errors = new LinkedHashMap<>();
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
             errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
@@ -90,10 +102,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Validation failures on {@code @RequestParam}/{@code @PathVariable} constraints. */
     @Override
-    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
-                                                                            HttpHeaders headers,
-                                                                            HttpStatusCode status,
-                                                                            WebRequest request) {
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request
+    ) {
         Map<String, String> errors = new LinkedHashMap<>();
         ex.getParameterValidationResults().forEach(result -> {
             String name = result.getMethodParameter().getParameterName();
@@ -107,17 +121,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Every other Spring MVC exception: keep Spring's status, swap the ProblemDetail body for ResponseUtil. */
     @Override
-    protected ResponseEntity<Object> handleExceptionInternal(Exception ex,
-                                                             Object body,
-                                                             HttpHeaders headers,
-                                                             HttpStatusCode statusCode,
-                                                             WebRequest request) {
+    protected ResponseEntity<Object> handleExceptionInternal(
+            @NonNull Exception ex,
+            Object body,
+            @NonNull HttpHeaders headers,
+            HttpStatusCode statusCode,
+            @NonNull WebRequest request
+    ) {
         String message;
         if (statusCode.is5xxServerError()) {
             log.error("Spring MVC error", ex);
             message = INTERNAL_ERROR_MSG;
         } else {
-            log.warn("Request rejected ({}): {}", statusCode.value(), ex.getMessage());
+            log.warn(
+                    "Request rejected ({}): {}",
+                    statusCode.value(),
+                    ex.getMessage()
+            );
             message = detailOf(ex, body);
         }
         return ResponseEntity.status(statusCode)
