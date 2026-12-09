@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
@@ -21,9 +22,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.MismatchedInputException;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * The only place where exceptions become HTTP responses. Every body is a {@link ResponseUtil}.
@@ -121,6 +127,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ResponseUtil.createErrorResponse(VALIDATION_FAILED_MSG, errors));
     }
 
+    /**
+     * A body value of the wrong type (e.g. {@code "priority": "URGENT"}) becomes a field error in {@code data},
+     * like a validation failure. Malformed JSON stays a plain 400.
+     */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request
+    ) {
+        if (ex.getCause() instanceof MismatchedInputException mismatch && !mismatch.getPath().isEmpty()) {
+            String field = mismatch.getPath().stream()
+                    .map(JacksonException.Reference::getPropertyName)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining("."));
+            Map<String, String> errors = Map.of(field, invalidValueMessage(mismatch.getTargetType()));
+            log.warn("Validation failed: {}", errors);
+            return ResponseEntity.status(status)
+                    .headers(headers)
+                    .body(ResponseUtil.createErrorResponse(VALIDATION_FAILED_MSG, errors));
+        }
+        return super.handleHttpMessageNotReadable(ex, headers, status, request);
+    }
+
     /** Validation failures on {@code @RequestParam}/{@code @PathVariable} constraints. */
     @Override
     protected ResponseEntity<Object> handleHandlerMethodValidationException(
@@ -172,6 +203,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 : ex instanceof ErrorResponse errorResponse ? errorResponse.getBody()
                 : null;
         return problem != null && problem.getDetail() != null ? problem.getDetail() : ResponseUtil.FAILED_MSG;
+    }
+
+    private static String invalidValueMessage(Class<?> targetType) {
+        if (targetType != null && targetType.isEnum()) {
+            return "must be one of " + Arrays.toString(targetType.getEnumConstants());
+        }
+        return "has an invalid value";
     }
 
     private ResponseEntity<ResponseUtil> error(HttpStatus status, String message) {
