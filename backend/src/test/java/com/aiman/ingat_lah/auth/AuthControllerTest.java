@@ -1,0 +1,244 @@
+package com.aiman.ingat_lah.auth;
+
+import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.UnauthorizedException;
+import com.aiman.ingat_lah.security.AuthCookieManager;
+import com.aiman.ingat_lah.security.WebMvcSecurityTestConfig;
+import com.aiman.ingat_lah.user.UserResponse;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(AuthController.class)
+@Import({WebMvcSecurityTestConfig.class, AuthCookieManager.class})
+class AuthControllerTest {
+
+    private static final String LOGIN_BODY = """
+            {"email": "aiman@example.com", "password": "supersecret1"}
+            """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private AuthService authService;
+
+    @Test
+    void login_setsTwoHttpOnlyCookies_andNeverPutsATokenInTheBody() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenReturn(loginResult());
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.email").value("aiman@example.com"))
+                .andExpect(jsonPath("$.data.expiresIn").value(900))
+                .andExpect(content().string(not(containsString("access-jwt"))))
+                .andExpect(content().string(not(containsString("refresh-raw"))))
+                .andReturn();
+
+        String access = cookie(result, "access_token=access-jwt");
+        assertThat(access).contains("Path=/api;", "Max-Age=900", "HttpOnly", "Secure", "SameSite=Strict");
+        String refresh = cookie(result, "refresh_token=refresh-raw");
+        assertThat(refresh).contains("Path=/api/auth;", "Max-Age=604800", "HttpOnly", "Secure", "SameSite=Strict");
+        // a new CSRF token on login, readable by JavaScript
+        assertThat(result.getResponse().getCookie("XSRF-TOKEN")).isNotNull()
+                .satisfies(csrf -> assertThat(csrf.isHttpOnly()).isFalse());
+    }
+
+    @Test
+    void login_passesThePreviousRefreshCookieToTheService() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenReturn(loginResult());
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf()).cookie(new Cookie("refresh_token", "old-refresh"))
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isOk());
+
+        verify(authService).login(any(LoginRequest.class), eq("old-refresh"));
+    }
+
+    @Test
+    void login_withoutACsrfToken_returns403() throws Exception {
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.msg").value("Invalid or missing CSRF token"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void login_withWrongCredentials_returns401_withoutCookies() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenThrow(new BadCredentialsException("bad"));
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.msg").value("Invalid email or password"))
+                .andReturn();
+
+        assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).noneMatch(c -> c.startsWith("access_token"));
+    }
+
+    @Test
+    void login_withInvalidInput_returns400_withFieldErrors() throws Exception {
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"nope\", \"password\": \"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.email").exists())
+                .andExpect(jsonPath("$.data.password").exists());
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void register_returns201_andTheUserWithoutAPassword() throws Exception {
+        when(authService.register(any(RegisterRequest.class))).thenReturn(userResponse());
+
+        mockMvc.perform(post("/api/auth/register").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "aiman@example.com", "password": "supersecret1", "fullName": "Aiman"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.email").value("aiman@example.com"))
+                .andExpect(content().string(not(containsString("supersecret1"))))
+                .andExpect(content().string(not(containsString("passwordHash"))));
+    }
+
+    @Test
+    void register_withATakenEmail_returns409() throws Exception {
+        when(authService.register(any(RegisterRequest.class))).thenThrow(new ConflictException("Email is already registered"));
+
+        mockMvc.perform(post("/api/auth/register").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "aiman@example.com", "password": "supersecret1", "fullName": "Aiman"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.msg").value("Email is already registered"));
+    }
+
+    @Test
+    void refresh_setsNewCookies_withoutRotatingTheCsrfToken() throws Exception {
+        when(authService.refresh("old-refresh")).thenReturn(loginResult());
+
+        MvcResult result = mockMvc.perform(post("/api/auth/refresh").with(validCsrf())
+                        .cookie(new Cookie("refresh_token", "old-refresh")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expiresIn").value(900))
+                .andReturn();
+
+        assertThat(cookie(result, "access_token=access-jwt")).contains("HttpOnly");
+        assertThat(cookie(result, "refresh_token=refresh-raw")).contains("HttpOnly");
+        assertThat(result.getResponse().getCookie("XSRF-TOKEN")).isNull();
+    }
+
+    @Test
+    void refresh_thatFails_returns401_andClearsBothCookies() throws Exception {
+        when(authService.refresh(any())).thenThrow(new UnauthorizedException("Invalid refresh token"));
+
+        MvcResult result = mockMvc.perform(post("/api/auth/refresh").with(validCsrf())
+                        .cookie(new Cookie("refresh_token", "stale")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.msg").value("Invalid refresh token"))
+                .andReturn();
+
+        assertThat(cookie(result, "access_token=;")).contains("Max-Age=0");
+        assertThat(cookie(result, "refresh_token=;")).contains("Max-Age=0");
+    }
+
+    @Test
+    void refresh_withoutACsrfToken_returns403() throws Exception {
+        mockMvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", "old-refresh")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void logout_revokesTheSession_clearsTheCookies_andIssuesANewCsrfToken() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/logout").with(validCsrf())
+                        .cookie(new Cookie("refresh_token", "refresh-raw")))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        verify(authService).logout("refresh-raw");
+        assertThat(cookie(result, "access_token=;")).contains("Max-Age=0");
+        assertThat(cookie(result, "refresh_token=;")).contains("Max-Age=0");
+        assertThat(result.getResponse().getCookie("XSRF-TOKEN")).isNotNull();
+    }
+
+    @Test
+    void logout_worksWithoutAnyCookie_soAnExpiredSessionCanStillLogOut() throws Exception {
+        mockMvc.perform(post("/api/auth/logout").with(validCsrf()))
+                .andExpect(status().isOk());
+        verify(authService).logout(null);
+    }
+
+    @Test
+    void csrf_endpointHandsOutTheTokenCookie() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
+
+        // The MockMvc response does not render SameSite for this cookie (a mock limitation: Tomcat does, checked by hand).
+        assertThat(result.getResponse().getCookie("XSRF-TOKEN")).isNotNull().satisfies(csrf -> {
+            assertThat(csrf.getPath()).isEqualTo("/");
+            assertThat(csrf.getSecure()).isTrue();
+            assertThat(csrf.isHttpOnly()).isFalse();
+        });
+    }
+
+    /**
+     * A valid double-submit pair, as a browser sends it: the XSRF-TOKEN cookie and the X-XSRF-TOKEN header carry the same
+     * value. Deliberately not spring-security-test's csrf(): that swaps the CSRF repository on the shared filter chain
+     * and the swap leaks into later tests, which then no longer see the real cookie being written.
+     */
+    private static RequestPostProcessor validCsrf() {
+        return request -> {
+            List<Cookie> cookies = new ArrayList<>();
+            if (request.getCookies() != null) {
+                cookies.addAll(List.of(request.getCookies()));
+            }
+            cookies.add(new Cookie("XSRF-TOKEN", "test-csrf-token"));
+            request.setCookies(cookies.toArray(new Cookie[0]));
+            request.addHeader("X-XSRF-TOKEN", "test-csrf-token");
+            return request;
+        };
+    }
+
+    private static String cookie(MvcResult result, String startsWith) {
+        List<String> cookies = result.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        return cookies.stream().filter(c -> c.startsWith(startsWith)).findFirst()
+                .orElseThrow(() -> new AssertionError("No Set-Cookie starting with '" + startsWith + "' in " + cookies));
+    }
+
+    private static LoginResult loginResult() {
+        return new LoginResult("access-jwt", Duration.ofMinutes(15), "refresh-raw", Duration.ofDays(7), userResponse());
+    }
+
+    private static UserResponse userResponse() {
+        return new UserResponse(UUID.randomUUID(), "aiman@example.com", "Aiman", Instant.now());
+    }
+}
