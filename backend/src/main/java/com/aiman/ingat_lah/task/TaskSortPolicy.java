@@ -52,6 +52,9 @@ final class TaskSortPolicy {
                         .formatted(order.getProperty(), new TreeSet<>(SORTABLE.keySet())));
             }
             Sort.Order mapped = new Sort.Order(order.getDirection(), property);
+            if (order.isIgnoreCase()) {
+                mapped = mapped.ignoreCase();
+            }
             orders.add(NULLS_LAST.contains(order.getProperty()) ? mapped.nullsLast() : mapped);
         }
         orders.add(Sort.Order.asc("id"));
