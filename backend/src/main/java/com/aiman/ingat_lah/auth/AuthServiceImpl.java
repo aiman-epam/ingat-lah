@@ -1,5 +1,6 @@
 package com.aiman.ingat_lah.auth;
 
+import com.aiman.ingat_lah.auth.refresh.RefreshTokenProperties;
 import com.aiman.ingat_lah.auth.refresh.RefreshTokenService;
 import com.aiman.ingat_lah.auth.refresh.RotatedRefreshToken;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
@@ -38,6 +39,7 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider tokenProvider;
     private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenProperties refreshTokenProperties;
 
     @Override
     @Transactional
@@ -100,7 +102,7 @@ public class AuthServiceImpl implements AuthService {
                 tokenProvider.generateToken(AuthUser.from(user)),
                 tokenProvider.expiration(),
                 refreshToken,
-                refreshTokenService.expiration(),
+                refreshTokenProperties.expiration(),
                 userMapper.toResponse(user));
     }
 }

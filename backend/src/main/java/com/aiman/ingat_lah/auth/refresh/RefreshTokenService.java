@@ -2,8 +2,6 @@ package com.aiman.ingat_lah.auth.refresh;
 
 import com.aiman.ingat_lah.user.User;
 
-import java.time.Duration;
-
 public interface RefreshTokenService {
 
     /** Starts a new family (a new login) and returns the raw token. */
@@ -23,5 +21,4 @@ public interface RefreshTokenService {
     /** Deletes tokens that have expired. They can no longer be used, and reuse detection no longer needs them. */
     int purgeExpired();
 
-    Duration expiration();
 }
