@@ -5,7 +5,6 @@ import com.aiman.ingat_lah.security.AuthUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,13 +34,13 @@ public class TaskController {
 
     /**
      * Examples: {@code ?status=TODO&priority=HIGH&page=0&size=20&sort=dueDate,asc}. Pages count from 0, the default
-     * is 20 tasks newest first, and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
+     * is 20 tasks (newest first, decided in {@code TaskSortPolicy}), and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
      */
     @GetMapping
     public ResponseEntity<ResponseUtil> search(
             @RequestParam(required = false) TaskStatus status,
             @RequestParam(required = false) TaskPriority priority,
-            @PageableDefault(size = DEFAULT_PAGE_SIZE, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
             @AuthenticationPrincipal AuthUser currentUser
     ) {
         return ResponseEntity.ok(ResponseUtil.success(

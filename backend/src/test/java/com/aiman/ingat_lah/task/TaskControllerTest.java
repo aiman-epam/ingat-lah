@@ -81,7 +81,7 @@ class TaskControllerTest {
     }
 
     @Test
-    void search_withoutParameters_asksForTheFirstTwentyNewestFirst() throws Exception {
+    void search_withoutParameters_asksForTheFirstTwenty_andLeavesTheDefaultSortToTheService() throws Exception {
         when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/tasks").cookie(accessToken)).andExpect(status().isOk());
@@ -90,7 +90,7 @@ class TaskControllerTest {
         verify(taskService).search(eq(null), eq(null), pageable.capture(), eq(userId));
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
-        assertThat(pageable.getValue().getSort()).containsExactly(Sort.Order.desc("createdAt"));
+        assertThat(pageable.getValue().getSort().isUnsorted()).isTrue();
     }
 
     @Test
