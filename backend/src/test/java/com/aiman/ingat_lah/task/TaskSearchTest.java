@@ -208,6 +208,24 @@ class TaskSearchTest {
     }
 
     @Test
+    void aPageNumberThatOverflowsTheOffset_isABadRequest_notAServerError() {
+        assertThatThrownBy(() -> search(null, null, PageRequest.of(50_000_000, 100)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Page number is too large");
+    }
+
+    @Test
+    void sortByTitle_canIgnoreCase() {
+        task(me, "banana", TaskStatus.TODO, TaskPriority.LOW, null);
+        task(me, "Cherry", TaskStatus.TODO, TaskPriority.LOW, null);
+        task(me, "apple", TaskStatus.TODO, TaskPriority.LOW, null);
+
+        Pageable ignoringCase = PageRequest.of(0, 20, Sort.by(Sort.Order.asc("title").ignoreCase()));
+
+        assertThat(titles(search(null, null, ignoringCase))).containsExactly("apple", "banana", "Cherry");
+    }
+
+    @Test
     void aSortFieldThatIsNotWhitelisted_isABadRequest() {
         assertThatThrownBy(() -> search(null, null, PageRequest.of(0, 20, Sort.by("owner"))))
                 .isInstanceOf(BadRequestException.class);

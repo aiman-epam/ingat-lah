@@ -25,6 +25,13 @@ class TaskSortPolicyTest {
     }
 
     @Test
+    void ignoreCase_isKept_whenTheClientAsksForIt() {
+        Sort sort = TaskSortPolicy.toEntitySort(Sort.by(Sort.Order.asc("title").ignoreCase()));
+
+        assertThat(sort.getOrderFor("title").isIgnoreCase()).isTrue();
+    }
+
+    @Test
     void priorityAndStatus_sortByRank_notByTheStoredText() {
         Sort sort = TaskSortPolicy.toEntitySort(Sort.by(Sort.Order.desc("priority"), Sort.Order.asc("status")));
 
