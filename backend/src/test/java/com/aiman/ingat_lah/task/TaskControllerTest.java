@@ -104,6 +104,29 @@ class TaskControllerTest {
     }
 
     @Test
+    void create_withAnUnparseableDate_returns400_withTheExpectedFormat() throws Exception {
+        mockMvc.perform(post("/api/tasks").cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Buy milk", "dueDate": "tomorrow"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.dueDate").value("must be a date like 2026-12-31"));
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void create_withABodyThatIsNotAnObject_returns400_inTheResponseUtilShape() throws Exception {
+        mockMvc.perform(post("/api/tasks").cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[1]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.msg").isNotEmpty());
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
     void update_withoutStatus_returns400WithFieldError() throws Exception {
         mockMvc.perform(put("/api/tasks/{id}", taskId).cookie(accessToken).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
