@@ -7,6 +7,10 @@ spring:
     username: ${DB_USERNAME:ingat_lah}
     # No default on purpose: the password must come from the environment.
     password: ${DB_PASSWORD}
+    hikari:
+      # Hikari waits this long for a connection before failing (default 30 s). Kept short so the health check
+      # answers 503 quickly when the database is down, instead of holding a request thread.
+      connection-timeout: 3000
 
   jpa:
     open-in-view: false
