@@ -1,7 +1,7 @@
 # ADR-0001: Protect the `main` branch with a GitHub ruleset
 
 - **Status:** Accepted
-- **Date:** 2025-12-09
+- **Date:** 2026-12-09
 - **Author:** Aiman Razak
 
 ## Context
