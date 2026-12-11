@@ -1,3 +1,33 @@
 spring:
   application:
     name: ingat-lah
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:ingat_lah}
+    username: ${DB_USERNAME:ingat_lah}
+    # No default on purpose: the password must come from the environment.
+    password: ${DB_PASSWORD}
+    hikari:
+      # Hikari waits this long for a connection before failing (default 30 s). Kept short so the health check
+      # answers 503 quickly when the database is down, instead of holding a request thread.
+      connection-timeout: 3000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+logging:
+  level:
+    com.aiman.ingat_lah: INFO
