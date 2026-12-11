@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.task;
 
 import com.aiman.ingat_lah.common.PageResponse;
+import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.user.User;
@@ -48,6 +49,10 @@ public class TaskServiceImpl implements TaskService {
     public PageResponse<TaskResponse> search(
             TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId
     ) {
+        // Spring caps the size but not the page number. An offset past Integer.MAX_VALUE cannot be queried (it would be a 500).
+        if ((long) pageable.getPageNumber() * pageable.getPageSize() > Integer.MAX_VALUE) {
+            throw new BadRequestException("Page number is too large");
+        }
         Pageable sorted = PageRequest.of(
                 pageable.getPageNumber(), pageable.getPageSize(), TaskSortPolicy.toEntitySort(pageable.getSort()));
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
