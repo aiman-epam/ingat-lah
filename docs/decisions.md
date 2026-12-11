@@ -230,3 +230,61 @@ cross-origin URLs.
   method plus an endpoint.
 - **A device/session list for the user** (needs a user-agent or label column).
 - **An absolute session limit** (e.g. re-login after 30 days even if active).
+
+---
+
+## Slice 2 review fixes
+
+An independent code review of the auth PR found real problems, mostly in the refresh-token code. Each fix below has a test
+that fails without it (checked by breaking the fix on purpose and watching the test fail).
+
+### What changed
+- **A rotated token can be re-issued once in the grace window, not on every replay.** Migration `V4` adds
+  `refresh_tokens.parent_id` (the token this one replaced). A rotated token may have at most two successors: the normal
+  one and one grace-window re-issue.
+- **Expiry is checked before the revoked checks.** An expired token is just rejected. Before, a token that had expired
+  seconds ago but was rotated inside the grace window could still mint a fresh 7-day token.
+- **Logout locks the whole session before revoking it.** `findAllByFamilyIdOrderById` takes row locks (in id order), then
+  the bulk revoke runs as a new statement. Before, a logout racing with a refresh could miss the token that refresh created,
+  and the session stayed alive for 7 days.
+- **Login ends the previous session.** The `refresh_token` cookie the browser sends to `/api/auth/login` is revoked, so a
+  second login (or a login as another user) does not leave the old session alive.
+- **BCrypt runs outside database transactions** in `login` and `register`.
+- **`expiration()` is no longer a `@Service` method**, so the logging aspect stops logging it on every login and refresh.
+- **A signed token without a `sub` claim is rejected** (401) instead of throwing a `NullPointerException` (500).
+- The refresh endpoint's javadoc said to refresh on "Token has expired". That message never arrives, because the browser
+  drops the expired cookie. Clients must refresh on any 401.
+- Tests: 50 in the branch, up from 1 (see below).
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Capping grace re-issues | `parent_id` on each token, allow a replay while the token has fewer than 2 successors | Exact: each rotated token gets one extra token at most, however many times it is replayed. The row lock on the replayed token makes the count safe | Allow a replay while the session has fewer than 2 live tokens (rejected: the unused token from the first race stays live for 7 days, so the next harmless race would log the user out). A boolean `grace_used` column (works, but `parent_id` also records lineage for debugging). Returning the already issued successor (impossible: only hashes are stored) |
+| Expiry before revoked | Expired is checked first | An expired token must never produce a new token, and an expired replay is not evidence of theft, so it does not revoke the session | Keeping the old order |
+| Logout race | Lock all rows of the session, then revoke in a second statement | The revoke runs with a fresh snapshot after the lock is granted, so it sees a token created by a refresh that committed while it waited. Consistent with how rotation already works (row locks) | `SERIALIZABLE` isolation (retries, wider impact). A per-session advisory lock (also works, but a new mechanism next to row locks). A `version` column (more schema for the same result) |
+| Login revokes the cookie's session | `revoke(previous)` before `issue(user)` | One browser holds one session. Otherwise every login leaves a live 7-day session behind | Leaving it to expiry |
+| BCrypt and transactions | No `@Transactional` on `login` and `register` | A 100 ms hash would hold a pooled connection each. A burst of logins could exhaust the pool. `saveAndFlush`, `issue` and `revoke` still run in their own short transactions | Keeping one transaction for atomicity (`register` is protected by the unique key, `login` by revoke-then-issue order) |
+| Testing refresh tokens | Integration tests on a real PostgreSQL | Rotation, row locks, snapshots and bulk updates behave differently on a real database, so mocks would prove nothing about them | Mocking the repository |
+
+### Testing notes worth remembering
+- **A logout race is hard to test by chance.** A test that starts two threads at the same time passed even without the fix.
+  The test that works holds a refresh transaction open on purpose, starts the logout while it is open, and then commits.
+- **Do not use `csrf()` from spring-security-test in tests that check cookies.** It replaces the CSRF repository on the
+  shared filter chain, and the replacement leaks into later tests in the same context. The controller tests send a real
+  cookie and header pair instead.
+- **`MockMvc` does not render `SameSite` on servlet cookies.** The `SameSite=Strict` of the `XSRF-TOKEN` cookie is verified
+  by hand against Tomcat, not in `MockMvc` tests.
+
+### Trade-offs to remember
+- `V4` lives on this branch and `V3` on `feat/task-crud`. A fresh database applies `V1` to `V4` in order whichever PR merges
+  first. A development database that already has `V3` needs to be reset to run this branch alone.
+- A rotated token is replayable once more for 10 s. Someone holding a stolen, just-rotated token has that one window. The
+  second replay is detected and revokes the session.
+
+### Known limits (deferred, tracked in a follow-up issue)
+- No rate limiting or lockout on `POST /api/auth/login` and `/register`. An attacker can guess passwords as fast as BCrypt
+  allows. `register` also reveals which emails exist through its 409.
+- A token for a user who no longer exists stays valid for up to 15 minutes, and `GET /api/users/me` then answers 404. No
+  endpoint deletes users yet.
+- Two live tokens can exist for one session after a grace re-issue. Both die with the session on logout or reuse detection.
