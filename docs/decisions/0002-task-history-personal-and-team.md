@@ -1,6 +1,7 @@
 # ADR-0002: Task history: finished-task list for personal tasks, change log for team tasks
 
-- **Status:** Accepted (open questions listed at the end)
+- **Status:** Accepted for the split between personal and team history. Calculation details marked *proposed* and the
+  open questions at the end are still to be confirmed before the teams slice
 - **Date:** 2026-12-11
 - **Author:** Aiman Razak
 - **Issues:** #5 (personal history), #8 (teams and team history)
@@ -23,7 +24,7 @@ Other facts that shape the decision:
 - Ingat-lah has two modes. **Personal mode** (built first): every user manages their own tasks, and only the
   owner sees them. **Team mode** (later): a task can optionally belong to a team (`team_id`, nullable), and
   personal tasks stay private even after teams exist.
-- Tasks are soft-deleted (`deleted_at`) and hidden from every query (ADR in `docs/decisions.md`, slice 3).
+- Tasks are soft-deleted (`deleted_at`) and hidden from every query (see `docs/decisions.md`, slice 3, which arrives with PRs #10 to #12).
 - `completed_at` is already a column on `tasks`. Tasks also have an optional `due_date`.
 
 ## Decision
@@ -36,8 +37,12 @@ Personal tasks and team tasks get **different** kinds of history.
   (`completedAt` descending), paginated, in the same paged shape as the search endpoint (#4).
 - It reuses the search slice: the same "which tasks can this user see" Specification, paging and sort
   whitelist, with `status = DONE` fixed.
+- **Once teams exist, it is limited to personal tasks (`team_id IS NULL`).** The visibility Specification will also
+  return team tasks, so the history endpoint adds this condition itself. Finished team tasks are seen on the team board
+  and in the team timelines, so a leader's work does not show up in a member's personal history.
 - **No `task_history` table and no extra writes.** The history is just a view over the `tasks` table.
-  Completing a task (`PATCH /api/tasks/{id}/complete`) is what puts it in the list.
+  Any change to `DONE` puts a task in the list: `PATCH /api/tasks/{id}/complete`, or `PUT` with `status: DONE`. Both go
+  through `Task.changeStatus()`, so `completedAt` is set the same way.
 - A finished task that is later **deleted does not show**. The row stays in the database, but the API treats it
   as gone, the same as everywhere else.
 - A task moved back to `TODO` or `IN_PROGRESS` **leaves** the list, because history means "tasks that are `DONE`
@@ -76,6 +81,15 @@ Personal tasks and team tasks get **different** kinds of history.
   | Lead time | `COMPLETED` minus `CREATED` |
   | On time | the completion date is on or before `due_date` |
 
+- **Rules for incomplete data** (*proposed*). A measure that cannot be worked out is **null**, never zero or negative:
+  - The measures describe the **last** `COMPLETED` row, and look back from it. Earlier completions of a reopened task stay
+    in the timeline but are not scored.
+  - "Time to start" is the first move to `IN_PROGRESS` **after** the latest `ASSIGNED` row (or `CREATED`) that came before
+    that `COMPLETED`. A task moved straight from `TODO` to `DONE` has no such move, so time to start and time to finish
+    are null. Lead time and on-time still work.
+  - A reassignment starts a new stretch, so the measures belong to whoever held the task at the last `COMPLETED`.
+  - "On time" compares the completion **date in Malaysia time** (`Asia/Kuala_Lumpur`, the zone of the API's response
+    timestamp) with `due_date`. One zone for the whole app keeps it simple. A per-team zone could replace it.
 - `GET /api/tasks/{id}/history` returns a team task's timeline with these durations. For a personal task it
   returns 404, because nothing is recorded.
 - The person who creates a team is its owner and leader. Everyone else is a member.
@@ -147,8 +161,9 @@ These are in issue #8 and should be settled before the teams slice is coded:
 - When a task is **reassigned**, whose time counts? Proposal: each person's time is the stretch they held it,
   taken from the `ASSIGNED` rows.
 - Does a task **reopened** after `DONE` start a new work cycle?
-- **Time zone for "on time"**: `due_date` is a calendar date and timestamps are UTC instants. Which time zone
-  decides whether a completion was on time?
+- **Time zone for "on time"**: `due_date` is a calendar date and timestamps are UTC instants. This ADR proposes Malaysia
+  time (see the rules above). Confirm it, or choose a per-team zone.
+- Does the **personal history list exclude team tasks**? This ADR says yes (`team_id IS NULL`). Confirm.
 - A **per-member summary** (average time to finish, share finished on time): in the teams slice, or later? The
   per-task timeline is enough to start.
 - Does the leader still see the timeline of a **deleted** team task?
@@ -159,11 +174,12 @@ These are in issue #8 and should be settled before the teams slice is coded:
 - [ ] Build the personal history list (#5), after the search slice (#4)
 - [ ] Settle the open questions, then build the team table and timeline with the teams slice (#8)
 - [ ] Add the Flyway migration for `task_history` in the teams migration, not before
-- [ ] Update `docs/decisions.md` when each part is built, and fix its slice 3 soft-delete row, which still says
-      soft delete exists so that history stays readable
+- [x] Fix the slice 3 soft-delete wording in `docs/decisions.md`, which said soft delete exists so that history stays
+      readable (done in PR #12)
+- [ ] Update `docs/decisions.md` when each part is built
 
 ## References
 
 - Issues #3 (task CRUD and soft delete), #4 (search), #5 (personal history), #8 (teams)
-- `docs/decisions.md`, section "Slice 3: Task CRUD (personal tasks)"
+- `docs/decisions.md`, section "Slice 3: Task CRUD (personal tasks)" (arrives on `main` with PRs #10 to #12)
 - [ADR-0001: Protect the main branch](0001-protect-main-branch.md) for the format used here
