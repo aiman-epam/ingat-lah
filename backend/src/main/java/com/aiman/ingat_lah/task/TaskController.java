@@ -4,6 +4,8 @@ import com.aiman.ingat_lah.common.ResponseUtil;
 import com.aiman.ingat_lah.security.AuthUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -25,7 +28,24 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TaskController {
 
+    private static final int DEFAULT_PAGE_SIZE = 20;
+
     private final TaskService taskService;
+
+    /**
+     * Examples: {@code ?status=TODO&priority=HIGH&page=0&size=20&sort=dueDate,asc}. Pages count from 0, the default
+     * is 20 tasks (newest first, decided in {@code TaskSortPolicy}), and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
+     */
+    @GetMapping
+    public ResponseEntity<ResponseUtil> search(
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) TaskPriority priority,
+            @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
+            @AuthenticationPrincipal AuthUser currentUser
+    ) {
+        return ResponseEntity.ok(ResponseUtil.success(
+                taskService.search(status, priority, pageable, currentUser.id())));
+    }
 
     @PostMapping
     public ResponseEntity<ResponseUtil> create(

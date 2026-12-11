@@ -1,5 +1,7 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.common.PageResponse;
+import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
 import com.aiman.ingat_lah.security.WebMvcSecurityTestConfig;
@@ -7,16 +9,23 @@ import com.aiman.ingat_lah.user.UserSummary;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -28,6 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -53,6 +63,88 @@ class TaskControllerTest {
     @BeforeEach
     void setUp() {
         accessToken = WebMvcSecurityTestConfig.accessTokenCookie(tokenProvider, userId);
+    }
+
+    @Test
+    void search_returnsAPageInTheResponseUtilShape() throws Exception {
+        when(taskService.search(any(), any(), any(), eq(userId)))
+                .thenReturn(new PageResponse<>(List.of(taskResponse(TaskStatus.TODO)), 0, 20, 1, 1));
+
+        mockMvc.perform(get("/api/tasks").cookie(accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(true))
+                .andExpect(jsonPath("$.data.content[0].id").value(taskId.toString()))
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(20))
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.totalPages").value(1));
+    }
+
+    @Test
+    void search_withoutParameters_asksForTheFirstTwenty_andLeavesTheDefaultSortToTheService() throws Exception {
+        when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/tasks").cookie(accessToken)).andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(taskService).search(eq(null), eq(null), pageable.capture(), eq(userId));
+        assertThat(pageable.getValue().getPageNumber()).isZero();
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
+        assertThat(pageable.getValue().getSort().isUnsorted()).isTrue();
+    }
+
+    @Test
+    void search_passesTheFiltersPageAndSortToTheService() throws Exception {
+        when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 2, 5, 0, 0));
+
+        mockMvc.perform(get("/api/tasks").cookie(accessToken)
+                        .param("status", "TODO").param("priority", "HIGH")
+                        .param("page", "2").param("size", "5").param("sort", "dueDate,asc"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(taskService).search(eq(TaskStatus.TODO), eq(TaskPriority.HIGH), pageable.capture(), eq(userId));
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(5);
+        assertThat(pageable.getValue().getSort()).containsExactly(Sort.Order.asc("dueDate"));
+    }
+
+    @Test
+    void search_capsThePageSizeAt100() throws Exception {
+        when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 100, 0, 0));
+
+        mockMvc.perform(get("/api/tasks").cookie(accessToken).param("size", "100000")).andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(taskService).search(any(), any(), pageable.capture(), eq(userId));
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
+    }
+
+    @Test
+    void search_withAnUnknownStatusOrPriority_returns400_withFieldErrors() throws Exception {
+        mockMvc.perform(get("/api/tasks").cookie(accessToken).param("status", "WRONG").param("priority", "URGENT"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.msg").value("Validation failed"))
+                .andExpect(jsonPath("$.data.status").value("must be one of [TODO, IN_PROGRESS, DONE]"));
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void search_withASortFieldThatIsNotAllowed_returns400() throws Exception {
+        when(taskService.search(any(), any(), any(), eq(userId)))
+                .thenThrow(new BadRequestException("Cannot sort by 'password'. Allowed: [createdAt, dueDate]"));
+
+        mockMvc.perform(get("/api/tasks").cookie(accessToken).param("sort", "password,asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.msg").value("Cannot sort by 'password'. Allowed: [createdAt, dueDate]"));
+    }
+
+    @Test
+    void search_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(taskService);
     }
 
     @Test
@@ -168,7 +260,9 @@ class TaskControllerTest {
     void get_withInvalidId_returns400() throws Exception {
         mockMvc.perform(get("/api/tasks/not-a-uuid").cookie(accessToken))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.result").value(false));
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.data.id").value("has an invalid value"))
+                .andExpect(content().string(not(containsString("java.util.UUID"))));
         verifyNoInteractions(taskService);
     }
 
