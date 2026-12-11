@@ -3,6 +3,7 @@ package com.aiman.ingat_lah.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
+import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -53,6 +54,9 @@ public class JwtTokenProvider {
      */
     public AuthUser parseToken(String token) {
         Claims claims = parser.parseSignedClaims(token).getPayload();
+        if (claims.getSubject() == null) {
+            throw new MalformedJwtException("Token has no subject");
+        }
         return AuthUser.fromToken(UUID.fromString(claims.getSubject()), claims.get(EMAIL_CLAIM, String.class));
     }
 
