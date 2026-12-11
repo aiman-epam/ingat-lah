@@ -1,11 +1,15 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.common.PageResponse;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +41,20 @@ public class TaskServiceImpl implements TaskService {
 
         log.info("User {} created task {}", userId, saved.getId());
         return taskMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<TaskResponse> search(
+            TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId
+    ) {
+        Pageable sorted = PageRequest.of(
+                pageable.getPageNumber(), pageable.getPageSize(), TaskSortPolicy.toEntitySort(pageable.getSort()));
+        Specification<Task> specification = TaskSpecifications.visibleTo(userId)
+                .and(TaskSpecifications.hasStatus(status))
+                .and(TaskSpecifications.hasPriority(priority));
+
+        return PageResponse.of(taskRepository.findAll(specification, sorted).map(taskMapper::toResponse));
     }
 
     @Override

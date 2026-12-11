@@ -1,5 +1,8 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.common.PageResponse;
+import org.springframework.data.domain.Pageable;
+
 import java.util.UUID;
 
 /**
@@ -9,6 +12,12 @@ import java.util.UUID;
 public interface TaskService {
 
     TaskResponse create(CreateTaskRequest request, UUID userId);
+
+    /**
+     * The user's tasks, filtered, sorted and paged. A null filter means "any". Sorting is limited to the fields in
+     * {@link TaskSortPolicy}; anything else is a {@link com.aiman.ingat_lah.common.exception.BadRequestException}.
+     */
+    PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId);
 
     TaskResponse get(UUID taskId, UUID userId);
 
