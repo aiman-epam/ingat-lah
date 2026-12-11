@@ -28,6 +28,28 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+app:
+  jwt:
+    # Base64-encoded HMAC-SHA key, at least 256 bits. No default on purpose.
+    secret: ${JWT_SECRET}
+    # Access token lifetime. Short, because it can't be revoked; the refresh token keeps the user logged in.
+    expiration: ${JWT_EXPIRATION:PT15M}
+    issuer: ingat-lah
+  refresh-token:
+    expiration: ${REFRESH_TOKEN_EXPIRATION:P7D}
+    # A just-rotated token is still accepted this long, so parallel refreshes (two tabs) don't look like theft.
+    reuse-grace: PT10S
+    purge-cron: "0 0 3 * * *"
+  cookie:
+    # Auth + CSRF cookies are HTTPS-only. Browsers treat http://localhost as secure, so true works locally too.
+    secure: ${COOKIE_SECURE:true}
+
+springdoc:
+  swagger-ui:
+    # Swagger UI reads the XSRF-TOKEN cookie and sends X-XSRF-TOKEN, so "Try it out" works with CSRF on.
+    csrf:
+      enabled: true
+
 logging:
   level:
     com.aiman.ingat_lah: INFO

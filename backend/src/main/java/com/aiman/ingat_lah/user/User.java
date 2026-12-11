@@ -7,6 +7,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.Locale;
+
 @Getter
 @Setter
 @Entity
@@ -21,4 +23,13 @@ public class User extends BaseEntity {
 
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
+
+    /** Emails are stored trimmed and lowercased, so the unique constraint is effectively case-insensitive. */
+    public void setEmail(String email) {
+        this.email = normalizeEmail(email);
+    }
+
+    public static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
 }

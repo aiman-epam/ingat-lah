@@ -9,6 +9,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -48,6 +50,13 @@ class GlobalExceptionHandlerTest {
         expectError("forbidden", 403, "Not yours");
         expectError("conflict", 409, "Already exists");
         expectError("bad-request", 400, "Bad sort field");
+        expectError("unauthorized", 401, "Invalid refresh token");
+    }
+
+    @Test
+    void securityExceptionsThrownInsideControllers_mapTo401And403() throws Exception {
+        expectError("bad-credentials", 401, "Invalid email or password");
+        expectError("access-denied", 403, "Access denied");
     }
 
     @Test
@@ -117,6 +126,9 @@ class GlobalExceptionHandlerTest {
                 case "forbidden" -> throw new ForbiddenException("Not yours");
                 case "conflict" -> throw new ConflictException("Already exists");
                 case "bad-request" -> throw new BadRequestException("Bad sort field");
+                case "unauthorized" -> throw new UnauthorizedException("Invalid refresh token");
+                case "bad-credentials" -> throw new BadCredentialsException("bad");
+                case "access-denied" -> throw new AccessDeniedException("denied");
                 case "unique-violation" -> throw new DataIntegrityViolationException("could not execute statement",
                         new SQLException("Key (email)=(alice@example.com) already exists.", "23505"));
                 case "not-null-violation" -> throw new DataIntegrityViolationException("could not execute statement",

@@ -80,3 +80,211 @@ This feeds the README section on why we chose each tool.
   `lower(email)` unique index would enforce it in the database.
 - `BaseEntity` creates a UUID every time Hibernate instantiates an entity, including when loading rows. It is cheap,
   and generating ids in Java before the first save is the requirement.
+
+---
+
+## Slice 2: Auth
+
+> **Revised:** the token moved from a Bearer header to an HttpOnly cookie, and CSRF protection was added.
+> See "Slice 2 revision" below. Rows marked *(replaced)* describe the first version.
+
+### What we built
+- `POST /api/auth/register`: validates the request, normalizes the email (trim + lowercase), returns 409 if
+  it's already taken, hashes the password with BCrypt, and returns 201 with the user (no hash).
+- `POST /api/auth/login`: checks credentials through Spring Security's `AuthenticationManager` and returns
+  `{accessToken, tokenType: "Bearer", expiresIn}` *(replaced: the token is now a cookie)*.
+- `GET /api/users/me`: the logged-in user. It's the simplest proof that a token works end to end.
+- `SecurityConfig`: stateless, CSRF off *(replaced: CSRF is now on)*, no form login or basic auth. Public routes are register, login,
+  health and Swagger. Everything else needs a token.
+- `JwtTokenProvider` (JJWT, HS256): subject = user id, plus `email` and `iss` claims, 1h expiry by default.
+  The key comes from `JWT_SECRET`. The app refuses to start if the key is missing, not Base64, or under 256 bits.
+- `JwtAuthenticationFilter`: reads `Authorization: Bearer ...` *(replaced: reads the cookie)* and fills the security context.
+  No database call per request.
+- `RestAuthenticationEntryPoint` (401) and `RestAccessDeniedHandler` (403) write `ResponseUtil` JSON.
+  The 401 message says why: "Authentication required", "Invalid token" or "Token has expired".
+- `GlobalExceptionHandler` now maps `AuthenticationException` to 401 and `AccessDeniedException` to 403
+  when they're thrown inside a controller (e.g. wrong password at login).
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Token type *(transport replaced, see revision)* | Stateless JWT, HS256 with one shared secret | One backend signs and verifies, so a symmetric key is enough. No session store, and it scales horizontally | Server sessions + cookie (needs CSRF protection and sticky or shared sessions). RS256 key pair (only useful when other services verify tokens) |
+| What's in the token | `sub` = user id, `email`, `iss`, `iat`, `exp`. No roles | The id is all the services need for owner/assignee checks. Fewer claims means less stale data | Putting the full profile in the token (goes stale, makes tokens bigger) |
+| Per-request user lookup | None. The principal is rebuilt from the claims | No DB call on every request | Loading the user on every request (catches deleted users immediately, but costs a query per request) |
+| Login check | `AuthenticationManager` + `DaoAuthenticationProvider` + `UserDetailsService` | Spring's provider compares against a dummy hash when the email doesn't exist, so response time doesn't reveal which emails are registered. "Unknown email" and "wrong password" both return the same 401 | Manual `findByEmail` + `matches` (easy to leak timing and which emails exist) |
+| Password hashing | BCrypt, cost 10 (the Spring default) | Slow on purpose, salted, the standard in Spring Security | Argon2 (stronger, needs Bouncy Castle). PBKDF2 |
+| 72-byte limit | `@Size(max = 72)` plus a byte-length check in the service | BCrypt rejects input over 72 bytes. `@Size` counts characters, so a password with multi-byte characters could pass validation and then fail with a 500 | Pre-hashing the password with SHA-256 (works, but non-standard) |
+| Bad token on a public route | The filter records the reason and lets the request continue | A stale token in the browser shouldn't block login. Protected routes still get a 401 with the reason | Rejecting in the filter (would break login/register for clients with a stale token) |
+| JWT JSON library | `jjwt-gson` | Boot 4 is Jackson 3 only. `jjwt-jackson` would pull in Jackson 2, and the IDE would then suggest the wrong `ObjectMapper` | `jjwt-jackson` (two Jackson versions on the classpath). `jjwt-orgjson` (works too, less common) |
+| Filter registration | Created with `new` inside `SecurityConfig`, not a bean | Spring Boot also registers every `Filter` bean as a servlet filter, so it would run twice, once outside the security chain | `@Component` + `FilterRegistrationBean` with registration turned off (more code) |
+| `@Component` vs `@Service` | Business logic (`AuthServiceImpl`, `UserServiceImpl`) is `@Service`. Security plumbing (`JwtTokenProvider`, `AuthUserDetailsService`) is `@Component` | The logging aspect targets `@Service`. Token parsing runs on every request and would flood the log | Logging everything |
+| Email uniqueness | Stored trimmed and lowercased (in `User.setEmail`), plain `UNIQUE` | `Bob@x.com` and `bob@x.com` are the same account. Normalizing in the entity setter means no code path can skip it | `citext` extension, or a unique index on `lower(email)` (both make every query remember to lowercase) |
+| Register response | 201 + user, no token. The client logs in next | Matches the register → login flow in the brief, and keeps the two endpoints single-purpose | Auto-login on register (one less call, two jobs in one endpoint) |
+| Test secret | A random key generated per test run with `DynamicPropertyRegistrar` | No secret committed, not even a test one | A fixed key in test properties |
+| Secrets in logs | Records with passwords override `toString()`. `AuthUser.toString()` hides the hash. The aspect never logs arguments | Defense in depth: one careless `log.info("{}", request)` shouldn't leak a password | Relying on "nobody will log that" |
+
+### Not done yet (on purpose)
+- No refresh tokens or server-side revocation *(done later: see "Slice 2 refresh tokens")*. Revocation would need a
+  denylist or short-lived access tokens plus refresh tokens.
+- No CORS config. The Angular dev server can use a proxy to `/api`. If the frontend calls the API from another
+  origin, we'll add `CorsConfigurationSource` with an allowed-origins env var.
+- Swagger has no "Authorize" (bearer) button yet. That's planned for slice 6.
+
+---
+
+## Slice 2 revision: JWT in an HttpOnly cookie + CSRF tokens
+
+### What changed
+- Login no longer returns the token. It sets an `access_token` cookie (`HttpOnly; Secure; SameSite=Strict;
+  Path=/api; Max-Age=<JWT expiry>`) and returns `{user, expiresIn}`.
+- `JwtAuthenticationFilter` reads that cookie. Bearer headers are no longer accepted.
+- CSRF protection is on for every POST/PUT/PATCH/DELETE, including register and login. It uses Spring Security's
+  `csrf.spa()`: an `XSRF-TOKEN` cookie readable by JS, echoed back in the `X-XSRF-TOKEN` header.
+- `GET /api/auth/csrf` gives a client its first CSRF token. `CsrfCookieFilter` also sets the cookie on any
+  response that doesn't have one yet.
+- `POST /api/auth/logout` clears the cookie (JS can't delete an HttpOnly cookie). It's public, so a user with an
+  expired token can still log out, but it's CSRF-protected.
+- The CSRF token is rotated on login and logout.
+- A CSRF failure returns 403 "Invalid or missing CSRF token". Swagger UI is set to send the CSRF header.
+
+### Flow for the Angular app
+1. On start-up: `GET /api/auth/csrf`. The browser stores `XSRF-TOKEN`.
+2. `POST /api/auth/login`. Angular's `HttpClient` adds `X-XSRF-TOKEN` automatically (for same-origin relative URLs).
+3. Later requests: the browser sends `access_token` on its own, and Angular adds the CSRF header to unsafe methods.
+4. `POST /api/auth/logout`.
+
+This relies on the API being same-origin with the app. In development that means the Angular dev-server proxy
+to `/api`. In production, serve both behind one host. Angular doesn't attach the XSRF header to absolute
+cross-origin URLs.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Where the JWT lives | HttpOnly cookie | JavaScript can't read it, so an XSS bug can't steal the token and use it elsewhere. (XSS can still make requests while the page is open. CSP and output encoding remain the real XSS defence) | `Authorization` header + `localStorage` (simple, no CSRF risk, but any XSS can read the token). Token in memory only (lost on refresh) |
+| CSRF defence | Spring's double-submit cookie (`csrf.spa()`) | It matches Angular's built-in `XSRF-TOKEN` → `X-XSRF-TOKEN` behaviour, so the frontend needs no extra code. It's stateless and fits the JWT design | Synchronizer token in a server session (needs sessions). `SameSite` cookies alone (defence in depth, not a full fix: same-site subdomains and older browsers) |
+| `SameSite` | `Strict` on both cookies | The cookies are only needed for the SPA's own API calls, never on top-level navigation from another site, so `Strict` costs nothing | `Lax` (also sends the cookie on top-level GET navigation from other sites) |
+| Cookie scope | `access_token` on `Path=/api`. `XSRF-TOKEN` on `Path=/` | The JWT goes only to the API. The CSRF cookie must be readable by the SPA on any route | Both on `/` |
+| `Secure` flag | On by default (`COOKIE_SECURE`) | HTTPS-only cookies in production. Browsers count `http://localhost` as secure, so dev still works | Off by default (easy to ship to prod by mistake) |
+| CSRF on login/register | Protected | Blocks login CSRF, where an attacker signs the victim into the attacker's account | Exempting them (common, but leaves that hole open) |
+| CSRF rotation | Only on login and logout. Spring's per-authentication rotation is turned off with `NullAuthenticatedSessionStrategy` | Spring treated every JWT-authenticated request as a "new login" and reissued the token on each one. We saw this in testing: every `GET /me` returned new `XSRF-TOKEN` cookies, which would cause random 403s on parallel requests | Keeping the default (breaks the SPA). Never rotating |
+| Eager CSRF cookie | `CsrfCookieFilter` reads the lazy token on each request | Spring creates the token lazily, so without this a plain GET never sets the cookie and the first POST fails | Only `GET /api/auth/csrf` (breaks if the cookie disappears mid-session) |
+| Bearer header | Removed | One auth mechanism. A header-based path would also need its own CSRF exemption | Accepting both (more surface, two code paths to keep secure) |
+| Login body | `{user, expiresIn}` | The SPA can't read the cookie, so it gets the profile and expiry it needs to show the user and plan re-login | Empty body + `GET /me` (one more round trip) |
+
+### Trade-offs to remember
+- **Non-browser clients** (curl, Postman, mobile apps) now need a cookie jar and must send `X-XSRF-TOKEN` taken
+  from the `XSRF-TOKEN` cookie. If a mobile app is added later, it may want a separate Bearer-token flow.
+- Logout clears the cookie but doesn't revoke the JWT *(later: logout now revokes the refresh token, and the access token lives 15 min)*. A copied token stays valid until it expires. That's
+  acceptable because the cookie is HttpOnly, but a denylist would be needed for "log out everywhere".
+
+---
+
+## Slice 2 refresh tokens
+
+### What we built
+- The access token (JWT, `access_token` cookie) now lasts **15 minutes** instead of 1 hour.
+- **Refresh token:** 32 random bytes from `SecureRandom`, base64url-encoded, in an HttpOnly `refresh_token`
+  cookie with `Path=/api/auth`, so the browser only sends it to the auth endpoints. Lifetime is **7 days**,
+  and each refresh issues a new 7-day token, so active users stay logged in.
+- Migration **V2** adds the `refresh_tokens` table. It stores only the SHA-256 hash, plus `family_id`,
+  `expires_at`, `revoked_at` and `revoked_reason`.
+- `POST /api/auth/refresh` (public, CSRF-protected) swaps the refresh token for a new access token and a new
+  refresh token. On failure it returns 401 and clears both cookies.
+- **Rotation:** every refresh token works once. Using it revokes it (`ROTATED`) and creates the next one in the
+  same family.
+- **Reuse detection:** if a rotated token comes back after the grace window, the whole family is revoked
+  (`REUSE_DETECTED`) and a warning is logged. The legitimate user then has to log in again.
+- **Grace window (10s):** a token rotated less than 10s ago is still accepted once more, as long as its
+  family is still alive. That way two tabs or parallel 401s refreshing together don't trigger reuse detection.
+- `POST /api/auth/logout` now revokes the family (`LOGOUT`) on the server as well as clearing the cookies.
+- A nightly job (`RefreshTokenCleanupJob`, 03:00) deletes expired rows.
+- New `UnauthorizedException` → 401, alongside the four custom exceptions from the brief.
+
+### Flow for the Angular app
+- **On any 401** from a normal API call: call `POST /api/auth/refresh` **once**, then retry the original request.
+  Don't rely on the 401 message. The access cookie's lifetime matches the token's, so after expiry the browser
+  stops sending it and the message is "Authentication required", not "Token has expired".
+- **Run only one refresh at a time** in the interceptor (one shared promise). The grace window covers races
+  between tabs, not a client that keeps retrying.
+- **If refresh returns 401**, send the user to the login page.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Token format | Opaque random value, not a JWT | Revocation, rotation and reuse detection all need a server-side record, which cancels out the JWT's "no lookup" advantage. Same approach as Google, Auth0, Okta and Spring Authorization Server | JWT refresh token (can't be revoked unless it's also stored, at which point the signature adds nothing) |
+| Storage | SHA-256 hex hash | A DB leak doesn't reveal usable tokens. A fast hash is safe because the input is 256 random bits, not a guessable password, and it lets us look a token up by its hash | BCrypt (needless cost, and its random salt rules out lookup by hash). Plain text (a DB leak becomes a session leak) |
+| Rotation + families | Single use. Reusing a rotated token revokes the family | This is the OAuth 2.0 Security BCP (RFC 9700) recommendation for browser clients. Whichever side refreshes second (attacker or victim) exposes the theft | Reusable refresh tokens (a stolen one works silently for 7 days) |
+| Grace window | 10s, only while the family has an active token | Without it, two tabs whose access tokens expire together would log the user out (we reproduced this: parallel refreshes now both return 200). The "family still active" check stops a replay from undoing a logout | No grace (logs users out at random). A longer window (gives an attacker more room) |
+| Concurrency | `PESSIMISTIC_WRITE` lock on the token row | Two refreshes with the same token run one after the other, so the second sees the first one's rotation instead of both "winning" | Optimistic locking (needs a `version` column plus retry logic) |
+| Revocation survives the error | `rotate()` uses `@Transactional(noRollbackFor = UnauthorizedException.class)` | Reuse detection revokes the family and then throws. A normal rollback would undo the revocation | Revoking in a separate `REQUIRES_NEW` transaction (more moving parts) |
+| Lifetimes | Access 15 min, refresh 7 days, renewed on each refresh | A stolen access token is useful for at most 15 minutes. The refresh token can be revoked, so it can live longer | A fixed 7-day maximum regardless of activity (forces a weekly re-login. Could be added later as a family `max_expires_at`) |
+| Refresh cookie path | `/api/auth` | Sent only to refresh and logout, not to every API call. Less exposure in logs and proxies | `/api` (sent with every request for no reason) |
+| CSRF on refresh | Protected, and the CSRF token isn't rotated on refresh | A cross-site refresh would only replace the victim's cookies, but protecting it is consistent. Rotation stays tied to login and logout | Exempting `/refresh` |
+| Cleanup | Daily `@Scheduled` DELETE of expired rows | Expired tokens are useless, even for reuse detection (they're rejected as expired anyway). Safe to run on several instances | No cleanup (the table grows forever). A DB-side job (`pg_cron`) |
+
+### Not done (on purpose)
+- **"Log out everywhere"** (revoke all of a user's families). The table supports it; it would be one repository
+  method plus an endpoint.
+- **A device/session list for the user** (needs a user-agent or label column).
+- **An absolute session limit** (e.g. re-login after 30 days even if active).
+
+---
+
+## Slice 2 review fixes
+
+An independent code review of the auth PR found real problems, mostly in the refresh-token code. Each fix below has a test
+that fails without it (checked by breaking the fix on purpose and watching the test fail).
+
+### What changed
+- **A rotated token can be re-issued once in the grace window, not on every replay.** Migration `V4` adds
+  `refresh_tokens.parent_id` (the token this one replaced). A rotated token may have at most two successors: the normal
+  one and one grace-window re-issue.
+- **Expiry is checked before the revoked checks.** An expired token is just rejected. Before, a token that had expired
+  seconds ago but was rotated inside the grace window could still mint a fresh 7-day token.
+- **Logout locks the whole session before revoking it.** `findAllByFamilyIdOrderById` takes row locks (in id order), then
+  the bulk revoke runs as a new statement. Before, a logout racing with a refresh could miss the token that refresh created,
+  and the session stayed alive for 7 days.
+- **Login ends the previous session.** The `refresh_token` cookie the browser sends to `/api/auth/login` is revoked, so a
+  second login (or a login as another user) does not leave the old session alive.
+- **BCrypt runs outside database transactions** in `login` and `register`.
+- **`expiration()` is no longer a `@Service` method**, so the logging aspect stops logging it on every login and refresh.
+- **A signed token without a `sub` claim is rejected** (401) instead of throwing a `NullPointerException` (500).
+- The refresh endpoint's javadoc said to refresh on "Token has expired". That message never arrives, because the browser
+  drops the expired cookie. Clients must refresh on any 401.
+- Tests: 50 in the branch, up from 1 (see below).
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Capping grace re-issues | `parent_id` on each token, allow a replay while the token has fewer than 2 successors | Exact: each rotated token gets one extra token at most, however many times it is replayed. The row lock on the replayed token makes the count safe | Allow a replay while the session has fewer than 2 live tokens (rejected: the unused token from the first race stays live for 7 days, so the next harmless race would log the user out). A boolean `grace_used` column (works, but `parent_id` also records lineage for debugging). Returning the already issued successor (impossible: only hashes are stored) |
+| Expiry before revoked | Expired is checked first | An expired token must never produce a new token, and an expired replay is not evidence of theft, so it does not revoke the session | Keeping the old order |
+| Logout race | Lock all rows of the session, then revoke in a second statement | The revoke runs with a fresh snapshot after the lock is granted, so it sees a token created by a refresh that committed while it waited. Consistent with how rotation already works (row locks) | `SERIALIZABLE` isolation (retries, wider impact). A per-session advisory lock (also works, but a new mechanism next to row locks). A `version` column (more schema for the same result) |
+| Login revokes the cookie's session | `revoke(previous)` before `issue(user)` | One browser holds one session. Otherwise every login leaves a live 7-day session behind | Leaving it to expiry |
+| BCrypt and transactions | No `@Transactional` on `login` and `register` | A 100 ms hash would hold a pooled connection each. A burst of logins could exhaust the pool. `saveAndFlush`, `issue` and `revoke` still run in their own short transactions | Keeping one transaction for atomicity (`register` is protected by the unique key, `login` by revoke-then-issue order) |
+| Testing refresh tokens | Integration tests on a real PostgreSQL | Rotation, row locks, snapshots and bulk updates behave differently on a real database, so mocks would prove nothing about them | Mocking the repository |
+
+### Testing notes worth remembering
+- **A logout race is hard to test by chance.** A test that starts two threads at the same time passed even without the fix.
+  The test that works holds a refresh transaction open on purpose, starts the logout while it is open, and then commits.
+- **Do not use `csrf()` from spring-security-test in tests that check cookies.** It replaces the CSRF repository on the
+  shared filter chain, and the replacement leaks into later tests in the same context. The controller tests send a real
+  cookie and header pair instead.
+- **`MockMvc` does not render `SameSite` on servlet cookies.** The `SameSite=Strict` of the `XSRF-TOKEN` cookie is verified
+  by hand against Tomcat, not in `MockMvc` tests.
+
+### Trade-offs to remember
+- `V4` lives on this branch and `V3` on `feat/task-crud`. A fresh database applies `V1` to `V4` in order whichever PR merges
+  first. A development database that already has `V3` needs to be reset to run this branch alone.
+- A rotated token is replayable once more for 10 s. Someone holding a stolen, just-rotated token has that one window. The
+  second replay is detected and revokes the session.
+
+### Known limits (deferred, tracked in a follow-up issue)
+- No rate limiting or lockout on `POST /api/auth/login` and `/register`. An attacker can guess passwords as fast as BCrypt
+  allows. `register` also reveals which emails exist through its 409.
+- A token for a user who no longer exists stays valid for up to 15 minutes, and `GET /api/users/me` then answers 404. No
+  endpoint deletes users yet.
+- Two live tokens can exist for one session after a grace re-issue. Both die with the session on logout or reuse detection.
