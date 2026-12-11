@@ -20,7 +20,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -41,8 +40,12 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenService refreshTokenService;
     private final RefreshTokenProperties refreshTokenProperties;
 
+    /**
+     * Not transactional: BCrypt takes about 100 ms of CPU, and a transaction would hold a database connection for all of
+     * it. {@code saveAndFlush} runs in its own short transaction. If two requests race past the existence check, the
+     * unique key still rejects the second one and the exception handler turns it into a 409.
+     */
     @Override
-    @Transactional
     public UserResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
             throw new ConflictException("Email is already registered");
@@ -61,10 +64,9 @@ public class AuthServiceImpl implements AuthService {
 
     /**
      * Bad credentials throw {@code BadCredentialsException}, which the exception handler turns into a 401.
-     * Read-write transaction: login stores a new refresh token.
+     * Not transactional, for the same reason as {@link #register}: the password check must not hold a connection.
      */
     @Override
-    @Transactional
     public LoginResult login(LoginRequest request) {
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(
