@@ -411,7 +411,7 @@ that fails without it (checked by breaking the fix on purpose and watching the t
 | Enum order | `@Formula` rank columns | Correct order with no schema change, and it sorts in the database, so paging still works | `@Enumerated(ORDINAL)` (breaks silently when someone reorders the enum). A PostgreSQL enum type (a migration and extra mapping, and enum order then follows declaration order). A `CASE` built into each query (more code per query). Sorting in Java (cannot page) |
 | Page shape | Our own `PageResponse` record | The JSON is ours and stays the same across library upgrades. It carries only what the client needs | Returning Spring's `Page` (its JSON is not a stable contract, and Spring Data warns against serializing `PageImpl`) |
 | Paging style | Offset paging (`page`, `size`) | What the issue asks for, and simple for a UI with page numbers. Personal task lists are small | Keyset (cursor) paging: faster for very deep pages, but no page numbers and more complex |
-| Size and page values | Spring's default: page 0 is the first, size capped at 100, bad numbers fall back to defaults | One request cannot ask for the whole table. A negative page or a size below 1 is not worth an error | A 400 for a bad page or size |
+| Size and page values | Spring's default: page 0 is the first, size capped at 100, a negative page or a size below 1 falls back to the defaults. A page number whose offset would pass 2.1 billion rows is a 400 | One request cannot ask for the whole table. A negative page or a size below 1 is not worth an error. Spring caps the size but not the page, and a huge page overflows the integer offset, which used to be a 500 | A 400 for every bad page or size. Returning an empty page for a huge page number (would need an extra count query for a request nobody makes) |
 | Indexes | **No new index.** The three single-column indexes from V3 stay | Measured on 150,000 tasks (500 for the heaviest user): the page query ran in 0.3 to 1.2 ms and the count in 0.15 ms, using the existing `idx_tasks_owner_id` and then a top-N sort of one user's rows. A composite index would add write cost for no gain at this size. The `status`, `priority` and `deleted_at` indexes were requested, so they stay. The list query does not use them | A partial composite index `(owner_id, created_at DESC) WHERE deleted_at IS NULL`: worth revisiting if a single user can have tens of thousands of tasks |
 
 ### Known limits
@@ -421,3 +421,17 @@ that fails without it (checked by breaking the fix on purpose and watching the t
 - Offset paging gets slower for very deep pages. Not a concern for personal lists.
 - The id tie-breaker is checked by a unit test. A database test cannot make PostgreSQL reorder tied rows on a small table.
 - Not included: text search, date range filters, team visibility (#8), and the history list (#5), which will reuse these Specifications.
+
+### Review fixes (slice 4)
+An independent code review of the PR found four points: three fixed, one left as it is.
+- **A huge page number was a 500.** `?page=50000000&size=100` overflows the integer offset. It is now a 400 ("Page number is too
+  large"). Spring only caps the size.
+- **`sort=title,asc,ignorecase` was silently case-sensitive.** The sort whitelist rebuilt each order and dropped the flag. It is
+  kept now (it applies to text fields, and is ignored for the rank columns).
+- **The default sort lived in two places** (the controller annotation and `TaskSortPolicy`). The policy now owns it, and the
+  controller only sets the page size.
+- **Left as it is: the rank columns are selected on every task load, not only in the list.** `@Formula` columns are part of the
+  entity's select, so `findById`, update and delete also compute two `CASE` expressions per row. The cost is negligible. The
+  alternatives (a stored generated column, or building the order from a `CASE` expression in each list query) are more code and,
+  for the generated column, a migration. Revisit if a task table ever gets wide enough for this to show up.
+- The tests that cover these were checked by removing each fix and confirming a failure.
