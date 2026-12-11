@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
@@ -24,6 +25,11 @@ import java.time.LocalDate;
  * {@code findById}. {@link SQLDelete} turns an accidental {@code repository.delete()} into a soft delete too,
  * so rows are never removed. The normal path is {@link #markDeleted(Instant)}.
  * <p>
+ * {@link DynamicUpdate}: an UPDATE only writes the columns that changed. Without it, Hibernate writes every column, so a
+ * request that loaded the task before a delete and saved after it would write {@code deleted_at = NULL} and bring the
+ * task back. (Two edits of the same field still end as last-write-wins. Add a version column if conflicts must be
+ * detected.)
+ * <p>
  * Status, completion and deletion have no setters: they change only through the methods below,
  * so {@code status} and {@code completedAt} can't get out of sync.
  */
@@ -31,6 +37,7 @@ import java.time.LocalDate;
 @Setter
 @Entity
 @Table(name = "tasks")
+@DynamicUpdate
 @SQLRestriction("deleted_at IS NULL")
 @SQLDelete(sql = "UPDATE tasks SET deleted_at = now() WHERE id = ?")
 public class Task extends BaseEntity {
