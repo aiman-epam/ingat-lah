@@ -376,3 +376,48 @@ that fails without it (checked by breaking the fix on purpose and watching the t
 
 ### Known limits
 - Two edits of the same field at the same moment are last-write-wins (see `@Version` above).
+
+---
+
+## Slice 4: Task search (filter, sort, paginate)
+
+### What we built
+- `GET /api/tasks` lists the current user's tasks. Optional parameters: `status`, `priority`, `page` (from 0), `size`
+  (default 20, capped at 100) and `sort=field,asc|desc`. The default is newest first. The page is returned in `data` as
+  `{content, page, size, totalElements, totalPages}`.
+- **Visibility is one Specification.** `TaskSpecifications.visibleTo(userId)` is the only place that says which tasks a user
+  sees in a list. In personal mode that is "tasks I own". Teams (#8) will extend this one method. `hasStatus` and `hasPriority`
+  are combined with it. Deleted tasks never match, because `@SQLRestriction` applies to every query.
+- **Sort whitelist.** `TaskSortPolicy` accepts `createdAt`, `dueDate`, `completedAt`, `title`, `priority` and `status`. Any other
+  field (including internal ones like `owner.passwordHash`) is a 400 that lists the allowed names.
+- **Natural order for enums.** `priority` and `status` are stored as text, so a plain sort gives HIGH, LOW, MEDIUM. Two
+  read-only `@Formula` columns turn them into ranks, so "priority descending" means HIGH first and "status ascending" follows
+  the workflow (TODO, IN_PROGRESS, DONE).
+- **Nulls last, in both directions,** for `dueDate` and `completedAt`: tasks without a value never push the real ones away.
+- **Stable pages.** The task id is always added as the final sort key.
+- **No N+1.** The page query joins owner and assignee, so a page costs two queries (the page and the count), however many
+  tasks it holds. A test asserts it.
+- **Bad values.** A wrong `status`, `priority` or a non-UUID id returns 400 with a field error in `data`, for example
+  `{"status": "must be one of [TODO, IN_PROGRESS, DONE]"}`. Before, Spring's message named Java classes.
+- 26 new tests (99 in total). Each rule below was checked by breaking it on purpose and watching a test fail.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Filtering | Spring Data `Specification` | Each filter is a small named piece (`hasStatus`, `hasPriority`) that is added only when the parameter is present. A new filter is one more method. Typed and checked at compile time | One derived query per filter combination (`findByOwnerIdAndStatusAndPriority`, and every other mix). A single `@Query` with `(:status is null or ...)` (hard to read, and Postgres can plan it badly). Query by Example (no sorting rules, no OR, weak for ranges). QueryDSL (an extra code generator for a few filters) |
+| Visibility | One `visibleTo` Specification | When teams arrive, the list and the single-task check change in one place each, and no other code compares `owner` with the user | An owner check in every query |
+| Sorting | A whitelist of public names mapped to entity properties, anything else is a 400 | A client can no longer sort by `passwordHash`, or crash the query with an unknown property (which would be a 500). The public names can stay the same when the entity changes | Passing `sort` straight through to Spring Data (leaks the entity model, and bad names fail as 500). Ignoring unknown fields silently (hides client bugs) |
+| Enum order | `@Formula` rank columns | Correct order with no schema change, and it sorts in the database, so paging still works | `@Enumerated(ORDINAL)` (breaks silently when someone reorders the enum). A PostgreSQL enum type (a migration and extra mapping, and enum order then follows declaration order). A `CASE` built into each query (more code per query). Sorting in Java (cannot page) |
+| Page shape | Our own `PageResponse` record | The JSON is ours and stays the same across library upgrades. It carries only what the client needs | Returning Spring's `Page` (its JSON is not a stable contract, and Spring Data warns against serializing `PageImpl`) |
+| Paging style | Offset paging (`page`, `size`) | What the issue asks for, and simple for a UI with page numbers. Personal task lists are small | Keyset (cursor) paging: faster for very deep pages, but no page numbers and more complex |
+| Size and page values | Spring's default: page 0 is the first, size capped at 100, bad numbers fall back to defaults | One request cannot ask for the whole table. A negative page or a size below 1 is not worth an error | A 400 for a bad page or size |
+| Indexes | **No new index.** The three single-column indexes from V3 stay | Measured on 150,000 tasks (500 for the heaviest user): the page query ran in 0.3 to 1.2 ms and the count in 0.15 ms, using the existing `idx_tasks_owner_id` and then a top-N sort of one user's rows. A composite index would add write cost for no gain at this size. The `status`, `priority` and `deleted_at` indexes were requested, so they stay. The list query does not use them | A partial composite index `(owner_id, created_at DESC) WHERE deleted_at IS NULL`: worth revisiting if a single user can have tens of thousands of tasks |
+
+### Known limits
+- The page query loads the full owner and assignee users, so password hashes are read into memory. They are never serialized
+  (`TaskResponse` only has `id` and `fullName`), but a projection that selects just those two columns would avoid reading them.
+- If more than one parameter has a bad value, only the first is reported (Spring stops at the first conversion error).
+- Offset paging gets slower for very deep pages. Not a concern for personal lists.
+- The id tie-breaker is checked by a unit test. A database test cannot make PostgreSQL reorder tied rows on a small table.
+- Not included: text search, date range filters, team visibility (#8), and the history list (#5), which will reuse these Specifications.
