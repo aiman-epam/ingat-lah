@@ -4,6 +4,7 @@ import com.aiman.ingat_lah.common.ResponseUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.NonNull;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -162,6 +164,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     .body(ResponseUtil.createErrorResponse(VALIDATION_FAILED_MSG, errors));
         }
         return super.handleHttpMessageNotReadable(ex, headers, status, request);
+    }
+
+    /**
+     * A query parameter or path variable of the wrong type (e.g. {@code ?status=WRONG}, or an id that is not a UUID)
+     * becomes a field error in {@code data}, like a body error. Spring's default message names Java classes.
+     */
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(
+            @NonNull TypeMismatchException ex,
+            @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status,
+            @NonNull WebRequest request
+    ) {
+        String field = ex instanceof MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : ex.getPropertyName();
+        Map<String, String> errors = Map.of(
+                field == null ? "parameter" : field, invalidValueMessage(ex.getRequiredType()));
+        log.warn("Validation failed: {}", errors);
+        return ResponseEntity.status(status)
+                .headers(headers)
+                .body(ResponseUtil.createErrorResponse(VALIDATION_FAILED_MSG, errors));
     }
 
     /** Validation failures on {@code @RequestParam}/{@code @PathVariable} constraints. */
