@@ -67,7 +67,7 @@ public class AuthServiceImpl implements AuthService {
      * Not transactional, for the same reason as {@link #register}: the password check must not hold a connection.
      */
     @Override
-    public LoginResult login(LoginRequest request) {
+    public LoginResult login(LoginRequest request, String previousRefreshToken) {
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(
                         request.email(), request.password()
@@ -77,6 +77,9 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(authUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        if (StringUtils.hasText(previousRefreshToken)) {
+            refreshTokenService.revoke(previousRefreshToken);
+        }
         String refreshToken = refreshTokenService.issue(user);
         log.info("User {} logged in", user.getId());
         return toLoginResult(user, refreshToken);
