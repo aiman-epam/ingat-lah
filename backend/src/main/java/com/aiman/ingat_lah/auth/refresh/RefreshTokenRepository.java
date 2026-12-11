@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +24,17 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
     boolean existsByFamilyIdAndRevokedAtIsNull(UUID familyId);
+
+    /** How many tokens a token has been replaced by: 1 after a normal rotation, 2 after a grace-window re-issue. */
+    long countByParentId(UUID parentId);
+
+    /**
+     * Locks every token of a session, in a fixed order so two concurrent logouts cannot deadlock. A logout takes
+     * these locks before revoking, so it waits for a rotation that is still in progress and then sees the token
+     * that rotation created.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<RefreshToken> findAllByFamilyIdOrderById(UUID familyId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

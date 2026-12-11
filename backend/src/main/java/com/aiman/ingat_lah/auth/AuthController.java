@@ -42,10 +42,11 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ResponseUtil> login(
             @Valid @RequestBody LoginRequest request,
+            @CookieValue(name = AuthCookieManager.REFRESH_TOKEN_COOKIE, required = false) String previousRefreshToken,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        LoginResult result = authService.login(request);
+        LoginResult result = authService.login(request, previousRefreshToken);
 
         authCookieManager.writeLoginCookies(result, httpRequest, httpResponse);
 
@@ -53,9 +54,11 @@ public class AuthController {
     }
 
     /**
-     * Call when an API request returns 401 "Token has expired". Uses the refresh_token cookie and
-     * sets new access and refresh cookies. On failure the cookies are cleared (the exception still goes
-     * to the global handler) and the client should send the user to the login page.
+     * Call when an API request returns 401, then retry that request once. The browser stops sending the access
+     * cookie as soon as the token expires, so the 401 says "Authentication required", not "Token has expired":
+     * do not depend on the message. Uses the refresh_token cookie and sets new access and refresh cookies.
+     * On failure the cookies are cleared (the exception still goes to the global handler) and the client
+     * should send the user to the login page.
      */
     @PostMapping("/refresh")
     public ResponseEntity<ResponseUtil> refresh(

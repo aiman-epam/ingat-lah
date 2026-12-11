@@ -2,6 +2,7 @@ package com.aiman.ingat_lah.common.exception;
 
 import com.aiman.ingat_lah.common.ResponseUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -25,6 +26,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
 
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -44,6 +46,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final String VALIDATION_FAILED_MSG = "Validation failed";
     private static final String INTERNAL_ERROR_MSG = "An unexpected error occurred";
+    private static final String UNIQUE_VIOLATION_SQL_STATE = "23505";
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ResponseUtil> handleNotFound(ResourceNotFoundException ex) {
@@ -86,17 +89,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return error(HttpStatus.FORBIDDEN, "Access denied");
     }
 
-    /** Safety net for constraint violations the service layer did not catch first (e.g. a race on a unique key). */
+    /**
+     * Only a unique-key violation is a client conflict (409), e.g. two requests racing to register the same email.
+     * Any other integrity error (NOT NULL, CHECK, foreign key) means validation missed something: that is a server
+     * bug, so it is a 500. The unique-violation log line carries the constraint name, never the database message,
+     * because that message contains the conflicting value (e.g. an email address).
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ResponseUtil> handleDataIntegrity(DataIntegrityViolationException ex) {
-        log.warn(
-                "Data integrity violation: {}",
-                ex.getMostSpecificCause().getMessage()
-        );
-        return error(
-                HttpStatus.CONFLICT,
-                "Request conflicts with existing data"
-        );
+        String sqlState = sqlStateOf(ex);
+        if (UNIQUE_VIOLATION_SQL_STATE.equals(sqlState)) {
+            log.warn("Unique constraint violated: {}", constraintNameOf(ex));
+            return error(HttpStatus.CONFLICT, "Request conflicts with existing data");
+        }
+        log.error("Data integrity violation (SQLState {}, constraint {})", sqlState, constraintNameOf(ex), ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ResponseUtil.createErrorResponse(INTERNAL_ERROR_MSG));
     }
 
     @ExceptionHandler(Exception.class)
@@ -210,6 +218,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return "must be one of " + Arrays.toString(targetType.getEnumConstants());
         }
         return "has an invalid value";
+    }
+
+    private static String sqlStateOf(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sqlException && sqlException.getSQLState() != null) {
+                return sqlException.getSQLState();
+            }
+        }
+        return null;
+    }
+
+    private static String constraintNameOf(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return violation.getConstraintName();
+            }
+        }
+        return "unknown";
     }
 
     private ResponseEntity<ResponseUtil> error(HttpStatus status, String message) {

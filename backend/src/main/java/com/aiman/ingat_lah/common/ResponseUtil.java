@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -20,6 +21,9 @@ public class ResponseUtil {
 
     public static final String SUCCESS_MSG = "Success";
     public static final String FAILED_MSG = "Failed!";
+
+    /** The {@code timestamp} field is always Malaysia time, whatever time zone the server runs in. */
+    public static final ZoneId TIMESTAMP_ZONE = ZoneId.of("Asia/Kuala_Lumpur");
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -59,6 +63,6 @@ public class ResponseUtil {
     }
 
     private static String now() {
-        return LocalDateTime.now().format(TIMESTAMP_FORMAT);
+        return LocalDateTime.now(TIMESTAMP_ZONE).format(TIMESTAMP_FORMAT);
     }
 }

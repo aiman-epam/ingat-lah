@@ -26,7 +26,7 @@ This feeds the README section on why we chose each tool.
 | Topic | Choice | Why | Alternatives considered |
 |---|---|---|---|
 | Schema management | Flyway + `ddl-auto=validate` | Schema changes are versioned SQL that gets reviewed in PRs. `validate` fails fast if an entity and the schema drift apart | Liquibase (XML/YAML changelogs, more than we need). `ddl-auto=update` (unreviewed, can't be rolled back, not safe for production) |
-| Primary keys | UUID v7 from `uuid-creator`, set in the entity's field initializer | Time-ordered, so B-tree inserts stay close to sequential (unlike v4). Safe to expose in URLs (unlike sequential ints). Known before save, so it can be used in `equals`/`hashCode` and in history rows | `BIGSERIAL` (guessable ids). UUID v4 (random inserts fragment the index). Hibernate `@UuidGenerator` (the brief asks for Java-side generation with uuid-creator). Postgres 18 `uuidv7()` (we're on 17) |
+| Primary keys | UUID v7 from `uuid-creator`, set in the entity's field initializer | Time-ordered, so B-tree inserts stay close to sequential (unlike v4). Safe to expose in URLs (unlike sequential ints). Known before save, so it can be used in `equals`/`hashCode` and for foreign keys before the first flush | `BIGSERIAL` (guessable ids). UUID v4 (random inserts fragment the index). Hibernate `@UuidGenerator` (the brief asks for Java-side generation with uuid-creator). Postgres 18 `uuidv7()` (we're on 17) |
 | `Persistable` on `BaseEntity` | `isNew()` is tracked with a transient flag | With a pre-assigned id, Spring Data treats every entity as existing and calls `merge` (an extra SELECT before each INSERT). `Persistable` makes `save()` call `persist` | A `@Version` column (also fixes this and adds optimistic locking, but changes the schema) |
 | Entity equality | `equals`/`hashCode` on id, proxy-aware via `Hibernate.getClass` | The id never changes, so the hash stays stable inside `Set`s. Lombok's `@EqualsAndHashCode` would touch lazy associations | Leaving identity equality in place (breaks when comparing detached entities) |
 | Enums in DB | `VARCHAR` + `CHECK` constraint, `@Enumerated(STRING)` | Readable in SQL, and safe to reorder in Java | Postgres native `ENUM` (adding values needs `ALTER TYPE` and extra Hibernate mapping). `ORDINAL` (breaks silently on reorder) |
@@ -40,6 +40,46 @@ This feeds the README section on why we chose each tool.
 | Test DB | Testcontainers `@ServiceConnection` with `postgres:17-alpine` | Tests run against the same engine and migrations as production | H2 (different SQL dialect, hides Postgres-specific bugs) |
 | Package layout | By feature (`user`, `task`, `health`) + `common` | Code that changes together sits together | By layer (`controller/`, `service/`, ...) (spreads one feature across many folders) |
 | MapStruct config | `defaultComponentModel=spring`, `unmappedTargetPolicy=ERROR`, Lombok ordered first via `lombok-mapstruct-binding` | Mappers can be injected. A new field that nobody maps fails the build instead of silently being null | `WARN` policy (easy to miss) |
+
+---
+
+## Slice 1 revision: review fixes
+
+### What changed
+- **Response `timestamp` is Malaysia time** (`Asia/Kuala_Lumpur`, UTC+8), in the same `yyyy-MM-dd HH:mm:ss` format. It no
+  longer depends on the server's time zone. Checked by running the app with the JVM forced to UTC.
+- **The health check answers 503 in about 3 s** when the database is down (it took about 30 s). `hikari.connection-timeout`
+  is now 3000 ms.
+- **Postgres is published on `127.0.0.1` only** in `docker-compose.yml`.
+- **`DataIntegrityViolationException` is split.** A unique-key violation (SQLState `23505`) returns 409. Any other
+  integrity error (NOT NULL, CHECK, foreign key) returns 500. The unique-violation log line has the constraint name,
+  not the database message, which contains the conflicting value (for example an email address).
+- A `@WebMvcTest` (`GlobalExceptionHandlerTest`) now covers the status and body shape of every mapping.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Timestamp zone | Fixed `Asia/Kuala_Lumpur` in `ResponseUtil` | The people using the app are in Malaysia, and "what time is it" in a response should match their clock. Fixing the zone in code means a container running in UTC gives the same answer as a laptop | The server's default zone (changes between machines). UTC (unambiguous, but not what was asked for) |
+| Timestamp vs data fields | Only the envelope `timestamp` is Malaysia time. Data fields such as `createdAt` stay UTC ISO-8601 instants (`...Z`), and the database stays UTC | An instant with a `Z` is unambiguous and the browser can show it in any local zone. The envelope field is a plain string for people reading logs or responses | Malaysia time everywhere (loses the offset in the data, and every consumer must know the zone). A zone-aware format for the envelope (`+08:00`) would be clearer, but the brief fixed the format |
+| Health check wait | `hikari.connection-timeout: 3000` | A probe should get an answer, not hold a request thread for 30 s. The `isValid(2)` call only starts after a connection is obtained, so it cannot bound the wait | A separate short-timeout connection just for health (more code). Leaving the default |
+| Compose port | `127.0.0.1:${DB_PORT}:5432` | `.env.example` ships a placeholder password. Anyone who copies it unchanged would otherwise expose a database on every network interface | Leaving it open and documenting it |
+| Integrity errors | Unique violation is 409, everything else is 500 | A conflict is something the client can fix. A NOT NULL or CHECK failure means our validation missed it, so hiding it behind a 409 would send people looking in the wrong place | Mapping all of them to 409 (the first version). Mapping them to 400 (blames the client for a server bug) |
+
+### Trade-offs to remember
+- With `connection-timeout` at 3 s, a request that waits for a connection when the pool is exhausted also fails after 3 s
+  instead of 30 s. That is the intended behaviour for an API, but raise it if you see spurious failures under load.
+- Two time formats are now in responses (Malaysia envelope time and UTC data instants). Frontend code should format the
+  data fields, and treat `timestamp` as display-only.
+
+### Known limits (deferred)
+- The logging aspect writes an INFO line per service call, so a health probe every few seconds adds noise, and an expected
+  business exception is logged twice (aspect and handler).
+- `HandlerMethodValidationException` returns one message per parameter, not per field. No endpoint uses it yet.
+- Email uniqueness is case-sensitive in the database. Emails are lowercased in the entity (slice 2), but a
+  `lower(email)` unique index would enforce it in the database.
+- `BaseEntity` creates a UUID every time Hibernate instantiates an entity, including when loading rows. It is cheap,
+  and generating ids in Java before the first save is the requirement.
 
 ---
 
@@ -190,6 +230,64 @@ cross-origin URLs.
   method plus an endpoint.
 - **A device/session list for the user** (needs a user-agent or label column).
 - **An absolute session limit** (e.g. re-login after 30 days even if active).
+
+---
+
+## Slice 2 review fixes
+
+An independent code review of the auth PR found real problems, mostly in the refresh-token code. Each fix below has a test
+that fails without it (checked by breaking the fix on purpose and watching the test fail).
+
+### What changed
+- **A rotated token can be re-issued once in the grace window, not on every replay.** Migration `V4` adds
+  `refresh_tokens.parent_id` (the token this one replaced). A rotated token may have at most two successors: the normal
+  one and one grace-window re-issue.
+- **Expiry is checked before the revoked checks.** An expired token is just rejected. Before, a token that had expired
+  seconds ago but was rotated inside the grace window could still mint a fresh 7-day token.
+- **Logout locks the whole session before revoking it.** `findAllByFamilyIdOrderById` takes row locks (in id order), then
+  the bulk revoke runs as a new statement. Before, a logout racing with a refresh could miss the token that refresh created,
+  and the session stayed alive for 7 days.
+- **Login ends the previous session.** The `refresh_token` cookie the browser sends to `/api/auth/login` is revoked, so a
+  second login (or a login as another user) does not leave the old session alive.
+- **BCrypt runs outside database transactions** in `login` and `register`.
+- **`expiration()` is no longer a `@Service` method**, so the logging aspect stops logging it on every login and refresh.
+- **A signed token without a `sub` claim is rejected** (401) instead of throwing a `NullPointerException` (500).
+- The refresh endpoint's javadoc said to refresh on "Token has expired". That message never arrives, because the browser
+  drops the expired cookie. Clients must refresh on any 401.
+- Tests: 50 in the branch, up from 1 (see below).
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Capping grace re-issues | `parent_id` on each token, allow a replay while the token has fewer than 2 successors | Exact: each rotated token gets one extra token at most, however many times it is replayed. The row lock on the replayed token makes the count safe | Allow a replay while the session has fewer than 2 live tokens (rejected: the unused token from the first race stays live for 7 days, so the next harmless race would log the user out). A boolean `grace_used` column (works, but `parent_id` also records lineage for debugging). Returning the already issued successor (impossible: only hashes are stored) |
+| Expiry before revoked | Expired is checked first | An expired token must never produce a new token, and an expired replay is not evidence of theft, so it does not revoke the session | Keeping the old order |
+| Logout race | Lock all rows of the session, then revoke in a second statement | The revoke runs with a fresh snapshot after the lock is granted, so it sees a token created by a refresh that committed while it waited. Consistent with how rotation already works (row locks) | `SERIALIZABLE` isolation (retries, wider impact). A per-session advisory lock (also works, but a new mechanism next to row locks). A `version` column (more schema for the same result) |
+| Login revokes the cookie's session | `revoke(previous)` before `issue(user)` | One browser holds one session. Otherwise every login leaves a live 7-day session behind | Leaving it to expiry |
+| BCrypt and transactions | No `@Transactional` on `login` and `register` | A 100 ms hash would hold a pooled connection each. A burst of logins could exhaust the pool. `saveAndFlush`, `issue` and `revoke` still run in their own short transactions | Keeping one transaction for atomicity (`register` is protected by the unique key, `login` by revoke-then-issue order) |
+| Testing refresh tokens | Integration tests on a real PostgreSQL | Rotation, row locks, snapshots and bulk updates behave differently on a real database, so mocks would prove nothing about them | Mocking the repository |
+
+### Testing notes worth remembering
+- **A logout race is hard to test by chance.** A test that starts two threads at the same time passed even without the fix.
+  The test that works holds a refresh transaction open on purpose, starts the logout while it is open, and then commits.
+- **Do not use `csrf()` from spring-security-test in tests that check cookies.** It replaces the CSRF repository on the
+  shared filter chain, and the replacement leaks into later tests in the same context. The controller tests send a real
+  cookie and header pair instead.
+- **`MockMvc` does not render `SameSite` on servlet cookies.** The `SameSite=Strict` of the `XSRF-TOKEN` cookie is verified
+  by hand against Tomcat, not in `MockMvc` tests.
+
+### Trade-offs to remember
+- `V4` lives on this branch and `V3` on `feat/task-crud`. A fresh database applies `V1` to `V4` in order whichever PR merges
+  first. A development database that already has `V3` needs to be reset to run this branch alone.
+- A rotated token is replayable once more for 10 s. Someone holding a stolen, just-rotated token has that one window. The
+  second replay is detected and revokes the session.
+
+### Known limits (deferred, tracked in a follow-up issue)
+- No rate limiting or lockout on `POST /api/auth/login` and `/register`. An attacker can guess passwords as fast as BCrypt
+  allows. `register` also reveals which emails exist through its 409.
+- A token for a user who no longer exists stays valid for up to 15 minutes, and `GET /api/users/me` then answers 404. No
+  endpoint deletes users yet.
+- Two live tokens can exist for one session after a grace re-issue. Both die with the session on logout or reuse detection.
 
 ---
 
