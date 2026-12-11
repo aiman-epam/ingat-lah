@@ -27,6 +27,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
 
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -151,6 +152,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     .map(JacksonException.Reference::getPropertyName)
                     .filter(Objects::nonNull)
                     .collect(Collectors.joining("."));
+            if (field.isBlank()) {
+                field = "body";   // the path had only array positions, so there is no property name to report
+            }
             Map<String, String> errors = Map.of(field, invalidValueMessage(mismatch.getTargetType()));
             log.warn("Validation failed: {}", errors);
             return ResponseEntity.status(status)
@@ -216,6 +220,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static String invalidValueMessage(Class<?> targetType) {
         if (targetType != null && targetType.isEnum()) {
             return "must be one of " + Arrays.toString(targetType.getEnumConstants());
+        }
+        if (LocalDate.class.equals(targetType)) {
+            return "must be a date like 2026-12-31";
         }
         return "has an invalid value";
     }
