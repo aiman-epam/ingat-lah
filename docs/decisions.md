@@ -435,3 +435,105 @@ An independent code review of the PR found four points: three fixed, one left as
   alternatives (a stored generated column, or building the order from a `CASE` expression in each list query) are more code and,
   for the generated column, a migration. Revisit if a task table ever gets wide enough for this to show up.
 - The tests that cover these were checked by removing each fix and confirming a failure.
+
+---
+
+## CI for the backend
+
+### What we built
+- `.github/workflows/backend.yml`: one job named `backend`. It runs on every pull request to `main`, on every push to `main`
+  (so a broken `main` is noticed), and by hand (`workflow_dispatch`).
+- It checks out the code, sets up Temurin Java 21 with the Maven cache, and runs `./mvnw -B -ntp verify` in `backend/`.
+  `verify` compiles, runs all tests (on a real PostgreSQL through Testcontainers) and builds the runnable jar.
+- It writes the test totals to the job summary, and on failure uploads the surefire reports for 7 days.
+- Measured locally: the full `verify` takes about 27 s with all 102 tests, plus a 60 MB jar.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Maven goal | `verify`, not `test` | It also builds the jar, which catches failures that only appear at packaging time (plugin configuration, the Lombok exclusion). The jar is what will be deployed. There are no integration-test plugins, so the extra step is only the packaging | `test` alone (faster by the packaging step, but a broken jar would be found at deploy time) |
+| When it runs | Every PR and every push to `main`, no path filters | A required check that is skipped never reports, so a docs-only PR would be stuck. Running on `main` after a merge shows a broken merge immediately | Path filters (a stuck docs PR), PRs only (a bad squash merge goes unnoticed) |
+| Runner | `ubuntu-24.04`, not `ubuntu-latest` | `latest` changes under us without a commit, and a new image can break a build for no reason in our code. Bump it on purpose | `ubuntu-latest` |
+| Actions | `actions/checkout@v7`, `setup-java@v6`, `upload-artifact@v7` (major tags) | All three are GitHub's own actions. A major tag takes safe fixes automatically | Pinning each to a commit hash (stricter against a tampered tag, but more upkeep) |
+| Permissions | `contents: read`, and `pull_request`, not `pull_request_target` | The job reads the repository and nothing else. It uses no secrets, so a PR from a fork cannot reach anything | Default token permissions (broader than needed) |
+| Concurrency | A new push to a PR cancels that PR's older run, `main` runs are never cancelled | Saves runner time without hiding a failure on `main` | No cancelling |
+| Timeout | 15 minutes | A hung Testcontainers pull must not run for 6 hours (the default) | The default |
+
+### What the first runs on GitHub showed (2026-12-13)
+- **The very first run failed, and not because of our code.** The step `Test and package` stopped at the Maven wrapper:
+  `wget: Failed to fetch .../apache-maven-3.10.2-bin.zip`. The URL is valid (HTTP 200 from elsewhere), and a plain re-run of the same
+  job passed. The wrapper downloads Maven from Maven Central whenever nothing is cached, with no retry, so one network blip fails the job.
+  The fix is two steps: cache `~/.m2/wrapper`, and fetch Maven up front with 3 attempts (waiting 10 s, then 20 s) before the build.
+- **Timings on `ubuntu-24.04`:** 48 to 51 s per run for compile, 102 tests on a real PostgreSQL, and the jar. A run that restored
+  both caches (51 s) was not faster than a cold one (48 to 49 s), because the tests dominate. The caches are there for resilience,
+  not speed.
+- **Cache scope.** A cache saved by a pull-request run is visible only to that pull request, and a manual run on the branch cannot
+  see it. After a merge, the run on `main` saves a cache that every later PR can read. That is one more reason for the `push` to
+  `main` trigger.
+- **SonarCloud** was added by the repository owner as a separate check (`SonarCloud Code Analysis`, reported by the SonarCloud app,
+  not by our workflow). On PR #15 it finished in 14 s.
+
+### How it is turned into a gate
+**Done on 2026-12-13:** `protect-main` now requires `backend` and `SonarCloud Code Analysis`, with "up to date" left off. I checked it
+through the API, and pull request #15 was the first one under the rule. What follows is how to do it by hand.
+
+The workflow alone does not stop a merge. In the repository settings, add the rule: Settings, Rules, Rulesets, `protect-main`,
+Edit, tick "Require status checks to pass", "Add checks", choose `backend` (and `SonarCloud Code Analysis`), save. The check only appears in the list after the
+workflow has run once. "Require branches to be up to date" is left off, because with squash merges it forces an update before every merge.
+
+### Not included yet
+- A frontend job: the Angular scaffold has no lint script, so it waits until frontend work starts.
+- Dependency scanning: decided, see "Dependency scanning: Dependabot, not OWASP Dependency-Check" below.
+- Static analysis (for example CodeQL): not decided.
+- Deployment.
+
+---
+
+## Dependency scanning: Dependabot, not OWASP Dependency-Check
+
+### What we did and decided
+- On 2026-12-13 we turned on **Dependabot alerts** and **Dependabot security updates** for the repository (two API calls, no code
+  change). Turning on alerts also builds GitHub's dependency graph. Secret scanning and push protection were already on.
+- **Decision: use Dependabot. Do not add OWASP Dependency-Check now.**
+- Still to build, as one small follow-up PR: a `.github/dependabot.yml` for version updates (Maven in `backend/`, npm in
+  `frontend/`, and the GitHub Actions versions, weekly and grouped), and a **Maven dependency submission** step in CI, because of
+  the gap below.
+
+### What GitHub sees today (measured right after enabling it)
+
+| Part | Detected | Note |
+|---|---|---|
+| Frontend (`package-lock.json`) | 469 packages | The lock file lists the whole tree, so the frontend is fully covered |
+| Backend (`pom.xml`) | 25 packages | Only what the pom declares. **19 of the 25 have no version** (Spring Boot's parent sets it), and the parent itself is not listed |
+| Backend, resolved by Maven | 109 runtime libraries | **Tomcat, Jackson, Hibernate, Spring Framework and Logback are not in GitHub's graph.** These carry most of the historical CVEs |
+
+GitHub reads `pom.xml` as text and cannot resolve the Boot parent's versions. So today Dependabot alerts cover the frontend well,
+but for the backend only the 6 libraries that have an explicit version. The fix is the Maven dependency submission step: CI
+reports the resolved tree to GitHub, which then matches alerts against all 109 libraries.
+
+### Why Dependabot, not OWASP Dependency-Check
+
+| | Dependabot | OWASP Dependency-Check |
+|---|---|---|
+| Setup | Two settings, plus one config file | A Maven plugin or CLI in CI, plus a suppression file |
+| Cost in CI | None: it runs on GitHub, not in our job | Adds minutes to a job. Its vulnerability database has to be downloaded and refreshed, and in practice it needs an NVD API key |
+| Data | GitHub Advisory Database: curated, matched on the exact package and version | NVD, matched by CPE names (fuzzy: it guesses which library a CVE refers to) |
+| False positives | Few | Common: needs suppressions that someone has to maintain |
+| What you get | An alert, and a **pull request that fixes it** | A report. Fixing is manual |
+| Backend coverage | Direct dependencies out of the box, the full tree after the submission step | The full resolved tree out of the box |
+| Gate | Alerts and PRs. It does not fail a build by itself | Can fail the build above a severity |
+| Cost | Free for public repos | Free, but the upkeep is real |
+
+**Why Dependabot:** it is already inside GitHub, costs no CI time, needs no keys, produces fewer false alarms, and gives us the fix
+as a PR that our 102 tests then check. OWASP's one real advantage is that it scans the full resolved tree with no extra step, and
+we can get that for Dependabot with the submission step. Dependabot also covers the whole frontend, which OWASP would not.
+
+**When to reconsider OWASP:** if we need a hard "fail the build above CVSS N" gate, a compliance report, or scanning with no
+connection to GitHub. If we add it, run it as a weekly scheduled job, not on every pull request.
+
+### Known limits
+- Until the submission step exists, backend coverage is thin (see the table above).
+- Dependabot only knows published advisories, so it does not replace reviewing what we add.
+- Version-update PRs add noise, including big Spring Boot upgrades. Weekly grouping and a limit on open PRs keep it manageable,
+  and the test suite checks each one.
