@@ -502,9 +502,8 @@ required check was the only blocker. The PR was closed without merging and its b
 - On 2026-12-13 we turned on **Dependabot alerts** and **Dependabot security updates** for the repository (two API calls, no code
   change). Turning on alerts also builds GitHub's dependency graph. Secret scanning and push protection were already on.
 - **Decision: use Dependabot. Do not add OWASP Dependency-Check now.**
-- Still to build, as one small follow-up PR: a `.github/dependabot.yml` for version updates (Maven in `backend/`, npm in
-  `frontend/`, and the GitHub Actions versions, weekly and grouped), and a **Maven dependency submission** step in CI, because of
-  the gap below.
+- Built in the follow-up PR (see "What the follow-up built" below): `.github/dependabot.yml` for version updates, a **Maven
+  dependency submission** job in CI because of the gap below, and a **dependency review** job on pull requests.
 
 ### What GitHub sees today (measured right after enabling it)
 
@@ -538,8 +537,32 @@ we can get that for Dependabot with the submission step. Dependabot also covers 
 **When to reconsider OWASP:** if we need a hard "fail the build above CVSS N" gate, a compliance report, or scanning with no
 connection to GitHub. If we add it, run it as a weekly scheduled job, not on every pull request.
 
+### What the follow-up built
+- **`.github/dependabot.yml`**, checked against GitHub's published schema (and the check was shown to reject a misspelled key):
+
+  | Ecosystem | Where | Open PRs at most | Grouping | Not updated by the bot |
+  |---|---|---|---|---|
+  | Maven | `backend/` | 4 | all `org.springframework*` together, everything else minor and patch together | Spring Boot parent **major** versions (a migration, not a bot PR) |
+  | npm | `frontend/` | 4 | `@angular/*` and `@angular-devkit/*` together, everything else minor and patch together | Angular **major** versions (they come with `ng update` migrations) |
+  | GitHub Actions | `/` | 2 | all together | nothing |
+
+  All run weekly on Monday 07:00 Malaysia time, with the commit prefix `chore`. Expect a first batch of PRs right after merging,
+  fewer than the caps because of the grouping, and each one runs the normal checks.
+- **`dependency-submission` job** in `ci.yml`: runs `advanced-security/maven-dependency-submission-action` and reports the resolved
+  tree to GitHub. It needs `contents: write`, so only that job has it, and it runs only on pushes to `main` and by hand, never
+  for a pull request. It uses the runner's own Maven, since it only reads the tree. **Tested by hand on the branch: success in 18 s, and the
+  snapshot held 164 distinct Maven packages with exact versions** (Tomcat 11.0.27, Jackson 3.1.8, Hibernate 7.4.15, Spring Security 7.2.0,
+  Logback 1.6.6 and so on), compared with 25 packages, 19 of them without a version, before. 164 is more than the 109 runtime
+  libraries because it includes test and build-time dependencies.
+- **`dependency-review` job**: on pull requests, fails when the PR adds or changes a dependency with a known vulnerability of high
+  severity or worse. It is **not** a required check yet: that is the owner's choice in the ruleset settings. The action has no
+  floating `v5` tag, so it is pinned to `v5.0.1`, and Dependabot's GitHub Actions updates keep that current.
+- GitHub's graph only follows the default branch, so it still showed 25 packages after the test run on the branch. It changes after
+  the first push to `main`.
+
 ### Known limits
-- Until the submission step exists, backend coverage is thin (see the table above).
+- The Flyway dependency declares two extra Maven repositories that answer 401 to anonymous requests. Maven prints warnings about them
+  during the submission job. They do not affect the result.
 - Dependabot only knows published advisories, so it does not replace reviewing what we add.
 - Version-update PRs add noise, including big Spring Boot upgrades. Weekly grouping and a limit on open PRs keep it manageable,
   and the test suite checks each one.
