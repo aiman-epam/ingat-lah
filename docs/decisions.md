@@ -452,7 +452,7 @@ An independent code review of the PR found four points: three fixed, one left as
 
 | Topic | Choice | Why | Alternatives considered |
 |---|---|---|---|
-| File layout | One `ci.yml` for the repo, one job per app (`backend` now, `frontend` later, issue #17) | One place for the shared setup (permissions, concurrency, runner pin) and one "CI" name. A required check matches the **job** name, so adding a job or renaming the file never breaks the ruleset. We run every job on every PR (no path filters), so separate files would not buy different triggers | One file per app (`backend.yml`, `frontend.yml`): fine, but the shared settings are repeated. CI and CD stay in separate files on purpose: CD has secrets and deploy rights and must never run on a PR |
+| File layout | One `ci.yml` for the checks of the whole repo, one job per app (`backend` now, `frontend` later, issue #17). A job that needs write access lives in its own workflow file (`dependency-graph.yml`) | One place for the shared setup (permissions, concurrency, runner pin) and one "CI" name. A required check matches the **job** name, so adding a job or renaming the file never breaks the ruleset. We run every job on every PR (no path filters), so separate files would not buy different triggers | One file per app (`backend.yml`, `frontend.yml`): fine, but the shared settings are repeated. CI and CD stay in separate files on purpose: CD has secrets and deploy rights and must never run on a PR |
 | Maven goal | `verify`, not `test` | It also builds the jar, which catches failures that only appear at packaging time (plugin configuration, the Lombok exclusion). The jar is what will be deployed. There are no integration-test plugins, so the extra step is only the packaging | `test` alone (faster by the packaging step, but a broken jar would be found at deploy time) |
 | When it runs | Every PR and every push to `main`, no path filters | A required check that is skipped never reports, so a docs-only PR would be stuck. Running on `main` after a merge shows a broken merge immediately | Path filters (a stuck docs PR), PRs only (a bad squash merge goes unnoticed) |
 | Runner | `ubuntu-24.04`, not `ubuntu-latest` | `latest` changes under us without a commit, and a new image can break a build for no reason in our code. Bump it on purpose | `ubuntu-latest` |
@@ -548,9 +548,11 @@ connection to GitHub. If we add it, run it as a weekly scheduled job, not on eve
 
   All run weekly on Monday 07:00 Malaysia time, with the commit prefix `chore`. Expect a first batch of PRs right after merging,
   fewer than the caps because of the grouping, and each one runs the normal checks.
-- **`dependency-submission` job** in `ci.yml`: runs `advanced-security/maven-dependency-submission-action` and reports the resolved
-  tree to GitHub (pinned to a full commit hash, see "Actions" in the CI table). It needs `contents: write`, so only that job has it, and it runs only on pushes to `main` and by hand, never
-  for a pull request. It uses the runner's own Maven, since it only reads the tree. **Tested by hand on the branch: success in 18 s, and the
+- **`dependency-submission` job**, in its own workflow `dependency-graph.yml` (see "Making the graph job dependable" below): runs
+  `advanced-security/maven-dependency-submission-action` and reports the resolved tree to GitHub. It needs `contents: write`, so
+  it has its own file and `ci.yml` stays read-only. It runs on pushes to `main`, weekly, and by hand, never for a pull request
+  (pinned to a full commit hash, see "Actions" in the CI table). It uses the runner's own Maven, since it only reads the tree.
+  **Tested by hand on the first branch: success in 18 s, and the
   snapshot held 164 distinct Maven packages with exact versions** (Tomcat 11.0.27, Jackson 3.1.8, Hibernate 7.4.15, Spring Security 7.2.0,
   Logback 1.6.6 and so on), compared with 25 packages, 19 of them without a version, before. 164 is more than the 109 runtime
   libraries because it includes test and build-time dependencies.
@@ -566,3 +568,39 @@ connection to GitHub. If we add it, run it as a weekly scheduled job, not on eve
 - Dependabot only knows published advisories, so it does not replace reviewing what we add.
 - Version-update PRs add noise, including big Spring Boot upgrades. Weekly grouping and a limit on open PRs keep it manageable,
   and the test suite checks each one.
+
+### Making the graph job dependable (2026-12-14)
+**What happened.** The first run on `main`, right after the merge, failed in 48 s: Maven Central answered **HTTP 429 (too many requests)**
+when the job tried to download `depgraph-maven-plugin`, a tool only this job uses. Maven retried four times (5, 10, 15 s) and gave up.
+The same download had worked on the branch, and a re-run of the job passed with no 429, so the cause was a rate limit, not our setup.
+After that re-run GitHub's graph held the full tree (Tomcat, Jackson, Hibernate, Spring Security and Logback were all in it).
+
+**Why it could happen again.** The job shared one cache entry with the `backend` job. That entry is restored with an exact key match
+and, as far as I know, is not saved again after an exact match, so the plugin was never cached and every run depended on Maven Central.
+
+**What changed**
+
+| Change | Why |
+|---|---|
+| Its own workflow file, `dependency-graph.yml` | It needs write access, which `ci.yml` must not have. A hiccup here no longer turns the CI run on `main` red |
+| Its own cache entry (`maven-graph-<hash of pom.xml>`) | After one success the plugin is cached and Maven Central is not asked again |
+| Three attempts, waiting 45 s and then 90 s, with plain `outcome` checks | Rides out a 429 without a third-party "retry" action. If all three fail, the job fails and we hear about it |
+| A weekly run (Sunday 22:30 UTC, Monday 06:30 Malaysia time, before Dependabot's 07:00) | The graph refreshes even when a run on a push failed |
+
+**Checked on a scratch branch** (a new workflow cannot be started by hand until it is on `main`, so the scratch branch carried the same file with
+one extra trigger line, and was deleted afterwards):
+- First run: attempt 1 passed, attempts 2 and 3 were skipped, the cache was missing and a 6 MB entry was saved (21 s).
+- Second run: **cache hit, 12 s, zero downloads from Maven Central.**
+- Attempt 1 broken on purpose (a directory that does not exist): the error showed, the 45 s wait ran, attempt 2 passed, attempt 3 was
+  skipped, and the job succeeded (66 s).
+
+**Known limits.** GitHub disables scheduled workflows in a public repository after 60 days without repository activity, as far as I know. The
+push and manual triggers are unaffected. If all three attempts fail, the job still fails, which is the intent.
+
+### Dependabot's first batch (2026-12-13) and what it taught us
+Dependabot opened three PRs about a minute after the config merged: #22 (Maven 3.10.2 to 3.10.3, the wrapper's Maven), #23 (ten npm
+minor and patch updates) and #24 (**TypeScript 6.0.3 to 7.0.2**). All three showed green checks, but only because nothing builds the
+frontend yet: the `backend` check does not touch it. Angular's compiler-cli declares the TypeScript range `>=6.0 <6.1`, so 7.0.2 would
+break the Angular build and nothing would have noticed. So:
+- `typescript` minor and major updates are now ignored in `dependabot.yml` (patch updates only), and Dependabot closes the PR it already opened.
+- **Do not merge frontend Dependabot PRs until the frontend CI job exists (#17).** A green check on them means nothing today.
