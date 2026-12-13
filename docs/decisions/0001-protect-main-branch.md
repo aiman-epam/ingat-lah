@@ -95,7 +95,7 @@ Facts checked against the live ruleset (`protect-main`), recorded here instead o
 - **Linear history is enforced by squash-only merging, not by a separate rule.** The ruleset has three rules: `deletion`,
   `non_fast_forward` and `pull_request`. There is no `required_linear_history` rule. The `pull_request` rule only allows the
   `squash` merge method, so a PR cannot add a merge commit, and the effect is the same.
-- **CI exists for the backend.** `.github/workflows/backend.yml` runs `./mvnw verify` as a job named `backend`. On 2026-12-13 the
+- **CI exists for the backend.** `.github/workflows/ci.yml` runs `./mvnw verify` as a job named `backend`. On 2026-12-13 the
   repository owner added the rule "Require status checks to pass" to the ruleset, with two checks: `backend` and
   `SonarCloud Code Analysis` (a SonarCloud app the owner added, not part of our workflow). The "require branches to be up to
   date" option is off (see `docs/decisions.md`, "CI for the backend").

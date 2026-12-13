@@ -1,4 +1,4 @@
-name: Backend CI
+name: CI
 
 on:
   pull_request:
@@ -14,11 +14,12 @@ permissions:
 
 # A new push to a pull request cancels that PR's older run. Runs on main are never cancelled.
 concurrency:
-  group: backend-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The job name is the status check name. Require "backend" in the protect-main ruleset.
+  # One workflow file for the whole repository, one job per app. The frontend job joins this file (issue #17).
+  # The job name is the status check name, so keep "backend": the protect-main ruleset requires it.
   backend:
     name: backend
     # Pinned: "ubuntu-latest" changes under us without a commit. Bump this on purpose.
