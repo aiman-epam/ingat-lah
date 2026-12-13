@@ -483,6 +483,11 @@ The workflow alone does not stop a merge. In the repository settings, add the ru
 Edit, tick "Require status checks to pass", "Add checks", choose `backend` (and `SonarCloud Code Analysis`), save. The check only appears in the list after the
 workflow has run once. "Require branches to be up to date" is left off, because with squash merges it forces an update before every merge.
 
+### Verified: a failing test blocks the merge (2026-12-13)
+A throwaway pull request (#20) added one test that fails on purpose. The `backend` check failed (48 s), SonarCloud passed, and
+GitHub reported `mergeStateStatus: BLOCKED` for a PR with no conflicts, not a draft, and no approvals required. So the failed
+required check was the only blocker. The PR was closed without merging and its branch deleted.
+
 ### Not included yet
 - A frontend job: the Angular scaffold has no lint script, so it waits until frontend work starts.
 - Dependency scanning: decided, see "Dependency scanning: Dependabot, not OWASP Dependency-Check" below.
