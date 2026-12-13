@@ -441,7 +441,7 @@ An independent code review of the PR found four points: three fixed, one left as
 ## CI for the backend
 
 ### What we built
-- `.github/workflows/backend.yml`: one job named `backend`. It runs on every pull request to `main`, on every push to `main`
+- `.github/workflows/ci.yml`: the CI workflow for the whole repository. For now it has one job, named `backend`. It runs on every pull request to `main`, on every push to `main`
   (so a broken `main` is noticed), and by hand (`workflow_dispatch`).
 - It checks out the code, sets up Temurin Java 21 with the Maven cache, and runs `./mvnw -B -ntp verify` in `backend/`.
   `verify` compiles, runs all tests (on a real PostgreSQL through Testcontainers) and builds the runnable jar.
@@ -452,6 +452,7 @@ An independent code review of the PR found four points: three fixed, one left as
 
 | Topic | Choice | Why | Alternatives considered |
 |---|---|---|---|
+| File layout | One `ci.yml` for the repo, one job per app (`backend` now, `frontend` later, issue #17) | One place for the shared setup (permissions, concurrency, runner pin) and one "CI" name. A required check matches the **job** name, so adding a job or renaming the file never breaks the ruleset. We run every job on every PR (no path filters), so separate files would not buy different triggers | One file per app (`backend.yml`, `frontend.yml`): fine, but the shared settings are repeated. CI and CD stay in separate files on purpose: CD has secrets and deploy rights and must never run on a PR |
 | Maven goal | `verify`, not `test` | It also builds the jar, which catches failures that only appear at packaging time (plugin configuration, the Lombok exclusion). The jar is what will be deployed. There are no integration-test plugins, so the extra step is only the packaging | `test` alone (faster by the packaging step, but a broken jar would be found at deploy time) |
 | When it runs | Every PR and every push to `main`, no path filters | A required check that is skipped never reports, so a docs-only PR would be stuck. Running on `main` after a merge shows a broken merge immediately | Path filters (a stuck docs PR), PRs only (a bad squash merge goes unnoticed) |
 | Runner | `ubuntu-24.04`, not `ubuntu-latest` | `latest` changes under us without a commit, and a new image can break a build for no reason in our code. Bump it on purpose | `ubuntu-latest` |
