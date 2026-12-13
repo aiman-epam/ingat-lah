@@ -456,7 +456,7 @@ An independent code review of the PR found four points: three fixed, one left as
 | Maven goal | `verify`, not `test` | It also builds the jar, which catches failures that only appear at packaging time (plugin configuration, the Lombok exclusion). The jar is what will be deployed. There are no integration-test plugins, so the extra step is only the packaging | `test` alone (faster by the packaging step, but a broken jar would be found at deploy time) |
 | When it runs | Every PR and every push to `main`, no path filters | A required check that is skipped never reports, so a docs-only PR would be stuck. Running on `main` after a merge shows a broken merge immediately | Path filters (a stuck docs PR), PRs only (a bad squash merge goes unnoticed) |
 | Runner | `ubuntu-24.04`, not `ubuntu-latest` | `latest` changes under us without a commit, and a new image can break a build for no reason in our code. Bump it on purpose | `ubuntu-latest` |
-| Actions | `actions/checkout@v7`, `setup-java@v6`, `upload-artifact@v7` (major tags) | All three are GitHub's own actions. A major tag takes safe fixes automatically | Pinning each to a commit hash (stricter against a tampered tag, but more upkeep) |
+| Actions | GitHub's own actions on major tags (`actions/checkout@v7`, `setup-java@v6`, `cache@v6`, `upload-artifact@v7`). **Any other publisher's action on a full commit hash** (`advanced-security/maven-dependency-submission-action@a64327a... # v6.0.1`) | A major tag takes safe fixes automatically, and GitHub itself maintains these. A tag on someone else's repository can be moved, but a commit hash cannot. SonarCloud enforces it: rule `githubactions:S7637` failed the dependabot PR until the third-party action was pinned | Pinning every action to a hash (stricter, more upkeep: Dependabot's Actions updates would then bump every hash) |
 | Permissions | `contents: read`, and `pull_request`, not `pull_request_target` | The job reads the repository and nothing else. It uses no secrets, so a PR from a fork cannot reach anything | Default token permissions (broader than needed) |
 | Concurrency | A new push to a PR cancels that PR's older run, `main` runs are never cancelled | Saves runner time without hiding a failure on `main` | No cancelling |
 | Timeout | 15 minutes | A hung Testcontainers pull must not run for 6 hours (the default) | The default |
@@ -549,7 +549,7 @@ connection to GitHub. If we add it, run it as a weekly scheduled job, not on eve
   All run weekly on Monday 07:00 Malaysia time, with the commit prefix `chore`. Expect a first batch of PRs right after merging,
   fewer than the caps because of the grouping, and each one runs the normal checks.
 - **`dependency-submission` job** in `ci.yml`: runs `advanced-security/maven-dependency-submission-action` and reports the resolved
-  tree to GitHub. It needs `contents: write`, so only that job has it, and it runs only on pushes to `main` and by hand, never
+  tree to GitHub (pinned to a full commit hash, see "Actions" in the CI table). It needs `contents: write`, so only that job has it, and it runs only on pushes to `main` and by hand, never
   for a pull request. It uses the runner's own Maven, since it only reads the tree. **Tested by hand on the branch: success in 18 s, and the
   snapshot held 164 distinct Maven packages with exact versions** (Tomcat 11.0.27, Jackson 3.1.8, Hibernate 7.4.15, Spring Security 7.2.0,
   Logback 1.6.6 and so on), compared with 25 packages, 19 of them without a version, before. 164 is more than the 109 runtime
