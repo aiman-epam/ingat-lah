@@ -460,9 +460,23 @@ An independent code review of the PR found four points: three fixed, one left as
 | Concurrency | A new push to a PR cancels that PR's older run, `main` runs are never cancelled | Saves runner time without hiding a failure on `main` | No cancelling |
 | Timeout | 15 minutes | A hung Testcontainers pull must not run for 6 hours (the default) | The default |
 
+### What the first runs on GitHub showed (2026-12-13)
+- **The very first run failed, and not because of our code.** The step `Test and package` stopped at the Maven wrapper:
+  `wget: Failed to fetch .../apache-maven-3.10.2-bin.zip`. The URL is valid (HTTP 200 from elsewhere), and a plain re-run of the same
+  job passed. The wrapper downloads Maven from Maven Central whenever nothing is cached, with no retry, so one network blip fails the job.
+  The fix is two steps: cache `~/.m2/wrapper`, and fetch Maven up front with 3 attempts (waiting 10 s, then 20 s) before the build.
+- **Timings on `ubuntu-24.04`:** 48 to 51 s per run for compile, 102 tests on a real PostgreSQL, and the jar. A run that restored
+  both caches (51 s) was not faster than a cold one (48 to 49 s), because the tests dominate. The caches are there for resilience,
+  not speed.
+- **Cache scope.** A cache saved by a pull-request run is visible only to that pull request, and a manual run on the branch cannot
+  see it. After a merge, the run on `main` saves a cache that every later PR can read. That is one more reason for the `push` to
+  `main` trigger.
+- **SonarCloud** was added by the repository owner as a separate check (`SonarCloud Code Analysis`, reported by the SonarCloud app,
+  not by our workflow). On PR #15 it finished in 14 s.
+
 ### How it is turned into a gate
 The workflow alone does not stop a merge. In the repository settings, add the rule: Settings, Rules, Rulesets, `protect-main`,
-Edit, tick "Require status checks to pass", "Add checks", choose `backend`, save. The check only appears in the list after the
+Edit, tick "Require status checks to pass", "Add checks", choose `backend` (and `SonarCloud Code Analysis`), save. The check only appears in the list after the
 workflow has run once. "Require branches to be up to date" is left off, because with squash merges it forces an update before every merge.
 
 ### Not included yet
