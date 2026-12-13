@@ -80,3 +80,43 @@ jobs:
           name: surefire-reports
           path: backend/target/surefire-reports
           retention-days: 7
+
+  # Reviews the dependencies a pull request adds or changes, and fails on a known vulnerability of high severity or worse.
+  # It reads GitHub's dependency graph, so it knows what the graph knows (see dependency-submission below).
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+
+  # Sends the full resolved Maven dependency tree to GitHub's dependency graph. Without it the graph only knows the libraries
+  # pom.xml declares (25 of the 109 Maven resolves), so Dependabot alerts would miss Tomcat, Jackson, Hibernate and Spring.
+  # This job needs write access, so it runs only on pushes to main and by hand, never for a pull request.
+  dependency-submission:
+    name: dependency-submission
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - uses: advanced-security/maven-dependency-submission-action@v6
+        with:
+          directory: backend
+          # The runner's own Maven: this job only reads the dependency tree, so it skips the wrapper download.
+          ignore-maven-wrapper: true
