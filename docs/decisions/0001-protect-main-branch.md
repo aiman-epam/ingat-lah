@@ -83,7 +83,7 @@ gh pr create --fill
 
 - [x] Add a GitHub Actions CI workflow for the backend (`./mvnw verify`), see Amendment 2026-12-13
 - [ ] Add the frontend job (`ng lint`, `ng test`, `ng build`) when frontend work starts
-- [ ] Enable **Require status checks to pass** with the `backend` check (the `frontend` check once it exists)
+- [x] Enable **Require status checks to pass**: done 2026-12-13 with `backend` and `SonarCloud Code Analysis`. Add `frontend` when it exists
 - [x] Restrict merge methods to squash only: done in the ruleset, see Amendment 2026-12-13
 - [ ] Enable "Automatically delete head branches"
 - [ ] Consider a tag ruleset (`v*`) when releases begin
@@ -95,9 +95,10 @@ Facts checked against the live ruleset (`protect-main`), recorded here instead o
 - **Linear history is enforced by squash-only merging, not by a separate rule.** The ruleset has three rules: `deletion`,
   `non_fast_forward` and `pull_request`. There is no `required_linear_history` rule. The `pull_request` rule only allows the
   `squash` merge method, so a PR cannot add a merge commit, and the effect is the same.
-- **CI exists for the backend.** `.github/workflows/backend.yml` runs `./mvnw verify` as a job named `backend`. The ruleset does
-  not require it yet: the rule needs the check to have run once, and enabling it is a manual step in the repository settings
-  (see `docs/decisions.md`, "CI for the backend").
+- **CI exists for the backend.** `.github/workflows/backend.yml` runs `./mvnw verify` as a job named `backend`. On 2026-12-13 the
+  repository owner added the rule "Require status checks to pass" to the ruleset, with two checks: `backend` and
+  `SonarCloud Code Analysis` (a SonarCloud app the owner added, not part of our workflow). The "require branches to be up to
+  date" option is off (see `docs/decisions.md`, "CI for the backend").
 - "Automatically delete head branches" is still off.
 
 ## References

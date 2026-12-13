@@ -475,6 +475,9 @@ An independent code review of the PR found four points: three fixed, one left as
   not by our workflow). On PR #15 it finished in 14 s.
 
 ### How it is turned into a gate
+**Done on 2026-12-13:** `protect-main` now requires `backend` and `SonarCloud Code Analysis`, with "up to date" left off. I checked it
+through the API, and pull request #15 was the first one under the rule. What follows is how to do it by hand.
+
 The workflow alone does not stop a merge. In the repository settings, add the rule: Settings, Rules, Rulesets, `protect-main`,
 Edit, tick "Require status checks to pass", "Add checks", choose `backend` (and `SonarCloud Code Analysis`), save. The check only appears in the list after the
 workflow has run once. "Require branches to be up to date" is left off, because with squash merges it forces an update before every merge.
