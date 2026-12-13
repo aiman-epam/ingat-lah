@@ -1,0 +1,62 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: this workflow only reads the repository. It uses no secrets, and runs on
+# pull_request (not pull_request_target), so a PR from a fork cannot reach anything sensitive.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that PR's older run. Runs on main are never cancelled.
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The job name is the status check name. Require "backend" in the protect-main ruleset.
+  backend:
+    name: backend
+    # Pinned: "ubuntu-latest" changes under us without a commit. Bump this on purpose.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # verify = compile, run all tests, then build the runnable jar. Tests use Testcontainers, which needs
+      # Docker (preinstalled on the runner). They need no secrets: the database and the JWT key are generated.
+      - name: Test and package
+        run: ./mvnw -B -ntp verify
+
+      - name: Summary of test results
+        if: always()
+        run: |
+          shopt -s nullglob
+          total=0; failed=0
+          for report in target/surefire-reports/TEST-*.xml; do
+            tests=$(grep -m1 -oP 'tests="\K[0-9]+' "$report")
+            bad=$(( $(grep -m1 -oP 'failures="\K[0-9]+' "$report") + $(grep -m1 -oP 'errors="\K[0-9]+' "$report") ))
+            total=$((total + tests)); failed=$((failed + bad))
+          done
+          echo "### Backend tests: $total run, $failed failed" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the test reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: backend/target/surefire-reports
+          retention-days: 7
