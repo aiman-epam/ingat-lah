@@ -467,5 +467,56 @@ workflow has run once. "Require branches to be up to date" is left off, because 
 
 ### Not included yet
 - A frontend job: the Angular scaffold has no lint script, so it waits until frontend work starts.
-- Dependency scanning (Dependabot or OWASP Dependency-Check) and static analysis: separate decisions, see issue #13.
+- Dependency scanning: decided, see "Dependency scanning: Dependabot, not OWASP Dependency-Check" below.
+- Static analysis (for example CodeQL): not decided.
 - Deployment.
+
+---
+
+## Dependency scanning: Dependabot, not OWASP Dependency-Check
+
+### What we did and decided
+- On 2026-12-13 we turned on **Dependabot alerts** and **Dependabot security updates** for the repository (two API calls, no code
+  change). Turning on alerts also builds GitHub's dependency graph. Secret scanning and push protection were already on.
+- **Decision: use Dependabot. Do not add OWASP Dependency-Check now.**
+- Still to build, as one small follow-up PR: a `.github/dependabot.yml` for version updates (Maven in `backend/`, npm in
+  `frontend/`, and the GitHub Actions versions, weekly and grouped), and a **Maven dependency submission** step in CI, because of
+  the gap below.
+
+### What GitHub sees today (measured right after enabling it)
+
+| Part | Detected | Note |
+|---|---|---|
+| Frontend (`package-lock.json`) | 469 packages | The lock file lists the whole tree, so the frontend is fully covered |
+| Backend (`pom.xml`) | 25 packages | Only what the pom declares. **19 of the 25 have no version** (Spring Boot's parent sets it), and the parent itself is not listed |
+| Backend, resolved by Maven | 109 runtime libraries | **Tomcat, Jackson, Hibernate, Spring Framework and Logback are not in GitHub's graph.** These carry most of the historical CVEs |
+
+GitHub reads `pom.xml` as text and cannot resolve the Boot parent's versions. So today Dependabot alerts cover the frontend well,
+but for the backend only the 6 libraries that have an explicit version. The fix is the Maven dependency submission step: CI
+reports the resolved tree to GitHub, which then matches alerts against all 109 libraries.
+
+### Why Dependabot, not OWASP Dependency-Check
+
+| | Dependabot | OWASP Dependency-Check |
+|---|---|---|
+| Setup | Two settings, plus one config file | A Maven plugin or CLI in CI, plus a suppression file |
+| Cost in CI | None: it runs on GitHub, not in our job | Adds minutes to a job. Its vulnerability database has to be downloaded and refreshed, and in practice it needs an NVD API key |
+| Data | GitHub Advisory Database: curated, matched on the exact package and version | NVD, matched by CPE names (fuzzy: it guesses which library a CVE refers to) |
+| False positives | Few | Common: needs suppressions that someone has to maintain |
+| What you get | An alert, and a **pull request that fixes it** | A report. Fixing is manual |
+| Backend coverage | Direct dependencies out of the box, the full tree after the submission step | The full resolved tree out of the box |
+| Gate | Alerts and PRs. It does not fail a build by itself | Can fail the build above a severity |
+| Cost | Free for public repos | Free, but the upkeep is real |
+
+**Why Dependabot:** it is already inside GitHub, costs no CI time, needs no keys, produces fewer false alarms, and gives us the fix
+as a PR that our 102 tests then check. OWASP's one real advantage is that it scans the full resolved tree with no extra step, and
+we can get that for Dependabot with the submission step. Dependabot also covers the whole frontend, which OWASP would not.
+
+**When to reconsider OWASP:** if we need a hard "fail the build above CVSS N" gate, a compliance report, or scanning with no
+connection to GitHub. If we add it, run it as a weekly scheduled job, not on every pull request.
+
+### Known limits
+- Until the submission step exists, backend coverage is thin (see the table above).
+- Dependabot only knows published advisories, so it does not replace reviewing what we add.
+- Version-update PRs add noise, including big Spring Boot upgrades. Weekly grouping and a limit on open PRs keep it manageable,
+  and the test suite checks each one.
