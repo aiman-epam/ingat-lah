@@ -51,6 +51,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@angular-devkit/*"
         update-types: ["version-update:semver-major"]
+      # Angular accepts a narrow TypeScript range (6.0.x today: its compiler-cli peer range is >=6.0 <6.1). A newer minor or
+      # major breaks the Angular build, and the frontend has no CI yet (#17) to notice. Patch updates only.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /

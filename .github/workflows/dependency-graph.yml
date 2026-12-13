@@ -1,0 +1,84 @@
+name: Dependency graph
+
+# Sends the full resolved Maven dependency tree to GitHub's dependency graph, so Dependabot alerts cover every library
+# (Tomcat, Jackson, Hibernate, Spring ...) and not only the 25 that pom.xml declares.
+#
+# A workflow of its own, on purpose:
+#  - it needs write access (contents: write), which the CI workflow must not have, and it never runs for a pull request;
+#  - a hiccup here (it already failed once, on a 429 from Maven Central) must not turn the CI run on main red.
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Sunday 22:30 UTC is Monday 06:30 in Malaysia, just before Dependabot's weekly run at 07:00. It refreshes the graph
+    # even if the run on a push failed. Scheduled workflows only run on the default branch.
+    - cron: '30 22 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-graph
+  cancel-in-progress: false
+
+jobs:
+  dependency-submission:
+    name: dependency-submission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the dependency submission API needs it
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Its own cache entry. The job needs a Maven plugin that the backend job never uses, and when both jobs shared one
+      # entry that plugin was never cached, so every run asked Maven Central for it (and one run got a 429).
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-graph-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: maven-graph-
+
+      # Maven Central answers 429 (too many requests) now and then. Try up to three times, waiting between the attempts.
+      # Not a third-party "retry" action: three steps with `outcome` checks do the same with nothing more to trust.
+      # The action is not GitHub-owned, so it is pinned to a full commit hash (the v6.0.1 release).
+      - name: Submit the dependency tree (attempt 1)
+        id: attempt1
+        continue-on-error: true
+        uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1
+        with:
+          directory: backend
+          # The runner's own Maven: this job only reads the dependency tree, so it skips the wrapper download.
+          ignore-maven-wrapper: true
+
+      - name: Wait before attempt 2
+        if: steps.attempt1.outcome == 'failure'
+        run: sleep 45
+
+      - name: Submit the dependency tree (attempt 2)
+        id: attempt2
+        if: steps.attempt1.outcome == 'failure'
+        continue-on-error: true
+        uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1
+        with:
+          directory: backend
+          ignore-maven-wrapper: true
+
+      - name: Wait before attempt 3
+        if: steps.attempt1.outcome == 'failure' && steps.attempt2.outcome == 'failure'
+        run: sleep 90
+
+      # The last attempt is allowed to fail the job: if all three fail, we want to know.
+      - name: Submit the dependency tree (attempt 3)
+        if: steps.attempt1.outcome == 'failure' && steps.attempt2.outcome == 'failure'
+        uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1
+        with:
+          directory: backend
+          ignore-maven-wrapper: true
