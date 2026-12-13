@@ -435,3 +435,37 @@ An independent code review of the PR found four points: three fixed, one left as
   alternatives (a stored generated column, or building the order from a `CASE` expression in each list query) are more code and,
   for the generated column, a migration. Revisit if a task table ever gets wide enough for this to show up.
 - The tests that cover these were checked by removing each fix and confirming a failure.
+
+---
+
+## CI for the backend
+
+### What we built
+- `.github/workflows/backend.yml`: one job named `backend`. It runs on every pull request to `main`, on every push to `main`
+  (so a broken `main` is noticed), and by hand (`workflow_dispatch`).
+- It checks out the code, sets up Temurin Java 21 with the Maven cache, and runs `./mvnw -B -ntp verify` in `backend/`.
+  `verify` compiles, runs all tests (on a real PostgreSQL through Testcontainers) and builds the runnable jar.
+- It writes the test totals to the job summary, and on failure uploads the surefire reports for 7 days.
+- Measured locally: the full `verify` takes about 27 s with all 102 tests, plus a 60 MB jar.
+
+### Why these choices
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Maven goal | `verify`, not `test` | It also builds the jar, which catches failures that only appear at packaging time (plugin configuration, the Lombok exclusion). The jar is what will be deployed. There are no integration-test plugins, so the extra step is only the packaging | `test` alone (faster by the packaging step, but a broken jar would be found at deploy time) |
+| When it runs | Every PR and every push to `main`, no path filters | A required check that is skipped never reports, so a docs-only PR would be stuck. Running on `main` after a merge shows a broken merge immediately | Path filters (a stuck docs PR), PRs only (a bad squash merge goes unnoticed) |
+| Runner | `ubuntu-24.04`, not `ubuntu-latest` | `latest` changes under us without a commit, and a new image can break a build for no reason in our code. Bump it on purpose | `ubuntu-latest` |
+| Actions | `actions/checkout@v7`, `setup-java@v6`, `upload-artifact@v7` (major tags) | All three are GitHub's own actions. A major tag takes safe fixes automatically | Pinning each to a commit hash (stricter against a tampered tag, but more upkeep) |
+| Permissions | `contents: read`, and `pull_request`, not `pull_request_target` | The job reads the repository and nothing else. It uses no secrets, so a PR from a fork cannot reach anything | Default token permissions (broader than needed) |
+| Concurrency | A new push to a PR cancels that PR's older run, `main` runs are never cancelled | Saves runner time without hiding a failure on `main` | No cancelling |
+| Timeout | 15 minutes | A hung Testcontainers pull must not run for 6 hours (the default) | The default |
+
+### How it is turned into a gate
+The workflow alone does not stop a merge. In the repository settings, add the rule: Settings, Rules, Rulesets, `protect-main`,
+Edit, tick "Require status checks to pass", "Add checks", choose `backend`, save. The check only appears in the list after the
+workflow has run once. "Require branches to be up to date" is left off, because with squash merges it forces an update before every merge.
+
+### Not included yet
+- A frontend job: the Angular scaffold has no lint script, so it waits until frontend work starts.
+- Dependency scanning (Dependabot or OWASP Dependency-Check) and static analysis: separate decisions, see issue #13.
+- Deployment.
