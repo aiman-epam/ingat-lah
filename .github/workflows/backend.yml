@@ -36,6 +36,25 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # The wrapper downloads Maven itself (from Maven Central) when nothing is cached, and it does not retry:
+      # one network blip failed our very first run. So keep the download between runs, and fetch it up front
+      # with retries.
+      - name: Cache the Maven wrapper download
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('backend/.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Download Maven (with retries)
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw -B -ntp --version && exit 0
+            echo "Attempt $attempt failed, retrying in $((attempt * 10)) seconds"
+            sleep $((attempt * 10))
+          done
+          echo "Could not download Maven after 3 attempts"
+          exit 1
+
       # verify = compile, run all tests, then build the runnable jar. Tests use Testcontainers, which needs
       # Docker (preinstalled on the runner). They need no secrets: the database and the JWT key are generated.
       - name: Test and package
