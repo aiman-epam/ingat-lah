@@ -65,6 +65,7 @@ Before every commit, run `git diff --staged` and check the list above.
 - Push with `git push -u origin <branch>`.
 - PR title follows the commit format.
 - Keep each PR focused on one feature.
+- After a code review, post the report as a PR comment (see `review-report.md` in the `finish-slice` skill).
 - PR body uses this template:
 
   ## What?
