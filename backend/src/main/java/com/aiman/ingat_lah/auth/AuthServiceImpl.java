@@ -105,7 +105,7 @@ public class AuthServiceImpl implements AuthService {
 
     private LoginResult toLoginResult(User user, String refreshToken) {
         return new LoginResult(
-                tokenProvider.generateToken(AuthUser.from(user)),
+                tokenProvider.generateToken(AuthUser.withoutPassword(user)),
                 tokenProvider.expiration(),
                 refreshToken,
                 refreshTokenProperties.expiration(),

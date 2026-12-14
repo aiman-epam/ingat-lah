@@ -9,6 +9,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,15 +36,19 @@ class UserCredentialsMigrationTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         UUID first = insertUser(jdbc, "first@example.com", "$2a$10$firsthash");
         UUID second = insertUser(jdbc, "second@example.com", "$2a$10$secondhash");
+        jdbc.update("update users set created_at = '2025-03-04T05:06:07Z', updated_at = '2025-04-05T06:07:08Z' where id = ?", first);
 
         Flyway.configure().dataSource(dataSource).load().migrate();
 
-        List<Map<String, Object>> credentials = jdbc.queryForList(
-                "select user_id, password_hash from user_credentials order by password_hash");
+        List<Map<String, Object>> credentials = jdbc.queryForList("select user_id, password_hash from user_credentials");
         assertThat(credentials).extracting(row -> row.get("user_id"), row -> row.get("password_hash"))
                 .containsExactlyInAnyOrder(
                         tuple(first, "$2a$10$firsthash"),
                         tuple(second, "$2a$10$secondhash"));
+        Map<String, Object> times = jdbc.queryForMap(
+                "select created_at, updated_at from user_credentials where user_id = ?", first);
+        assertThat(((java.sql.Timestamp) times.get("created_at")).toInstant()).isEqualTo(Instant.parse("2025-03-04T05:06:07Z"));
+        assertThat(((java.sql.Timestamp) times.get("updated_at")).toInstant()).isEqualTo(Instant.parse("2025-04-05T06:07:08Z"));
         assertThat(jdbc.queryForObject("""
                 select count(*) from information_schema.columns
                 where table_name = 'users' and column_name = 'password_hash'""", Integer.class)).isZero();

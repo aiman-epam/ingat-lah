@@ -82,7 +82,7 @@ arguments. Per-request security plumbing is `@Component`, not `@Service`, so it 
 
 Code
 - Entities extend `BaseEntity`: a UUID v7 id generated in Java (uuid-creator), id-based `equals`/`hashCode`,
-  and `Persistable` so `save()` does one INSERT.
+  and `Persistable` so `save()` does one INSERT. The one exception is `UserCredential`, whose id is the user's id.
 - Lombok: `@Getter`, `@Setter`, `@RequiredArgsConstructor`, `@Slf4j`. Never `@Data` or `@EqualsAndHashCode` on entities.
 - DTOs are records with Jakarta Validation, taken with `@Valid @RequestBody`.
 - `Optional` only as a return type.

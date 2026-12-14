@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * The authenticated principal. At login ({@link #forLogin}) it carries the password hash for BCrypt to check.
- * Everywhere else it has no hash: {@link #from} and {@link #fromToken} only know the id and email.
+ * Everywhere else it has no hash: {@link #withoutPassword} and {@link #fromToken} only know the id and email.
  */
 public record AuthUser(UUID id, String email, String passwordHash) implements UserDetails {
 
@@ -18,8 +18,8 @@ public record AuthUser(UUID id, String email, String passwordHash) implements Us
         return new AuthUser(user.getId(), user.getEmail(), passwordHash);
     }
 
-    /** Without the hash: for issuing tokens. */
-    public static AuthUser from(User user) {
+    /** Without the hash: for issuing tokens. It cannot log anyone in, because there is nothing to check a password against. */
+    public static AuthUser withoutPassword(User user) {
         return new AuthUser(user.getId(), user.getEmail(), null);
     }
 

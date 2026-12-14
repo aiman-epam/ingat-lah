@@ -190,7 +190,7 @@ class AuthServiceImplTest {
 
     private void givenValidCredentialsFor(User user) {
         when(authenticationManager.authenticate(any())).thenReturn(
-                UsernamePasswordAuthenticationToken.authenticated(AuthUser.from(user), null, List.of()));
+                UsernamePasswordAuthenticationToken.authenticated(AuthUser.withoutPassword(user), null, List.of()));
     }
 
     private static User existingUser() {

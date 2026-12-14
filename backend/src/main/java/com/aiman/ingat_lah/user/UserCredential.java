@@ -10,6 +10,7 @@ import jakarta.persistence.Transient;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.Hibernate;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.springframework.data.domain.Persistable;
@@ -22,7 +23,8 @@ import java.util.UUID;
  * register paths touch this entity. There is deliberately no association to {@code User}, so a join cannot pull it in.
  * <p>
  * The id is the user's id (one row per user), so this does not extend {@code BaseEntity}, which would generate a
- * second, unrelated id. {@link Persistable} keeps {@code save()} to one INSERT, as in {@code BaseEntity}.
+ * second, unrelated id. It repeats the two things {@code BaseEntity} gives the other entities: {@link Persistable}
+ * (one INSERT per {@code save()}) and equality by id.
  */
 @Entity
 @Table(name = "user_credentials")
@@ -68,6 +70,22 @@ public class UserCredential implements Persistable<UUID> {
     @PostPersist
     void markNotNew() {
         this.newEntity = false;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof UserCredential other) || Hibernate.getClass(this) != Hibernate.getClass(other)) {
+            return false;
+        }
+        return userId.equals(other.userId);
+    }
+
+    @Override
+    public int hashCode() {
+        return userId.hashCode();
     }
 
     /** Never print the hash. */
