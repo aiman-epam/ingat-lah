@@ -43,6 +43,8 @@ Every feature is Controller → Service interface → `*ServiceImpl` → Spring 
 - The HTTP status is the only status code. Set it on the `ResponseEntity` (201 for create).
 - `timestamp` is Malaysia time, `yyyy-MM-dd HH:mm:ss`. Data fields such as `createdAt` stay UTC ISO-8601 instants.
 - Pages go in `data` as `PageResponse` (`content, page, size, totalElements, totalPages`), never Spring's `Page`.
+- Every endpoint method has `@Operation(summary)` and `@ApiData(type)`, which says what `data` holds, and a public one also has
+  `@SecurityRequirements`. Give each DTO field a `@Schema(example)`. `OpenApiDocsTest` fails if any of this is missing.
 
 **Errors.** Only `common/exception/GlobalExceptionHandler` turns exceptions into responses.
 - Throw `ResourceNotFoundException` (404), `BadRequestException` (400), `UnauthorizedException` (401),
@@ -84,8 +86,7 @@ Code
 - Entities extend `BaseEntity`: a UUID v7 id generated in Java (uuid-creator), id-based `equals`/`hashCode`,
   and `Persistable` so `save()` does one INSERT. The one exception is `UserCredential`, whose id is the user's id.
 - Lombok: `@Getter`, `@Setter`, `@RequiredArgsConstructor`, `@Slf4j`. Never `@Data` or `@EqualsAndHashCode` on entities.
-- DTOs are records with Jakarta Validation, taken with `@Valid @RequestBody`.
-- `Optional` only as a return type.
+- DTOs are records with Jakarta Validation, taken with `@Valid @RequestBody`. `Optional` only as a return type.
 - MapStruct runs with `unmappedTargetPolicy=ERROR`: a new field must be mapped or explicitly ignored.
 - Secrets come only from environment variables, with no defaults in `application.yaml`. Never log a password or token.
   Records that hold one override `toString()`.
@@ -99,7 +100,7 @@ Database
 - Add an index only when a query plan shows it is needed.
 
 Tests
-- Services: unit tests with Mockito and the real MapStruct mapper.
+- Services: unit tests with Mockito and the real MapStruct mapper. No tests for plain getters or mappers.
 - Controllers: `@WebMvcTest` with `@Import(WebMvcSecurityTestConfig.class)`, so the real security chain runs.
 - Persistence, locking and concurrency: a real PostgreSQL through `TestcontainersConfiguration`.
   Never H2, and never a mocked repository for these.
@@ -107,7 +108,6 @@ Tests
   `org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest`.
 - In tests that check cookies, do not use `csrf()` from spring-security-test: it leaks into later tests.
   Send a real `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header pair.
-- No tests for plain getters or mappers.
 
 Process
 - Work in slices, one GitHub issue per slice. Finish one slice, then stop for review.

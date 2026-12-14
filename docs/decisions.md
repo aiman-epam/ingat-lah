@@ -809,3 +809,37 @@ Fixed in a follow-up PR (#36), because #35 had already merged:
 - **`BrowserSession.json` checks its arguments and escapes quotes and backslashes.** A title with a quote used to produce invalid JSON, and an odd number of arguments threw an index error.
 - STATUS.md still said the skills were in an open PR.
 
+---
+
+## Slice 6, part 2: Swagger and the API guide (#6)
+
+### What we built
+- **Swagger UI** at `/swagger-ui.html` and the description at `/v3/api-docs`, both public. All 14 endpoints have a summary, a tag, the right login requirement, and the real response:
+  the `ResponseUtil` envelope with the actual type of `data` inside, the real success status (201 for the creates), and the error responses each endpoint can give (400, 401, 403, 404, plus 409 on register, 401 on login and refresh, 503 on health).
+- **Cookie security scheme.** `cookieAuth` is an API key in the `access_token` cookie. It applies to every endpoint, and the six public ones opt out with an empty `@SecurityRequirements`.
+- **Examples** on every field of every request and response record (`@Schema(example = ...)`), so Swagger's "Example Value" is a real body.
+- **Paged lists** show `page`, `size` and `sort` as separate parameters (`@ParameterObject`) instead of one required `pageable` object. The description of `sort` lists the allowed fields, read from `TaskSortPolicy`, and `size` states the cap, read from the paging setting.
+- **`docs/api.md`**: the client flow (get the CSRF cookie, log in, call with cookies, refresh on 401, log out), the cookies, the endpoints, the error table, paging and sorting, and how to use Swagger UI with cookies.
+- 9 new tests, 146 in total.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| The response envelope | A small annotation, `@ApiData(type)`, on each controller method. One class, `ApiEnvelopeCustomizer`, wraps that type in the envelope and adds the error responses | Every method returns `ResponseEntity<ResponseUtil>` with `data` as `Object`, so Swagger cannot know the real type. The annotation keeps the answer next to the code, costs one short line, and a test fails for a method that lacks it | `@ApiResponse` with a full example body on every method (3 to 4 times more annotation in the controllers, and it documents the inner type, not the envelope). A table of endpoints in the config class (controllers stay untouched, but a new endpoint is easy to forget to add there) |
+| Error responses | Added by rules from what the endpoint takes: a body or a query or path parameter means 400, a login means 401, anything but GET means 403 (the CSRF header), a `{id}` path means 404. Specific ones (409, 503, the 401 on login and refresh) are `@ApiResponse` with a description | They are the same rules the security chain and the exception handler follow, so they hold for a new endpoint without extra work | Declaring every error on every method by hand |
+| Login in Swagger UI | No attempt to make **Authorize** work. The API description says: call `GET /api/auth/csrf`, then `POST /api/auth/login`, and the browser keeps the cookies | An API key in a cookie is only a description: a page cannot set a `Cookie` header. The login call already stores the cookie and the browser sends it on every later call from the same page, and springdoc's `csrf.enabled` setting makes the page copy `XSRF-TOKEN` into `X-XSRF-TOKEN` | A bearer token for Swagger only (a second way in, which slice 2 removed on purpose) |
+| What lists the sort fields | `TaskApiDocs` reads them from `TaskSortPolicy` | There is one whitelist, so the documentation cannot say something the API refuses | Typing the fields into the annotation (a copy that drifts) |
+| Where the client flow lives | `docs/api.md`, linked from the API description | The order of calls, cookies and failures is not something Swagger can show. The root README is a later PR | A section in a new root README |
+
+### How it is tested
+- `OpenApiDocsTest` reads the real `/v3/api-docs` and checks: the exact set of 14 endpoints; a summary, a tag and an envelope with `result`, `msg`, `timestamp` and (where it makes sense) `data` for each; 201 for creates; the error envelope on every 4xx and 5xx; the cookie scheme; the six public endpoints opted out and the rest not;
+  an example on every DTO field; no `Pageable` blob; the Swagger page public with the CSRF helper in its script. `TaskApiDocsTest` checks the `sort` and `size` descriptions against the policy and the setting.
+- **Checked by breaking each rule on purpose** (eight breaks, all caught): login without its public opt-out, an endpoint without `@ApiData`, a DTO field without an example, the Swagger CSRF helper switched off, sort fields typed by hand, `@ParameterObject` removed,
+  a new undocumented endpoint, and declared errors left with Swagger's generic body.
+- **Checked on the running app** (a throwaway PostgreSQL, real Tomcat, a cookie jar): the first page load sets `XSRF-TOKEN`, register and login work with the header, a POST with the cookie but without the header is a 403, and the same POST with the header is a 201.
+
+### Known limits
+- **Not checked in a browser.** I could not run Swagger UI's JavaScript. The helper that copies the cookie into the header is in the page's script (a test checks that), and the same calls work with curl, but "Try it out" with a login and a POST needs someone to click through it once.
+- The **Authorize** button appears (it comes with an API-key scheme) and does nothing useful. The API description says so.
+- The 401 and 403 rules assume what `SecurityConfig` does today. If a public endpoint is added there, it needs `@SecurityRequirements` too. The test lists the public ones by hand, so it will not notice by itself.
+- Swagger UI and `/v3/api-docs` are public. Protect or switch them off before the API is on the internet (#13).
