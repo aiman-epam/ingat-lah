@@ -1,2 +1,4 @@
 /mvnw text eol=lf
-*.cmd text eol=crlf
+# Dependabot rewrites the wrapper scripts with CRLF when it bumps Maven, so do not normalize this one: with
+# "text eol=crlf", git sees the committed file as modified on every fresh checkout.
+*.cmd -text
