@@ -707,3 +707,26 @@ It follows ADR-0002: personal history is a list to look at, not an audit log, an
   Specification next to `visibleTo`.
 - Offset paging gets slower for very deep pages (the same limit as the list).
 - The plan was measured on a throwaway PostgreSQL 17 with generated data, not a copy of real data (there is none yet).
+
+---
+
+## The Maven cache that got poisoned (2026-12-14)
+
+**What happened.** PR #30 (a docs-only change) failed its required `backend` check with Maven Central answering **429** for the very first request,
+and then for `spring-boot-maven-plugin`. A re-run on another runner failed the same way. The cache step had said "cache hit".
+
+**Cause.** At the merge of #25 two jobs ran at once under the same cache key (`setup-java-...-maven-<hash of pom.xml>`): `backend`, and the old
+graph job, which still lived in `ci.yml`. The graph job finished first and saved a **7 MB** entry (it only resolves the tree). A cache entry is not
+overwritten while its key stays the same, so `backend`'s **111 MB** save was refused. From then on, every run restored the 7 MB entry (an exact hit,
+so nothing was saved again) and downloaded about 100 MB from Maven Central, where the 429s come from. Moving the graph job to its own workflow (#25) stopped
+new entries from being poisoned, but the existing one stayed.
+
+**Fix.** Deleted that one entry (`gh cache delete`), then ran CI on `main` by hand (`workflow_dispatch`), which saved a full 111 MB entry. Pull requests can read
+`main`'s cache but never write to it. Re-running #30 restored the 107 MB entry, had no 429, and passed in 51 s.
+
+**Lessons.**
+- A cache hit says nothing about what is inside. The log line `Cache Size: ~7 MB` was the clue. A healthy entry here is about 110 MB.
+- Two jobs must not share a cache key unless they put the same things in it.
+- The key only changes when `pom.xml` changes, so a bad entry stays until someone deletes it or the pom changes.
+- The first run on `main` after a `pom.xml` change saves the entry. If that ever goes wrong again, delete the entry and run CI on `main` by hand.
+

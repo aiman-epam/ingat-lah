@@ -5,12 +5,12 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 4 are merged** (102 tests pass in CI on `main`). **Slice 5 is built and waits for review** (123 tests on its branch).
+**Backend: slices 1 to 4 and the credentials split (#26) are merged** (104 tests pass in CI on `main`). **Slice 5 is built and waits for review** (123 tests on its branch).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
 - Task search: filter, sort, paginate (#4)
-- Task history: the finished-task list (#5), on `feat/task-history`, stacked on #29
+- Task history: the finished-task list (#5), on `feat/task-history`
 
 | Endpoint | Notes |
 |---|---|
@@ -20,7 +20,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first (slice 5, not merged) |
 
-**Migrations:** V1 to V4 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent). V5 (`user_credentials`) is in the open PR #29 (closes #26).
+**Migrations:** V1 to V5 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`).
 
 **Not built yet:**
 - The main-flow integration test and Swagger cookie login (#6)
@@ -36,9 +36,9 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
-**Open PRs:** #29 (credentials split, reviewed, waits for your merge) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #30 (code review effort rule) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
-**Follow-up issues:** #26 (move the password hash to `user_credentials`) and #27 (drop three unused task indexes). **Hardening backlog:** #13.
+**Follow-up issues:** #27 (drop three unused task indexes). **Hardening backlog:** #13.
 
 ## Decisions, with reasons
 
@@ -71,6 +71,9 @@ Full tables are in `docs/decisions.md`.
 - **One Maven cache shared by `backend` and the graph job:** `depgraph-maven-plugin` was never cached.
 - **Retrying a Maven Central 429 on the same runner:** on 2026-12-14 all three attempts on `main` got 429, and a re-run
   on a fresh runner passed at once. `docs/decisions.md` ("Making the graph job dependable") now says so.
+- **Two jobs with different contents under one cache key:** the first job to finish saves the entry, and an entry is never
+  overwritten while its key is unchanged. On 2026-12-13 the graph job (7 MB) beat `backend` (111 MB) to it, so every PR then
+  downloaded the world from Maven Central and got 429s. Fixed on 2026-12-14 by deleting the entry and running CI on `main`.
 - **`actions/dependency-review-action@v5`:** no floating `v5` tag exists. Pin `v5.0.1`.
 - **Starting a new workflow by hand from a branch:** it fails with a 404 until the file is on `main`. Test it on a scratch
   branch with a push trigger.
@@ -91,7 +94,7 @@ Full tables are in `docs/decisions.md`.
 
 ## Next step
 
-Merge #29, then open the PR for slice 5 (`feat/task-history`, ready, built on #29: merge `main` into it first). Then, in this order:
+Open the PR for slice 5 (`feat/task-history`, built, 123 tests). Then, in this order:
 1. Drop the unused task indexes, V6 (#27).
 2. Main-flow integration test and Swagger (#6).
 3. Docs PR (root README, `docs/` index).
