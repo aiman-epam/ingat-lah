@@ -1,5 +1,6 @@
 package com.aiman.ingat_lah.common.openapi;
 
+import com.aiman.ingat_lah.BrowserSession;
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -10,7 +11,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,9 +22,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -44,6 +50,9 @@ class OpenApiDocsTest {
     private static final Set<String> PUBLIC = Set.of(
             "GET /api/health", "GET /api/auth/csrf", "POST /api/auth/register", "POST /api/auth/login",
             "POST /api/auth/refresh", "POST /api/auth/logout");
+
+    /** The endpoints that answer 201. Every other one answers 200, and a change must be made here and in {@code @ApiData}. */
+    private static final Set<String> CREATED = Set.of("POST /api/tasks", "POST /api/auth/register");
 
     /** Endpoints whose success response has nothing in {@code data}. */
     private static final Set<String> NO_DATA = Set.of("GET /api/auth/csrf", "POST /api/auth/logout", "DELETE /api/tasks/{id}");
@@ -82,9 +91,16 @@ class OpenApiDocsTest {
     }
 
     @Test
-    void createsAnswer201_andEveryErrorUsesTheErrorEnvelope() {
-        assertThat(responses("POST /api/tasks").keySet()).contains("201").doesNotContain("200");
-        assertThat(responses("POST /api/auth/register").keySet()).contains("201", "409");
+    void eachEndpointDocumentsOneSuccessStatus_theOneItReallyReturns() {
+        operations().keySet().forEach(name -> {
+            List<String> successes = responses(name).keySet().stream().filter(status -> status.startsWith("2")).toList();
+            assertThat(successes).as("%s success statuses", name).containsExactly(CREATED.contains(name) ? "201" : "200");
+        });
+    }
+
+    @Test
+    void everyErrorUsesTheErrorEnvelope_andRegisterCanConflict() {
+        assertThat(responses("POST /api/auth/register").keySet()).contains("409");
 
         operations().forEach((name, operation) ->
                 responses(name).forEach((status, response) -> {
@@ -113,6 +129,27 @@ class OpenApiDocsTest {
     }
 
     @Test
+    void theDocsAgreeWithTheServer_aboutWhichEndpointsNeedALogin() throws Exception {
+        BrowserSession nobody = new BrowserSession(mockMvc);
+        nobody.send(get("/api/auth/csrf"));
+
+        operations().forEach((name, operation) -> {
+            String[] parts = name.split(" ", 2);
+            try {
+                MvcResult result = nobody.send(request(HttpMethod.valueOf(parts[0]), parts[1].replace("{id}", UUID.randomUUID().toString()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"));
+                boolean stoppedForNoLogin = result.getResponse().getStatus() == 401
+                        && "Authentication required".equals(JsonPath.read(result.getResponse().getContentAsString(), "$.msg"));
+                boolean documentedAsSecured = !List.of().equals(operation.get("security"));
+
+                assertThat(stoppedForNoLogin).as("%s: the server asks for a login, the docs say it needs one", name).isEqualTo(documentedAsSecured);
+            } catch (Exception e) {
+                throw new AssertionError(name, e);
+            }
+        });
+    }
+
+    @Test
     void everyFieldOfEveryDtoHasAnExample() {
         Map<String, Map<String, Object>> schemas = docs.read("$.components.schemas");
         assertThat(schemas.keySet()).contains("CreateTaskRequest", "UpdateTaskRequest", "TaskResponse", "RegisterRequest", "LoginRequest",
@@ -123,6 +160,9 @@ class OpenApiDocsTest {
         schemas.forEach((schemaName, schema) -> {
             @SuppressWarnings("unchecked")
             Map<String, Map<String, Object>> properties = (Map<String, Map<String, Object>>) schema.get("properties");
+            if (properties == null) {
+                return;
+            }
             properties.forEach((property, definition) -> {
                 if (!definition.containsKey("$ref") && !definition.containsKey("example")) {
                     withoutExample.add(schemaName + "." + property);
