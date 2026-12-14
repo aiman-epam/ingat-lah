@@ -92,9 +92,6 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
 - **Teams (#8):** needs a design discussion before any code.
-- **`backend/mvnw.cmd`:** it shows as modified on a clean checkout. Dependabot's #22 committed it with CRLF line endings,
-  but `.gitattributes` (`*.cmd text eol=crlf`) makes git expect LF in the repository. Only the line endings differ.
-  Fix it with a small renormalize PR?
 
 ## Next step
 

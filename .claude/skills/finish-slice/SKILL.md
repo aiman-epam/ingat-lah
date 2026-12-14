@@ -35,7 +35,6 @@ Follow the `git-workflow` skill's step "Before opening a PR". Keep the current-s
 - Put `Closes #N` in the body when you create the PR. Adding it after the merge does nothing.
 - Push normally. If SSH fails in this shell, push over HTTPS:
   `git -c url."https://github.com/".insteadOf="git@github.com:" -c credential.helper='!gh auth git-credential' push -u origin <branch>`
-- Do not stage `backend/mvnw.cmd` while it still shows as modified on a clean checkout (open question in `STATUS.md`).
 
 ## 7. Review the PR
 Run `/code-review` with the full PR URL, not a bare number: a bare number once ran against the wrong branch.
