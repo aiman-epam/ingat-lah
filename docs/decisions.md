@@ -761,3 +761,40 @@ The same script then applied the real V6 file and ran everything again.
 - V6 is easy to undo with a later migration if a real query plan asks for one of these. Dropping an index loses no data.
 - The numbers come from a local Docker container with generated data and hand-written queries. They show which index the planner uses and the relative size of the effect, not production timings.
 - `idx_refresh_tokens_user_id` is not read by any query either. It stays: it would serve "log out everywhere" or a user delete, and neither exists yet.
+
+---
+
+## Slice 6, part 1: the main-flow test and the test gaps (#6)
+
+Issue #6 is split in two PRs. This one is the tests. Part 2 is Swagger and `docs/api.md`, and it closes #6.
+
+### What we built
+- **`MainFlowIntegrationTest`** (5 tests, a real PostgreSQL, the real security chain). It acts like the Angular app: one `BrowserSession` per user keeps the cookies and
+  sends the `X-XSRF-TOKEN` header.
+  - Register, login, create a task, complete it, and see it in the history. Logout then ends access.
+  - A write without the CSRF header is a 403 and changes nothing.
+  - After the access token has expired, a call returns 401, `POST /api/auth/refresh` returns a new one, and the retry works. Tested twice: with an expired token in the cookie ("Token has expired"),
+    and with the cookie gone, which is what a browser does after `Max-Age` ("Authentication required").
+  - Another user gets the same 404 "Task not found" for read, update, complete and delete, sees nothing in their list or history, and the task is unchanged afterwards.
+- **`HealthControllerTest`** (200 and 503, in the `ResponseUtil` shape, no token needed) and **`HealthServiceImplTest`** (a valid connection is UP and is closed, an invalid one is DOWN, no connection at all is DOWN).
+- **`TaskRepositoryTest`** (`@DataJpaTest` on a real PostgreSQL) for `findByIdAndOwnerId`, the query behind every single-task read and write: the owner finds it, with owner and assignee already loaded;
+  someone else, a soft-deleted task and an unknown id find nothing.
+- **`BrowserSession`**, a small test helper taken out of `PasswordHashAccessTest`, which now uses it. 14 new tests, 137 in total.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| How the test talks to the app | `MockMvc` with a cookie jar and the CSRF header (`BrowserSession`) | The whole security chain runs, and the test fits in one JVM, so it stays quick. The helper copies what Angular does. Real `csrf()` helpers leak between tests (see the Slice 2 review notes) | `TestRestTemplate` against a running server (it would also check `SameSite` and `Path`, but is slower and needs its own cookie code. Not tried) |
+| An expired access token | A real, correctly signed JWT that expired 60 seconds ago, made by a second `JwtTokenProvider` with a negative lifetime | The server really parses it and answers "Token has expired". No sleeping, no flaky timing, and the other tests keep a normal token lifetime | A test property with a 1 second lifetime plus a sleep (slow and risky for the rest of the class). Only dropping the cookie (kept as the second test) |
+| Health 503 | Tested with a mocked service and a mocked `DataSource` | It is the mapping and the `try` and `catch` that can break, and both are covered cheaply | Stopping the Testcontainers database inside a test (shared with other tests in the same context, and slow) |
+| The repository test | `@DataJpaTest` with `entityManager.clear()` before each query | Without `clear()` the entities are still in memory from the setup, and "owner and assignee are loaded" would be true for any query | `@SpringBootTest` like `TaskPersistenceTest` (works, but starts the whole app for one repository) |
+
+### How it is tested
+Each new rule was broken on purpose, and a test failed every time (nine breaks, all caught): the entity graph removed; the owner ignored by the query; `@SQLRestriction` removed;
+the 200 and 503 mapping swapped; a database error read as UP; anyone able to read any task; CSRF switched off; refresh not setting its cookies; and `complete` doing nothing.
+
+### Known limits
+- `MockMvc` ignores `Path`, `SameSite` and `Secure`. The test sends every cookie on every request, so it does not prove that the refresh cookie (`Path=/api/auth`) is kept away from other URLs, or that `SameSite=Strict` is set.
+  Those were checked by hand against Tomcat in slice 2.
+- Health 503 with a really stopped database is not tested. The service logic and the mapping are.
+- The main-flow test does not check the refresh-token rules (rotation, reuse detection, the grace window). `RefreshTokenServiceImplTest` does.
