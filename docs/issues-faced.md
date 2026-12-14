@@ -454,6 +454,18 @@ What happened. GitHub deletes the head branch after a squash merge. A later push
 
 Fix. We deleted it and delivered the rename in PR #19. Never push to a branch after its PR has merged.
 
+### `mvnw.cmd` showed as modified on every fresh checkout
+
+What happened. After Dependabot's Maven wrapper update (#22), `git status` listed `backend/mvnw.cmd` as modified in every new checkout and worktree, with no real change. It got in the way of every `git add` check.
+
+Why. `backend/.gitattributes` said `*.cmd text eol=crlf`, which tells git to store the file with LF and only write CRLF into the working folder. Dependabot had committed the wrapper script with CRLF, so the stored file never matched what git expected.
+
+Fix. `*.cmd -text`: git no longer normalizes the file, so what is committed is what is checked out.
+
+Why this one. Every Maven wrapper bump from Dependabot rewrites the script with CRLF again. A one-time `git add --renormalize` would only have fixed it until the next bump.
+
+Other options. Renormalize the file once and keep the attribute (it comes back with the next bump). Delete `mvnw.cmd` (only Windows users need it, but it is part of the wrapper).
+
 ### SSH push does not work in this shell
 
 What happened. `git push` over SSH failed with `Permission denied (publickey)`.
@@ -469,5 +481,4 @@ These are open on purpose. Most are tracked in #13.
 - Email uniqueness is case-sensitive in the database. The entity lowercases emails, but a unique index on `lower(email)` would enforce it there too.
 - The logging aspect writes an INFO line per service call, and an expected business exception is logged twice (aspect and handler).
 - `completed_at` has no CHECK tying it to `status = 'DONE'`.
-- `backend/mvnw.cmd` shows as modified on a fresh checkout: Dependabot's #22 committed it with CRLF, and `.gitattributes` expects LF in the repository.
 - The frontend has no CI (#17) and nothing is deployed yet (#18).
