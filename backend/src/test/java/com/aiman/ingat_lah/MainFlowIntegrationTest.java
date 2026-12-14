@@ -1,0 +1,192 @@
+package com.aiman.ingat_lah;
+
+import com.aiman.ingat_lah.security.AuthCookieManager;
+import com.aiman.ingat_lah.security.AuthUser;
+import com.aiman.ingat_lah.security.JwtProperties;
+import com.aiman.ingat_lah.security.JwtTokenProvider;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.time.Duration;
+import java.util.UUID;
+
+import static com.aiman.ingat_lah.BrowserSession.json;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+/**
+ * The main flow on a real PostgreSQL, through the real security chain, the way the Angular app will use it: one
+ * {@link BrowserSession} per user keeps the cookies and sends the CSRF header. Every test makes its own users, so tests
+ * do not see each other's tasks.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class MainFlowIntegrationTest {
+
+    private static final String PASSWORD = "supersecret1";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtProperties jwtProperties;
+
+    private BrowserSession aiman;
+
+    @BeforeEach
+    void aimanArrives() throws Exception {
+        aiman = registeredAndLoggedIn("Aiman");
+    }
+
+    @Test
+    void register_login_createTask_completeIt_andItShowsUpInTheHistory() throws Exception {
+        BrowserSession browser = new BrowserSession(mockMvc);
+        String email = UUID.randomUUID() + "@example.com";
+        assertThat(status(browser.send(get("/api/auth/csrf")))).isEqualTo(200);
+
+        MvcResult register = browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", PASSWORD, "fullName", "Aiman")));
+        assertThat(status(register)).isEqualTo(201);
+        assertThat(read(register, "$.data.email")).isEqualTo(email);
+
+        MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", PASSWORD)));
+        assertThat(status(login)).isEqualTo(200);
+        assertThat(read(login, "$.data.user.email")).isEqualTo(email);
+        assertThat(browser.cookie(AuthCookieManager.ACCESS_TOKEN_COOKIE)).isNotBlank();
+        assertThat(browser.cookie(AuthCookieManager.REFRESH_TOKEN_COOKIE)).isNotBlank();
+
+        assertThat(statusOf(browser, get("/api/tasks/history"))).isEqualTo(200);
+        assertThat(totalOf(browser, "/api/tasks/history")).as("history before anything is finished").isZero();
+
+        MvcResult created = browser.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Write the report", "priority", "HIGH")));
+        assertThat(status(created)).isEqualTo(201);
+        String taskId = text(created, "$.data.id");
+        assertThat(read(created, "$.data.status")).isEqualTo("TODO");
+        assertThat(totalOf(browser, "/api/tasks/history")).as("an open task is not history").isZero();
+
+        MvcResult completed = browser.send(patch("/api/tasks/" + taskId + "/complete"));
+        assertThat(status(completed)).isEqualTo(200);
+        assertThat(read(completed, "$.data.status")).isEqualTo("DONE");
+        assertThat(read(completed, "$.data.completedAt")).isNotNull();
+
+        MvcResult history = browser.send(get("/api/tasks/history"));
+        assertThat(status(history)).isEqualTo(200);
+        assertThat(read(history, "$.data.totalElements")).isEqualTo(1);
+        assertThat(read(history, "$.data.content[0].id")).isEqualTo(taskId);
+        assertThat(read(history, "$.data.content[0].title")).isEqualTo("Write the report");
+
+        assertThat(statusOf(browser, post("/api/auth/logout"))).isEqualTo(200);
+        assertThat(statusOf(browser, get("/api/tasks"))).as("after logout").isEqualTo(401);
+    }
+
+    @Test
+    void aWriteWithoutTheCsrfHeader_isRejected_andChangesNothing() throws Exception {
+        MvcResult forged = aiman.sendWithoutCsrfHeader(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Planted by another site")));
+
+        assertThat(status(forged)).isEqualTo(403);
+        assertThat(read(forged, "$.result")).isEqualTo(false);
+        assertThat(totalOf(aiman, "/api/tasks")).isZero();
+    }
+
+    @Test
+    void whenTheAccessTokenHasExpired_theRefreshGivesANewOne_andTheRetrySucceeds() throws Exception {
+        JwtTokenProvider expiredIssuer = new JwtTokenProvider(new JwtProperties(
+                jwtProperties.secret(), Duration.ofSeconds(-60), jwtProperties.issuer()));
+        aiman.set(AuthCookieManager.ACCESS_TOKEN_COOKIE,
+                expiredIssuer.generateToken(AuthUser.fromToken(UUID.randomUUID(), "aiman@example.com")));
+
+        MvcResult rejected = aiman.send(get("/api/tasks"));
+        assertThat(status(rejected)).isEqualTo(401);
+        assertThat(read(rejected, "$.msg")).isEqualTo("Token has expired");
+
+        MvcResult refreshed = aiman.send(post("/api/auth/refresh"));
+        assertThat(status(refreshed)).isEqualTo(200);
+        assertThat(statusOf(aiman, get("/api/tasks"))).as("the retried request").isEqualTo(200);
+    }
+
+    @Test
+    void whenTheBrowserHasDroppedTheExpiredCookie_theSameRefreshFlowWorks() throws Exception {
+        aiman.forget(AuthCookieManager.ACCESS_TOKEN_COOKIE);
+
+        MvcResult rejected = aiman.send(get("/api/tasks"));
+        assertThat(status(rejected)).isEqualTo(401);
+        assertThat(read(rejected, "$.msg")).isEqualTo("Authentication required");
+
+        assertThat(statusOf(aiman, post("/api/auth/refresh"))).isEqualTo(200);
+        assertThat(statusOf(aiman, get("/api/tasks"))).isEqualTo(200);
+    }
+
+    @Test
+    void anotherUser_getsNotFound_forTheFirstUsersTask_andSeesNothingInTheirLists() throws Exception {
+        MvcResult created = aiman.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Aiman's private task")));
+        String taskId = text(created, "$.data.id");
+        aiman.send(patch("/api/tasks/" + taskId + "/complete"));
+        BrowserSession budi = registeredAndLoggedIn("Budi");
+
+        for (MvcResult attempt : new MvcResult[]{
+                budi.send(get("/api/tasks/" + taskId)),
+                budi.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
+                        .content(json("title", "Taken over", "status", "TODO", "priority", "LOW"))),
+                budi.send(patch("/api/tasks/" + taskId + "/complete")),
+                budi.send(delete("/api/tasks/" + taskId))}) {
+            assertThat(status(attempt)).isEqualTo(404);
+            assertThat(read(attempt, "$.msg")).isEqualTo("Task not found");
+        }
+        assertThat(totalOf(budi, "/api/tasks")).as("Budi's list").isZero();
+        assertThat(totalOf(budi, "/api/tasks/history")).as("Budi's history").isZero();
+
+        MvcResult untouched = aiman.send(get("/api/tasks/" + taskId));
+        assertThat(status(untouched)).as("Budi's attempts changed nothing").isEqualTo(200);
+        assertThat(read(untouched, "$.data.title")).isEqualTo("Aiman's private task");
+        assertThat(read(untouched, "$.data.status")).isEqualTo("DONE");
+    }
+
+    private BrowserSession registeredAndLoggedIn(String fullName) throws Exception {
+        BrowserSession browser = new BrowserSession(mockMvc);
+        String email = UUID.randomUUID() + "@example.com";
+        browser.send(get("/api/auth/csrf"));
+        assertThat(status(browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", PASSWORD, "fullName", fullName))))).isEqualTo(201);
+        assertThat(status(browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", PASSWORD))))).isEqualTo(200);
+        return browser;
+    }
+
+    private int statusOf(BrowserSession browser, MockHttpServletRequestBuilder request) throws Exception {
+        return status(browser.send(request));
+    }
+
+    private int totalOf(BrowserSession browser, String path) throws Exception {
+        return ((Number) read(browser.send(get(path)), "$.data.totalElements")).intValue();
+    }
+
+    private static int status(MvcResult result) {
+        return result.getResponse().getStatus();
+    }
+
+    private static Object read(MvcResult result, String path) throws Exception {
+        return JsonPath.read(result.getResponse().getContentAsString(), path);
+    }
+
+    private static String text(MvcResult result, String path) throws Exception {
+        return (String) read(result, path);
+    }
+}
