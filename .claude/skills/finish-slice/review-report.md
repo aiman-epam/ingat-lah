@@ -36,15 +36,15 @@ Sort the findings by severity, most serious first, and number them in that order
 3. Three lines: what was reviewed (the `/code-review` level and the commit, and the current head if it moved), the cost (tokens and time, from the review's usage line), and the tests (did the reviewer run them, and the result of your full build).
 4. One sentence: whether the reviewer found a crash-level or functional bug, and that severity is your judgement.
 5. The findings table, `#`, `Severity`, `Finding`, `Verdict`. In the Finding cell, a bold title, then `<br>`, then the file and what could go wrong. In the Verdict cell, the marker and verdict in bold, then one `<br>` line each for what was done and the proof.
-6. **Breaking it on purpose:** the rules you broke and that a test caught.
-7. **Checked and fine:** what the reviewer or you verified is correct.
-8. **Not covered:** what nobody checked, such as the reviewer not running tests, the effort level, and anything tried in one environment only.
+6. A section called "Breaking it on purpose": the rules you broke and that a test caught.
+7. A section called "Checked and fine": what the reviewer or you verified is correct.
+8. A section called "Not covered": what nobody checked, such as the reviewer not running tests, the effort level, and anything tried in one environment only.
 9. A `<sub>` legend for the three severity markers.
 
 ## Keep it readable
 
 - Leave out a section that has nothing to say. A clean review has no findings table.
-- Add a **For you to decide** line under the overall verdict only when a ❓ is open.
+- Add a "For you to decide" line under the overall verdict only when a ❓ is open.
 - The table gets cut off in a narrow window. Keep the Finding cell short, and when there are more than six findings, give each one a short block under the table instead of a long cell.
 - Fold the "Breaking it on purpose" list when it is long.
 - Do not paste raw reviewer output. Do not add severities or verdicts you did not decide.
