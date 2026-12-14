@@ -1,0 +1,99 @@
+# Status
+
+Last updated: 2026-12-14 (`main` at `e7a1912`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
+
+## Current state
+
+**Backend: slices 1 to 4 are merged.** 102 tests pass in CI.
+- Foundation (#1)
+- Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
+- Personal task CRUD (#3)
+- Task search: filter, sort, paginate (#4)
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/health` | 200, or 503 when the database is down |
+| `GET /api/auth/csrf`, `POST /api/auth/register`, `login`, `refresh`, `logout` | Public, CSRF-protected |
+| `GET /api/users/me` | The logged-in user |
+| `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
+
+**Migrations:** V1 to V4 (users, tasks, refresh tokens, soft delete, refresh-token parent).
+
+**Not built yet:**
+- Task history (#5)
+- The main-flow integration test and Swagger cookie login (#6)
+- Teams (#8)
+
+**CI:** backend CI is a required check (#16, done). Dependabot alerts, security updates and version updates are on.
+GitHub's dependency graph holds the full resolved Maven tree.
+
+**Frontend:** the Angular 22 scaffold only.
+- 2 tests
+- No CI (#17)
+- No API calls and no dev-server proxy to `/api`
+
+**Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
+
+**Open PRs:** #23 (Dependabot, frontend minor and patch updates). On hold until #17.
+
+**Follow-up issues:** #26 (move the password hash to `user_credentials`) and #27 (drop three unused task indexes). **Hardening backlog:** #13.
+
+## Decisions, with reasons
+
+Full tables are in `docs/decisions.md`.
+
+| Decision | Reason |
+|---|---|
+| JWT in an HttpOnly cookie, CSRF double-submit, no Bearer header | JavaScript can't read the token, so XSS can't steal it. Angular sends `X-XSRF-TOKEN` by itself |
+| Opaque refresh tokens: hashed, rotated, reuse revokes the login, 10 s grace | Revoking a token needs a server-side record anyway. The grace window keeps two tabs from logging the user out |
+| Personal tasks first: owner only | The core model, access check and soft delete are settled before teams add membership |
+| 404 instead of 403 | A 403 would confirm that a task id exists |
+| Soft delete (`deleted_at`) | A mistaken delete can be undone |
+| One access method and one visibility spec | Teams change two places, not every endpoint |
+| History is the list of `DONE` tasks. The `task_history` table is for team tasks only (ADR-0002) | Personal history is something to look at, not an audit log. Team leaders need the change record to see how their team performs |
+| Malaysia time for the response `timestamp` only. Data and the database stay UTC | Users are in Malaysia. An instant with a `Z` stays unambiguous |
+| Sort whitelist, own `PageResponse`, offset paging | No sorting by internal fields, a stable JSON contract, page numbers for the UI |
+| No new indexes (slice 4, measured) | The list query ran in 0.3 to 1.2 ms on 150,000 tasks using the `owner_id` index |
+| CI runs `verify`, with no path filters and a pinned runner | `verify` also builds the jar that will be deployed. A skipped required check would block PRs, and `ubuntu-latest` changes without a commit |
+| Dependabot, not OWASP Dependency-Check | Built into GitHub, uses no CI time, fewer false alarms, and the fix arrives as a PR |
+| Graph submission in its own workflow, with its own cache | It needs write access, and a Maven Central hiccup there no longer turns CI red |
+| Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
+
+## Dead ends (don't retry)
+
+**Tests**
+- **`csrf()` from spring-security-test in tests that check cookies:** it leaks into later tests in the same context.
+- **A logout-race test that starts two threads at once:** it passed without the fix. Hold a transaction open instead.
+
+**CI and the dependency graph**
+- **One Maven cache shared by `backend` and the graph job:** `depgraph-maven-plugin` was never cached.
+- **Retrying a Maven Central 429 on the same runner:** on 2026-12-14 all three attempts on `main` got 429, and a re-run
+  on a fresh runner passed at once. `docs/decisions.md` ("Making the graph job dependable") now says so.
+- **`actions/dependency-review-action@v5`:** no floating `v5` tag exists. Pin `v5.0.1`.
+- **Starting a new workflow by hand from a branch:** it fails with a 404 until the file is on `main`. Test it on a scratch
+  branch with a push trigger.
+
+**Frontend and GitHub**
+- **TypeScript 7 with Angular 22:** the compiler accepts `>=6.0 <6.1` only. Dependabot now ignores TypeScript minor and
+  major updates.
+- **Reading `mergeable: UNKNOWN` on a PR as "still computing":** it can mean the PR is already merged. Check `state`.
+
+## Open questions
+
+- **Required checks:** should `dependency-review` become one? The owner decides.
+- **CodeQL:** not decided.
+- **Teams (#8):** needs a design discussion before any code.
+- **`backend/mvnw.cmd`:** it shows as modified on a clean checkout. Dependabot's #22 committed it with CRLF line endings,
+  but `.gitattributes` (`*.cmd text eol=crlf`) makes git expect LF in the repository. Only the line endings differ.
+  Fix it with a small renormalize PR?
+
+## Next step
+
+Credentials split (#26), in progress on `refactor/user-credentials`: V5, a test that no query except login and register
+reads `password_hash`, and a `decisions.md` entry. Then, in this order:
+1. Drop the unused task indexes, V6 (#27).
+2. Task history, `GET /api/tasks/history` (#5).
+3. Main-flow integration test and Swagger (#6).
+4. Docs PR (root README, `docs/` index).
+5. Frontend CI (#17), then CD (#18), then teams (#8).

@@ -7,3 +7,6 @@
 .idea/
 *.iml
 .DS_Store
+
+# Local-only Claude skill (names an internal host)
+.claude/skills/pr-review/

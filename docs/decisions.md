@@ -597,6 +597,18 @@ one extra trigger line, and was deleted afterwards):
 **Known limits.** GitHub disables scheduled workflows in a public repository after 60 days without repository activity, as far as I know. The
 push and manual triggers are unaffected. If all three attempts fail, the job still fails, which is the intent.
 
+**What the first run on `main` showed (2026-12-14).** The run triggered by the merge of this very change failed: Maven Central
+answered 429 from the first request, and all three attempts failed (16:48 to 16:53 UTC). A re-run of the failed job, on a new runner, passed on
+attempt 1 in 22 s and saved the cache on `main`. Two things follow:
+- **The three attempts do not help against this kind of 429.** All attempts run on the same runner, and the limit seems to follow the
+  runner's address, so waiting 45 and 90 seconds changes nothing. They only cover a short blip. The fix that worked was a new runner (a re-run).
+- **The first run on `main` always starts cold.** A cache saved on a scratch branch is not visible to `main`, so my branch tests said
+  nothing about it. From now on the cache exists on `main`, and a run only asks Maven Central for what changed in `pom.xml`.
+
+Not built: a second job on a fresh runner (`needs` the first, runs only if it failed), or a Maven mirror. Either would make a failure
+less likely, at the price of more workflow to maintain (or trusting a mirror that runs code with `contents: write`). Revisit if it fails
+again with a warm cache.
+
 ### Dependabot's first batch (2026-12-13) and what it taught us
 Dependabot opened three PRs about a minute after the config merged: #22 (Maven 3.10.2 to 3.10.3, the wrapper's Maven), #23 (ten npm
 minor and patch updates) and #24 (**TypeScript 6.0.3 to 7.0.2**). All three showed green checks, but only because nothing builds the
