@@ -43,7 +43,9 @@ Run `/code-review` with the full PR URL, not a bare number: a bare number once r
 - `medium` for auth and tokens, concurrency, migrations that move data, and anything that touches security.
 - No review for docs-only PRs.
 
-For each finding, fix it or record why not in the decisions entry. A fix gets a test that fails without it. Push the fixes to the same branch.
+For each finding, decide a severity and a verdict, then fix it or record why not in the decisions entry. A fix gets a test that fails without it. Push the fixes to the same branch.
+
+Then post the report as a comment on the PR, in the format in `review-report.md` (a findings table sorted by severity, a few lines of verdict for each finding, the cost, and what was not covered). Do this for every PR that gets a review.
 
 ## 8. If the branch sits on another unmerged PR
 After the parent PR is squash-merged:
