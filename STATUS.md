@@ -62,6 +62,8 @@ Full tables are in `docs/decisions.md`.
 
 ## Dead ends (don't retry)
 
+The full list of problems we hit, with causes and fixes, is in `docs/issues-faced.md`.
+
 **Tests**
 - **`csrf()` from spring-security-test in tests that check cookies:** it leaks into later tests in the same context.
 - **A logout-race test that starts two threads at once:** it passed without the fix. Hold a transaction open instead.
@@ -70,6 +72,9 @@ Full tables are in `docs/decisions.md`.
 - **One Maven cache shared by `backend` and the graph job:** `depgraph-maven-plugin` was never cached.
 - **Retrying a Maven Central 429 on the same runner:** on 2026-12-14 all three attempts on `main` got 429, and a re-run
   on a fresh runner passed at once. `docs/decisions.md` ("Making the graph job dependable") now says so.
+- **Two jobs with different contents under one cache key:** the first job to finish saves the entry, and an entry is never
+  overwritten while its key is unchanged. On 2026-12-13 the graph job (7 MB) beat `backend` (111 MB) to it, so every PR then
+  downloaded the world from Maven Central and got 429s. Fixed on 2026-12-14 by deleting the entry and running CI on `main`.
 - **`actions/dependency-review-action@v5`:** no floating `v5` tag exists. Pin `v5.0.1`.
 - **Starting a new workflow by hand from a branch:** it fails with a 404 until the file is on `main`. Test it on a scratch
   branch with a push trigger.
