@@ -134,12 +134,11 @@ Process
 - `.github/dependabot.yml`: Maven, npm and Actions, weekly on Monday 07:00 Malaysia time.
 - The `protect-main` ruleset requires `backend` and `SonarCloud Code Analysis`. A required check matches the job
   name, so never rename the `backend` job.
-- No path filters: a skipped required check never reports, so the PR could not merge.
-- The runner is pinned to `ubuntu-24.04`.
+- No path filters: a skipped required check never reports, so the PR could not merge. The runner is pinned to `ubuntu-24.04`.
 - Actions: GitHub's own actions stay on major tags. Any other publisher's action is pinned to a full commit hash,
   or SonarCloud rule S7637 fails the PR.
-- A workflow can't be started by hand until it is on `main`.
-- The frontend has no CI yet (#17). A green check on a frontend PR means nothing, so don't merge frontend Dependabot PRs.
+- A workflow can't be started by hand until it is on `main`. The frontend has no CI yet (#17), so a green check on a
+  frontend PR means nothing: don't merge frontend Dependabot PRs.
 
 ## Gotchas
 
