@@ -12,6 +12,7 @@ import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserMapperImpl;
 import com.aiman.ingat_lah.user.UserRepository;
 import com.aiman.ingat_lah.user.UserResponse;
+import com.aiman.ingat_lah.user.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,12 +27,15 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,6 +47,9 @@ class AuthServiceImplTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private UserService userService;
 
     @Mock
     private AuthenticationManager authenticationManager;
@@ -61,6 +68,7 @@ class AuthServiceImplTest {
     void setUp() {
         authService = new AuthServiceImpl(
                 userRepository,
+                userService,
                 new UserMapperImpl(),
                 passwordEncoder,
                 authenticationManager,
@@ -75,7 +83,7 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman")))
                 .isInstanceOf(ConflictException.class);
-        verify(userRepository, never()).saveAndFlush(any());
+        verify(userService, never()).create(any(), any());
     }
 
     @Test
@@ -84,21 +92,24 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> authService.register(new RegisterRequest("a@example.com", longMultiByte, "A")))
                 .isInstanceOf(BadRequestException.class);
-        verify(userRepository, never()).saveAndFlush(any());
+        verify(userService, never()).create(any(), any());
     }
 
     @Test
     void register_storesAHashNotThePassword_andALowercaseEmail() {
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        UserResponse created = new UserResponse(UUID.randomUUID(), "aiman@example.com", "Aiman", Instant.now());
+        when(userService.create(any(User.class), anyString())).thenReturn(created);
 
         UserResponse response = authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
 
-        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getPasswordHash()).startsWith("$2").isNotEqualTo("supersecret1");
-        assertThat(passwordEncoder.matches("supersecret1", saved.getValue().getPasswordHash())).isTrue();
-        assertThat(saved.getValue().getEmail()).isEqualTo("aiman@example.com");
-        assertThat(response.email()).isEqualTo("aiman@example.com");
+        ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
+        ArgumentCaptor<String> savedHash = ArgumentCaptor.forClass(String.class);
+        verify(userService).create(savedUser.capture(), savedHash.capture());
+        assertThat(savedHash.getValue()).startsWith("$2").isNotEqualTo("supersecret1");
+        assertThat(passwordEncoder.matches("supersecret1", savedHash.getValue())).isTrue();
+        assertThat(savedUser.getValue().getEmail()).isEqualTo("aiman@example.com");
+        assertThat(savedUser.getValue().getFullName()).isEqualTo("Aiman");
+        assertThat(response).isSameAs(created);
     }
 
     @Test
@@ -179,14 +190,13 @@ class AuthServiceImplTest {
 
     private void givenValidCredentialsFor(User user) {
         when(authenticationManager.authenticate(any())).thenReturn(
-                UsernamePasswordAuthenticationToken.authenticated(AuthUser.from(user), null, List.of()));
+                UsernamePasswordAuthenticationToken.authenticated(AuthUser.withoutPassword(user), null, List.of()));
     }
 
     private static User existingUser() {
         User user = new User();
         user.setEmail("aiman@example.com");
         user.setFullName("Aiman");
-        user.setPasswordHash("hash");
         return user;
     }
 }

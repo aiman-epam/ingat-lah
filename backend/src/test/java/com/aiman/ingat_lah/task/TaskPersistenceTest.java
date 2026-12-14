@@ -69,7 +69,6 @@ class TaskPersistenceTest {
         User owner = new User();
         owner.setEmail(UUID.randomUUID() + "@example.com");
         owner.setFullName("Owner");
-        owner.setPasswordHash("not-a-real-hash");
         User saved = userRepository.save(owner);
 
         UUID[] id = new UUID[1];

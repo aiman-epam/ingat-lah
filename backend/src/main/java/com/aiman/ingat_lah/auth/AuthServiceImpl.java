@@ -13,6 +13,7 @@ import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserMapper;
 import com.aiman.ingat_lah.user.UserRepository;
 import com.aiman.ingat_lah.user.UserResponse;
+import com.aiman.ingat_lah.user.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -33,6 +34,7 @@ public class AuthServiceImpl implements AuthService {
     private static final int BCRYPT_MAX_BYTES = 72;
 
     private final UserRepository userRepository;
+    private final UserService userService;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
@@ -42,8 +44,8 @@ public class AuthServiceImpl implements AuthService {
 
     /**
      * Not transactional: BCrypt takes about 100 ms of CPU, and a transaction would hold a database connection for all of
-     * it. {@code saveAndFlush} runs in its own short transaction. If two requests race past the existence check, the
-     * unique key still rejects the second one and the exception handler turns it into a 409.
+     * it. {@code UserService.create} saves the user and the hash in its own short transaction. If two requests race
+     * past the existence check, the unique key still rejects the second one and the exception handler turns it into a 409.
      */
     @Override
     public UserResponse register(RegisterRequest request) {
@@ -54,12 +56,11 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("Password must be at most 72 bytes");
         }
 
-        User user = userMapper.toEntity(request);
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
-        User saved = userRepository.saveAndFlush(user);
+        String passwordHash = passwordEncoder.encode(request.password());
+        UserResponse created = userService.create(userMapper.toEntity(request), passwordHash);
 
-        log.info("Registered user {}", saved.getId());
-        return userMapper.toResponse(saved);
+        log.info("Registered user {}", created.id());
+        return created;
     }
 
     /**
@@ -104,7 +105,7 @@ public class AuthServiceImpl implements AuthService {
 
     private LoginResult toLoginResult(User user, String refreshToken) {
         return new LoginResult(
-                tokenProvider.generateToken(AuthUser.from(user)),
+                tokenProvider.generateToken(AuthUser.withoutPassword(user)),
                 tokenProvider.expiration(),
                 refreshToken,
                 refreshTokenProperties.expiration(),
