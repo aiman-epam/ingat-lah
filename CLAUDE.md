@@ -117,6 +117,8 @@ Process
 - Every bug fix comes with a test that fails without it. Check by breaking the fix on purpose and watching it fail.
 - Docs and PR text: short, plain sentences, no marketing tone. Say what is not covered.
 - Before the owner merges a slice PR, run an independent `/code-review` on it. Fix the findings or record why not.
+  Use `/code-review low` by default. Use `medium` only for sensitive or critical PRs: auth and tokens, concurrency,
+  migrations that move data, and anything that touches security. Skip it for docs-only PRs.
 - GitHub settings (rulesets, repo options, branch settings) are changed by the owner by hand. Propose the change
   and the exact steps. Never apply it through the API.
 - If something is unclear, ask before guessing. At the end, list what was built and the decisions to review.
@@ -134,12 +136,11 @@ Process
 - `.github/dependabot.yml`: Maven, npm and Actions, weekly on Monday 07:00 Malaysia time.
 - The `protect-main` ruleset requires `backend` and `SonarCloud Code Analysis`. A required check matches the job
   name, so never rename the `backend` job.
-- No path filters: a skipped required check never reports, so the PR could not merge.
-- The runner is pinned to `ubuntu-24.04`.
+- No path filters: a skipped required check never reports, so the PR could not merge. The runner is pinned to `ubuntu-24.04`.
 - Actions: GitHub's own actions stay on major tags. Any other publisher's action is pinned to a full commit hash,
   or SonarCloud rule S7637 fails the PR.
-- A workflow can't be started by hand until it is on `main`.
-- The frontend has no CI yet (#17). A green check on a frontend PR means nothing, so don't merge frontend Dependabot PRs.
+- A workflow can't be started by hand until it is on `main`. The frontend has no CI yet (#17), so a green check on a
+  frontend PR means nothing: don't merge frontend Dependabot PRs.
 
 ## Gotchas
 
