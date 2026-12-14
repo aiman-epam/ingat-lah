@@ -56,12 +56,19 @@ public final class BrowserSession {
 
     /** A flat JSON object of string values: {@code json("email", "a@b.c", "password", "secret")}. */
     public static String json(String... keysAndValues) {
+        if (keysAndValues.length % 2 != 0) {
+            throw new IllegalArgumentException("json() needs key and value pairs, got " + keysAndValues.length + " arguments");
+        }
         StringBuilder body = new StringBuilder("{");
         for (int i = 0; i < keysAndValues.length; i += 2) {
             body.append(i == 0 ? "" : ",")
-                    .append('"').append(keysAndValues[i]).append("\":\"").append(keysAndValues[i + 1]).append('"');
+                    .append('"').append(escape(keysAndValues[i])).append("\":\"").append(escape(keysAndValues[i + 1])).append('"');
         }
         return body.append('}').toString();
+    }
+
+    private static String escape(String text) {
+        return text.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private MvcResult sendAsIs(MockHttpServletRequestBuilder request) throws Exception {

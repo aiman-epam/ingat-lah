@@ -5,7 +5,6 @@ import com.aiman.ingat_lah.security.AuthUser;
 import com.aiman.ingat_lah.security.JwtProperties;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
 import com.jayway.jsonpath.JsonPath;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,13 +43,6 @@ class MainFlowIntegrationTest {
 
     @Autowired
     private JwtProperties jwtProperties;
-
-    private BrowserSession aiman;
-
-    @BeforeEach
-    void aimanArrives() throws Exception {
-        aiman = registeredAndLoggedIn("Aiman");
-    }
 
     @Test
     void register_login_createTask_completeIt_andItShowsUpInTheHistory() throws Exception {
@@ -91,12 +83,18 @@ class MainFlowIntegrationTest {
         assertThat(read(history, "$.data.content[0].id")).isEqualTo(taskId);
         assertThat(read(history, "$.data.content[0].title")).isEqualTo("Write the report");
 
+        String refreshCookie = browser.cookie(AuthCookieManager.REFRESH_TOKEN_COOKIE);
         assertThat(statusOf(browser, post("/api/auth/logout"))).isEqualTo(200);
         assertThat(statusOf(browser, get("/api/tasks"))).as("after logout").isEqualTo(401);
+
+        // A copied refresh cookie must not work after logout: the server revoked it, the browser only forgot it.
+        browser.set(AuthCookieManager.REFRESH_TOKEN_COOKIE, refreshCookie);
+        assertThat(statusOf(browser, post("/api/auth/refresh"))).as("the old refresh cookie after logout").isEqualTo(401);
     }
 
     @Test
     void aWriteWithoutTheCsrfHeader_isRejected_andChangesNothing() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
         MvcResult forged = aiman.sendWithoutCsrfHeader(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
                 .content(json("title", "Planted by another site")));
 
@@ -107,6 +105,7 @@ class MainFlowIntegrationTest {
 
     @Test
     void whenTheAccessTokenHasExpired_theRefreshGivesANewOne_andTheRetrySucceeds() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
         JwtTokenProvider expiredIssuer = new JwtTokenProvider(new JwtProperties(
                 jwtProperties.secret(), Duration.ofSeconds(-60), jwtProperties.issuer()));
         aiman.set(AuthCookieManager.ACCESS_TOKEN_COOKIE,
@@ -123,6 +122,7 @@ class MainFlowIntegrationTest {
 
     @Test
     void whenTheBrowserHasDroppedTheExpiredCookie_theSameRefreshFlowWorks() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
         aiman.forget(AuthCookieManager.ACCESS_TOKEN_COOKIE);
 
         MvcResult rejected = aiman.send(get("/api/tasks"));
@@ -135,6 +135,7 @@ class MainFlowIntegrationTest {
 
     @Test
     void anotherUser_getsNotFound_forTheFirstUsersTask_andSeesNothingInTheirLists() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
         MvcResult created = aiman.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
                 .content(json("title", "Aiman's private task")));
         String taskId = text(created, "$.data.id");
