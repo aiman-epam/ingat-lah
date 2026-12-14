@@ -1,6 +1,10 @@
 package com.aiman.ingat_lah.task;
 
 import com.aiman.ingat_lah.common.ResponseUtil;
+import com.aiman.ingat_lah.common.openapi.ApiData;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 import com.aiman.ingat_lah.security.AuthUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /** The owner is always the authenticated user, never a value from the request. */
+@Tag(name = "Tasks", description = "My tasks. Only the owner can see or change a task.")
 @RestController
 @RequestMapping("/api/tasks")
 @RequiredArgsConstructor
@@ -36,11 +41,13 @@ public class TaskController {
      * Examples: {@code ?status=TODO&priority=HIGH&page=0&size=20&sort=dueDate,asc}. Pages count from 0, the default
      * is 20 tasks (newest first, decided in {@code TaskSortPolicy}), and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
      */
+    @Operation(summary = "List my tasks", description = "Filter by status and priority, sort, and page. Newest first unless `sort` says otherwise.")
+    @ApiData(value = TaskResponse.class, page = true)
     @GetMapping
     public ResponseEntity<ResponseUtil> search(
             @RequestParam(required = false) TaskStatus status,
             @RequestParam(required = false) TaskPriority priority,
-            @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
+            @ParameterObject @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
             @AuthenticationPrincipal AuthUser currentUser
     ) {
         return ResponseEntity.ok(ResponseUtil.success(
@@ -51,14 +58,18 @@ public class TaskController {
      * The finished tasks, most recently finished first. Paging and {@code sort} work as on the list, for example
      * {@code ?sort=title,asc&page=0&size=20}. A literal path, so it is never read as a task id.
      */
+    @Operation(summary = "List my finished tasks", description = "Tasks with status DONE, last finished first. Same paging and sorting as the list.")
+    @ApiData(value = TaskResponse.class, page = true)
     @GetMapping("/history")
     public ResponseEntity<ResponseUtil> history(
-            @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
+            @ParameterObject @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
             @AuthenticationPrincipal AuthUser currentUser
     ) {
         return ResponseEntity.ok(ResponseUtil.success(taskService.history(pageable, currentUser.id())));
     }
 
+    @Operation(summary = "Create a task", description = "The owner is you. The status starts as TODO, and the assignee is you.")
+    @ApiData(value = TaskResponse.class, status = 201)
     @PostMapping
     public ResponseEntity<ResponseUtil> create(
             @Valid @RequestBody CreateTaskRequest request,
@@ -68,6 +79,8 @@ public class TaskController {
                 .body(ResponseUtil.success(taskService.create(request, currentUser.id())));
     }
 
+    @Operation(summary = "Get one of my tasks")
+    @ApiData(TaskResponse.class)
     @GetMapping("/{id}")
     public ResponseEntity<ResponseUtil> get(
             @PathVariable UUID id,
@@ -76,6 +89,8 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.get(id, currentUser.id())));
     }
 
+    @Operation(summary = "Replace a task's fields", description = "A missing description or due date clears it.")
+    @ApiData(TaskResponse.class)
     @PutMapping("/{id}")
     public ResponseEntity<ResponseUtil> update(
             @PathVariable UUID id,
@@ -85,6 +100,8 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.update(id, request, currentUser.id())));
     }
 
+    @Operation(summary = "Mark a task done", description = "Completing a task that is already done changes nothing.")
+    @ApiData(TaskResponse.class)
     @PatchMapping("/{id}/complete")
     public ResponseEntity<ResponseUtil> complete(
             @PathVariable UUID id,
@@ -93,6 +110,8 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.complete(id, currentUser.id())));
     }
 
+    @Operation(summary = "Delete a task", description = "A soft delete: the task disappears from every list and from the history.")
+    @ApiData
     @DeleteMapping("/{id}")
     public ResponseEntity<ResponseUtil> delete(
             @PathVariable UUID id,
