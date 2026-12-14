@@ -198,7 +198,7 @@ Why. Every task query starts from `owner_id`, so Postgres reads one user's rows 
 
 Fix. Migration V6 drops the three. `idx_tasks_owner_id` and `idx_tasks_assignee_id` stay. (#27)
 
-Why this one. We measured on 170,000 tasks. Nothing got slower after the drop, and every index also slows every insert and status change: 100,000 inserts took 2.7 s with them and 1.0 s without (one run each, so a rough figure).
+Why this one. We measured on 170,000 tasks. Nothing got slower after the drop, and every index adds work to each write: with the order alternated over three rounds, bulk inserts took about 1.3 times as long with the three indexes, and status updates and soft deletes 1.1 to 1.3 times. The runs are noisy, so that is a rough figure. (The first run showed 2.7 times, because the indexed run went first on a cold cache; the code review caught it.)
 
 Other options. A composite index such as `(owner_id, status) WHERE deleted_at IS NULL`. It gains nothing at 500 tasks per user, and a user with 20,000 tasks still ran in 3 to 9 ms. Revisit it if one user can have far more, or when teams add queries that start from another column.
 

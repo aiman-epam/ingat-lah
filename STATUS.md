@@ -38,7 +38,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` and `db-migration` (the last two are in the open PR for this change).
 
-**Open PRs:** #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #34 (drop the unused task indexes, #27) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
 **Hardening backlog:** #13.
 
@@ -98,7 +98,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-Merge the PR for #27. Then, in this order:
+Merge #34 (#27). Then, in this order:
 1. Main-flow integration test and Swagger (#6).
 2. Docs PR (root README, `docs/` index).
 3. Frontend CI (#17), then CD (#18), then teams (#8).
