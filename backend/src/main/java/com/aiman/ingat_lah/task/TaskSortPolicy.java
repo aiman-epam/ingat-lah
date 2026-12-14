@@ -37,6 +37,11 @@ final class TaskSortPolicy {
     private TaskSortPolicy() {
     }
 
+    /** The public names a client may sort by, in alphabetical order. The API docs list them. */
+    static Set<String> sortableFields() {
+        return new TreeSet<>(SORTABLE.keySet());
+    }
+
     /**
      * Validates the requested sort and returns the sort to run. An empty sort means newest first.
      * The task id is always added last: without a tie-breaker, tasks with equal values (the same priority, say) can
@@ -61,7 +66,7 @@ final class TaskSortPolicy {
             String property = SORTABLE.get(order.getProperty());
             if (property == null) {
                 throw new BadRequestException("Cannot sort by '%s'. Allowed: %s"
-                        .formatted(order.getProperty(), new TreeSet<>(SORTABLE.keySet())));
+                        .formatted(order.getProperty(), sortableFields()));
             }
             Sort.Order mapped = new Sort.Order(order.getDirection(), property);
             if (order.isIgnoreCase()) {

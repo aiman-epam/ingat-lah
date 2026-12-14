@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.auth;
 
 import com.aiman.ingat_lah.user.UserResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Body of login and refresh responses. The tokens are only in HttpOnly cookies, so the SPA gets the user
@@ -8,5 +9,5 @@ import com.aiman.ingat_lah.user.UserResponse;
  *
  * @param expiresIn seconds until the access token expires
  */
-public record LoginResponse(UserResponse user, long expiresIn) {
+public record LoginResponse(UserResponse user, @Schema(example = "900") long expiresIn) {
 }

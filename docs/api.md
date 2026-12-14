@@ -1,0 +1,91 @@
+# Using the API
+
+This is the short guide for someone writing a client, such as the Angular app. Swagger UI shows every endpoint with examples. This page explains the parts Swagger cannot: the order of calls, the cookies, and what to do when a call fails.
+
+## The basics
+
+- Every path starts with `/api`. The client and the API must share one origin, because the cookies are `SameSite=Strict`. In development, use the Angular dev-server proxy.
+- Every body is JSON, and every response has the same envelope:
+
+  ```json
+  { "result": true, "msg": "Success", "timestamp": "2026-12-14 16:30:00", "data": { } }
+  ```
+
+  `result` is `false` for an error, and `msg` says why. `timestamp` is Malaysia time and is only for people reading logs. The HTTP status is the real status code.
+- Dates and times inside `data` (for example `createdAt`) are UTC instants like `2026-12-14T08:30:00Z`. A due date is a plain date, `2026-12-31`.
+- There is no CORS setup. A client on another origin will not work.
+
+## Three cookies
+
+| Cookie | Set by | Lives | JavaScript can read it | Sent to |
+|---|---|---|---|---|
+| `XSRF-TOKEN` | any response, once | the browser session | yes, on purpose | every path |
+| `access_token` | login and refresh | 15 minutes | no (HttpOnly) | `/api` |
+| `refresh_token` | login and refresh | 7 days, renewed on each refresh | no (HttpOnly) | `/api/auth` |
+
+You never handle the two tokens yourself. The browser stores them and sends them back. The only cookie your code touches is `XSRF-TOKEN`.
+
+## The flow
+
+1. **Get the CSRF cookie.** Call `GET /api/auth/csrf` once when the app starts. Any other GET also sets it.
+2. **Log in.** `POST /api/auth/login` with `{"email", "password"}`. The response sets both token cookies and returns `{user, expiresIn}`, where `expiresIn` is the access token's lifetime in seconds. To create an account first, use `POST /api/auth/register` (it returns the user and does not log in).
+3. **Call the API.** The browser sends the cookies by itself. Every `POST`, `PUT`, `PATCH` and `DELETE` must also carry the header `X-XSRF-TOKEN` with the value of the `XSRF-TOKEN` cookie. That includes login and register. Angular's `HttpClient` adds the header for you on same-origin relative URLs. Without it the answer is a 403.
+4. **When a call returns 401**, call `POST /api/auth/refresh` once, then repeat the failed call. Do not wait for a "Token has expired" message: after expiry the browser stops sending the cookie, so the message is "Authentication required". Refresh on any 401.
+   - Run one refresh at a time, and let the other waiting calls share its result. Two refreshes in the same moment are tolerated (a 10 second grace window), but a client that keeps retrying is not.
+   - If the refresh itself returns 401, the session is over. Both cookies are cleared, so send the user to the login page.
+5. **Log out** with `POST /api/auth/logout`. It ends the session on the server, not only in the browser, and it works with an expired access token.
+
+## Endpoints
+
+| Method and path | Login needed | Success | `data` |
+|---|---|---|---|
+| `GET /api/health` | no | 200, or 503 when the database is down | `{status, database}` |
+| `GET /api/auth/csrf` | no | 200 | none |
+| `POST /api/auth/register` | no | 201 | the user |
+| `POST /api/auth/login` | no | 200 | `{user, expiresIn}` |
+| `POST /api/auth/refresh` | no (needs the refresh cookie) | 200 | `{user, expiresIn}` |
+| `POST /api/auth/logout` | no | 200 | none |
+| `GET /api/users/me` | yes | 200 | the user |
+| `GET /api/tasks` | yes | 200 | a page of tasks |
+| `POST /api/tasks` | yes | 201 | the task |
+| `GET /api/tasks/{id}` | yes | 200 | the task |
+| `PUT /api/tasks/{id}` | yes | 200 | the task |
+| `PATCH /api/tasks/{id}/complete` | yes | 200 | the task |
+| `DELETE /api/tasks/{id}` | yes | 200 | none |
+| `GET /api/tasks/history` | yes | 200 | a page of finished tasks |
+
+Fields, limits and examples are in Swagger UI.
+
+## Task lists
+
+`GET /api/tasks` and `GET /api/tasks/history` take the same paging and sorting:
+
+- `page` starts at 0, and `size` defaults to 20. A larger `size` is capped to 100.
+- `sort=field,asc` or `sort=field,desc`, repeated for more than one field. The allowed fields are `completedAt`, `createdAt`, `dueDate`, `priority`, `status` and `title`. Any other field is a 400. Priority and status sort in their natural order (a descending priority puts HIGH first), and tasks without a due date or completion time come last in both directions.
+- The list also takes `status` and `priority` to filter. The history does not: it is always the finished tasks.
+- The list is newest first, and the history is the last finished first.
+
+A page comes back as `{content, page, size, totalElements, totalPages}`.
+
+## When something goes wrong
+
+| Status | When | What `data` holds |
+|---|---|---|
+| 400 | A wrong field, a bad enum value, a bad date or id, a sort field that is not allowed, or a page number that is too large | For field problems, each field and its message, for example `{"title": "must not be blank"}` |
+| 401 | No login, or the access token has expired | nothing |
+| 403 | The `X-XSRF-TOKEN` header is missing or wrong | nothing |
+| 404 | No such task. A task that belongs to someone else, or was deleted, gives the same 404 | nothing |
+| 409 | The email is already registered | nothing |
+| 500 | Our bug. The message is always generic, and the details stay in the server log | nothing |
+| 503 | `GET /api/health` when the database is down | `{status, database}` |
+
+## Trying it in Swagger UI
+
+Open `/swagger-ui.html` on the running app. The **Authorize** button cannot set a cookie, so log in with a normal call instead:
+
+1. Open `GET /api/auth/csrf`, choose Try it out, Execute. The page now has the `XSRF-TOKEN` cookie.
+2. Open `POST /api/auth/login`, fill in an account (create one with `POST /api/auth/register` first), Execute. The browser keeps the two token cookies.
+3. Any endpoint now works from the same page, including POSTs: the page copies the cookie into the `X-XSRF-TOKEN` header for you.
+4. After 15 minutes the calls start returning 401. Run `POST /api/auth/refresh`, then try again.
+
+Swagger UI and the API description (`/v3/api-docs`) are open to everyone. Before the API is reachable from the internet, protect or turn them off (see #13).
