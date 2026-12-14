@@ -84,8 +84,7 @@ public class ApiEnvelopeCustomizer implements OpenApiCustomizer {
 
         boolean secured = operation.getSecurity() == null || !operation.getSecurity().isEmpty();
         // Cookies and headers are not validated, so they do not make a 400 possible.
-        boolean hasInput = operation.getRequestBody() != null || (operation.getParameters() != null
-                && operation.getParameters().stream().anyMatch(p -> "query".equals(p.getIn()) || "path".equals(p.getIn())));
+        boolean hasInput = operation.getRequestBody() != null || hasParameterIn(operation, "query") || hasParameterIn(operation, "path");
         if (hasInput) {
             addError(responses, "400", "Validation failed. `data` maps each wrong field to its message.");
         }
@@ -95,16 +94,29 @@ public class ApiEnvelopeCustomizer implements OpenApiCustomizer {
         if (method != RequestMethod.GET) {
             addError(responses, "403", "The `X-XSRF-TOKEN` header is missing or does not match the `XSRF-TOKEN` cookie.");
         }
-        if (path.contains("{id}")) {
-            addError(responses, "404", "No such task. A task that belongs to someone else, or was deleted, looks the same.");
+        if (hasPathParameter(operation)) {
+            addError(responses, "404", "Not found. Something that belongs to someone else, or was deleted, looks the same.");
         }
         // Errors declared with @ApiResponse (for example 409) only have a description. Swagger fills in the generic
         // envelope for them, so replace that with the error envelope.
         responses.forEach((status, response) -> {
-            if (status.compareTo("400") >= 0) {
+            if (isError(status)) {
                 response.setContent(new Content().addMediaType(JSON, new MediaType().schema(errorRef())));
             }
         });
+    }
+
+    private static boolean hasPathParameter(Operation operation) {
+        return hasParameterIn(operation, "path");
+    }
+
+    private static boolean hasParameterIn(Operation operation, String location) {
+        return operation.getParameters() != null && operation.getParameters().stream().anyMatch(p -> location.equals(p.getIn()));
+    }
+
+    /** A status code of 400 or more. The key can also be {@code default}, which is not a number. */
+    private static boolean isError(String status) {
+        return status.chars().allMatch(Character::isDigit) && Integer.parseInt(status) >= 400;
     }
 
     private static void addError(ApiResponses responses, String status, String description) {
@@ -136,7 +148,7 @@ public class ApiEnvelopeCustomizer implements OpenApiCustomizer {
     private static Schema<?> errorEnvelope() {
         Schema<?> fieldErrors = new ObjectSchema()
                 .additionalProperties(new StringSchema())
-                .description("Only on a 400: each wrong field and its message. Otherwise absent or null.")
+                .description("Usually empty. On a 400: each wrong field and its message. On the health check's 503: the status of each part.")
                 .example(Json.mapper().createObjectNode().put("title", "must not be blank"));
         return envelope(false, "Validation failed", fieldErrors);
     }

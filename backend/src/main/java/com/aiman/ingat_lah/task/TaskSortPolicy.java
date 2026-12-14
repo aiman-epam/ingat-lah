@@ -66,7 +66,7 @@ final class TaskSortPolicy {
             String property = SORTABLE.get(order.getProperty());
             if (property == null) {
                 throw new BadRequestException("Cannot sort by '%s'. Allowed: %s"
-                        .formatted(order.getProperty(), new TreeSet<>(SORTABLE.keySet())));
+                        .formatted(order.getProperty(), sortableFields()));
             }
             Sort.Order mapped = new Sort.Order(order.getDirection(), property);
             if (order.isIgnoreCase()) {

@@ -53,6 +53,8 @@ app:
 springdoc:
   swagger-ui:
     # Swagger UI reads the XSRF-TOKEN cookie and sends X-XSRF-TOKEN, so "Try it out" works with CSRF on.
+    # By path, so GET /api/auth/csrf (the first call) comes before login.
+    operations-sorter: alpha
     csrf:
       enabled: true
 
