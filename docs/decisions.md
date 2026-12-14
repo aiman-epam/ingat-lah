@@ -790,7 +790,7 @@ Issue #6 is split in two PRs. This one is the tests. Part 2 is Swagger and `docs
 | The repository test | `@DataJpaTest` with `entityManager.clear()` before each query | Without `clear()` the entities are still in memory from the setup, and "owner and assignee are loaded" would be true for any query | `@SpringBootTest` like `TaskPersistenceTest` (works, but starts the whole app for one repository) |
 
 ### How it is tested
-Each new rule was broken on purpose, and a test failed every time (nine breaks, all caught): the entity graph removed; the owner ignored by the query; `@SQLRestriction` removed;
+Each new rule was broken on purpose, and a test failed every time (eleven breaks, all caught, see the review notes below): the entity graph removed; the owner ignored by the query; `@SQLRestriction` removed;
 the 200 and 503 mapping swapped; a database error read as UP; anyone able to read any task; CSRF switched off; refresh not setting its cookies; and `complete` doing nothing.
 
 ### Known limits
@@ -798,3 +798,14 @@ the 200 and 503 mapping swapped; a database error read as UP; anyone able to rea
   Those were checked by hand against Tomcat in slice 2.
 - Health 503 with a really stopped database is not tested. The service logic and the mapping are.
 - The main-flow test does not check the refresh-token rules (rotation, reuse detection, the grace window). `RefreshTokenServiceImplTest` does.
+
+### Review of part 1 (a `low` `/code-review`: no wrong test, five findings)
+Fixed in a follow-up PR (#36), because #35 had already merged:
+- **The entity-graph check could not see a graph that dropped only one side.** The test used the same user as owner and assignee, so loading one side made the other look loaded. The task now has a different assignee,
+  and a new break (a graph with only the owner) makes the test fail.
+- **Logout was only checked from the browser's side.** The test cleared the cookies and saw a 401, which would also happen if the server never revoked the token. It now sends the old refresh cookie again after logout and expects 401.
+  Checked by making logout skip the revoke: the test failed.
+- **Only the tests that need a second user create one.** `@BeforeEach` registered "Aiman" for every test, with a BCrypt hash each time.
+- **`BrowserSession.json` checks its arguments and escapes quotes and backslashes.** A title with a quote used to produce invalid JSON, and an odd number of arguments threw an index error.
+- STATUS.md still said the skills were in an open PR.
+

@@ -44,7 +44,7 @@ class TaskRepositoryTest {
 
     @Test
     void theOwner_findsTheTask_withOwnerAndAssigneeAlreadyLoaded() {
-        Task task = taskOf(owner);
+        Task task = taskOf(owner, someoneElse);
         taskRepository.flush();
         entityManager.clear();
 
@@ -87,10 +87,15 @@ class TaskRepositoryTest {
     }
 
     private Task taskOf(User taskOwner) {
+        return taskOf(taskOwner, taskOwner);
+    }
+
+    /** A different assignee, so the owner and the assignee are two separate rows that the query has to load. */
+    private Task taskOf(User taskOwner, User taskAssignee) {
         Task task = new Task();
         task.setTitle("A task");
         task.setOwner(taskOwner);
-        task.setAssignee(taskOwner);
+        task.setAssignee(taskAssignee);
         return taskRepository.saveAndFlush(task);
     }
 }
