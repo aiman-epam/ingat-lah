@@ -192,7 +192,8 @@ class TaskControllerTest {
     @Test
     void history_withASortFieldThatIsNotAllowed_returns400() throws Exception {
         when(taskService.history(any(), eq(userId)))
-                .thenThrow(new BadRequestException("Cannot sort by 'password'. Allowed: [createdAt, dueDate]"));
+                .thenThrow(new BadRequestException(
+                        "Cannot sort by 'password'. Allowed: [completedAt, createdAt, dueDate, priority, status, title]"));
 
         mockMvc.perform(get("/api/tasks/history").cookie(accessToken).param("sort", "password"))
                 .andExpect(status().isBadRequest())
