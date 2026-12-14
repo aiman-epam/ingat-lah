@@ -264,7 +264,6 @@ class TaskSearchTest {
         User user = new User();
         user.setEmail(UUID.randomUUID() + "@example.com");
         user.setFullName(name);
-        user.setPasswordHash("not-a-real-hash");
         return userRepository.save(user);
     }
 

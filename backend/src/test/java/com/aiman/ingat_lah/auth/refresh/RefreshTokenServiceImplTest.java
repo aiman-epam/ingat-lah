@@ -56,7 +56,6 @@ class RefreshTokenServiceImplTest {
         User newUser = new User();
         newUser.setEmail(UUID.randomUUID() + "@example.com");
         newUser.setFullName("Test User");
-        newUser.setPasswordHash("not-a-real-hash");
         user = userRepository.save(newUser);
     }
 

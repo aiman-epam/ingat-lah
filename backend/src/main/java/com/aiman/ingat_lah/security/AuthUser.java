@@ -9,13 +9,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The authenticated principal. At login it carries the password hash for BCrypt to check.
- * When rebuilt from a JWT it has no hash, only the id and email from the token's claims.
+ * The authenticated principal. At login ({@link #forLogin}) it carries the password hash for BCrypt to check.
+ * Everywhere else it has no hash: {@link #from} and {@link #fromToken} only know the id and email.
  */
 public record AuthUser(UUID id, String email, String passwordHash) implements UserDetails {
 
+    public static AuthUser forLogin(User user, String passwordHash) {
+        return new AuthUser(user.getId(), user.getEmail(), passwordHash);
+    }
+
+    /** Without the hash: for issuing tokens. */
     public static AuthUser from(User user) {
-        return new AuthUser(user.getId(), user.getEmail(), user.getPasswordHash());
+        return new AuthUser(user.getId(), user.getEmail(), null);
     }
 
     public static AuthUser fromToken(UUID id, String email) {

@@ -12,6 +12,7 @@ import java.util.UUID;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
+    private final UserCredentialRepository credentialRepository;
     private final UserMapper userMapper;
 
     @Override
@@ -20,5 +21,13 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return userMapper.toResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse create(User user, String passwordHash) {
+        User saved = userRepository.saveAndFlush(user);
+        credentialRepository.save(new UserCredential(saved.getId(), passwordHash));
+        return userMapper.toResponse(saved);
     }
 }
