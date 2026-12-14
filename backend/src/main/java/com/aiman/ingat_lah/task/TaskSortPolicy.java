@@ -31,6 +31,9 @@ final class TaskSortPolicy {
 
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt");
 
+    /** The history is a list of finished tasks, so it defaults to the one finished last. */
+    private static final Sort HISTORY_DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "completedAt");
+
     private TaskSortPolicy() {
     }
 
@@ -42,7 +45,16 @@ final class TaskSortPolicy {
      * @throws BadRequestException if a field is not sortable
      */
     static Sort toEntitySort(Sort requested) {
-        Sort source = requested.isSorted() ? requested : DEFAULT_SORT;
+        return toEntitySort(requested, DEFAULT_SORT);
+    }
+
+    /** Same rules as {@link #toEntitySort(Sort)}, but an empty sort means the most recently finished task first. */
+    static Sort toHistoryEntitySort(Sort requested) {
+        return toEntitySort(requested, HISTORY_DEFAULT_SORT);
+    }
+
+    private static Sort toEntitySort(Sort requested, Sort defaultSort) {
+        Sort source = requested.isSorted() ? requested : defaultSort;
 
         List<Sort.Order> orders = new ArrayList<>();
         for (Sort.Order order : source) {

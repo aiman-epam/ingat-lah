@@ -5,11 +5,12 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 4 are merged.** 102 tests pass in CI on `main`.
+**Backend: slices 1 to 4 and the credentials split (#26) are merged** (104 tests pass in CI on `main`). **Slice 5 is built and waits for review** (123 tests on its branch).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
 - Task search: filter, sort, paginate (#4)
+- Task history: the finished-task list (#5), on `feat/task-history`
 
 | Endpoint | Notes |
 |---|---|
@@ -17,11 +18,11 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET /api/auth/csrf`, `POST /api/auth/register`, `login`, `refresh`, `logout` | Public, CSRF-protected |
 | `GET /api/users/me` | The logged-in user |
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
+| `GET /api/tasks/history` | The user's `DONE` tasks, last finished first (slice 5, not merged) |
 
-**Migrations:** V1 to V4 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent). V5 (`user_credentials`) is in the open PR for #26.
+**Migrations:** V1 to V5 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`).
 
 **Not built yet:**
-- Task history (#5)
 - The main-flow integration test and Swagger cookie login (#6)
 - Teams (#8)
 
@@ -35,9 +36,9 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
-**Open PRs:** #23 (Dependabot, frontend minor and patch updates). On hold until #17.
+**Open PRs:** #31 (slice 5, task history), #30 (code review effort rule) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
-**Follow-up issues:** #26 (move the password hash to `user_credentials`) and #27 (drop three unused task indexes). **Hardening backlog:** #13.
+**Follow-up issues:** #27 (drop three unused task indexes). **Hardening backlog:** #13.
 
 ## Decisions, with reasons
 
@@ -90,9 +91,8 @@ Full tables are in `docs/decisions.md`.
 
 ## Next step
 
-The credentials split (#26) is built on `refactor/user-credentials` and waits for review. Then, in this order:
+Merge #31 (slice 5). Then, in this order:
 1. Drop the unused task indexes, V6 (#27).
-2. Task history, `GET /api/tasks/history` (#5).
-3. Main-flow integration test and Swagger (#6).
-4. Docs PR (root README, `docs/` index).
-5. Frontend CI (#17), then CD (#18), then teams (#8).
+2. Main-flow integration test and Swagger (#6).
+3. Docs PR (root README, `docs/` index).
+4. Frontend CI (#17), then CD (#18), then teams (#8).

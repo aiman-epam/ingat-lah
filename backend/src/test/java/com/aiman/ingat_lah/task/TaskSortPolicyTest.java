@@ -17,6 +17,22 @@ class TaskSortPolicyTest {
     }
 
     @Test
+    void history_withNoSortRequested_meansTheLastFinishedFirst_withTheIdAsTieBreaker() {
+        Sort sort = TaskSortPolicy.toHistoryEntitySort(Sort.unsorted());
+
+        assertThat(sort).containsExactly(Sort.Order.desc("completedAt").nullsLast(), Sort.Order.asc("id"));
+    }
+
+    @Test
+    void history_usesTheSameWhitelist_asTheList() {
+        Sort sort = TaskSortPolicy.toHistoryEntitySort(Sort.by(Sort.Order.asc("title")));
+
+        assertThat(sort).containsExactly(Sort.Order.asc("title"), Sort.Order.asc("id"));
+        assertThatThrownBy(() -> TaskSortPolicy.toHistoryEntitySort(Sort.by("owner")))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     void anAllowedField_isKept_inTheRequestedDirection_andTheIdIsAlwaysLast() {
         Sort sort = TaskSortPolicy.toEntitySort(Sort.by(Sort.Order.asc("title"), Sort.Order.desc("createdAt")));
 

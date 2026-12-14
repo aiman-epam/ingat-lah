@@ -248,6 +248,137 @@ class TaskSearchTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    void history_listsOnlyMyFinishedTasks() {
+        task(me, "done 1", TaskStatus.DONE, TaskPriority.LOW, null);
+        task(me, "done 2", TaskStatus.DONE, TaskPriority.HIGH, null);
+        task(me, "todo", TaskStatus.TODO, TaskPriority.LOW, null);
+        task(me, "in progress", TaskStatus.IN_PROGRESS, TaskPriority.LOW, null);
+        task(someoneElse, "theirs, done", TaskStatus.DONE, TaskPriority.LOW, null);
+        Task deleted = task(me, "mine, done, deleted", TaskStatus.DONE, TaskPriority.LOW, null);
+        deleted.markDeleted(Instant.now());
+        taskRepository.saveAndFlush(deleted);
+
+        PageResponse<TaskResponse> page = history(PageRequest.of(0, 20));
+
+        assertThat(titles(page)).containsExactlyInAnyOrder("done 1", "done 2");
+        assertThat(page.totalElements()).isEqualTo(2);
+    }
+
+    @Test
+    void history_defaultIsTheLastFinishedFirst_notTheLastCreated() {
+        Instant base = Instant.parse("2026-01-01T10:00:00Z");
+        Task createdFirst = task(me, "finished second", TaskStatus.DONE, TaskPriority.LOW, null);
+        Task createdSecond = task(me, "finished last", TaskStatus.DONE, TaskPriority.LOW, null);
+        Task createdThird = task(me, "finished first", TaskStatus.DONE, TaskPriority.LOW, null);
+        completedAt(createdFirst, base.plus(1, ChronoUnit.HOURS));
+        completedAt(createdSecond, base.plus(2, ChronoUnit.HOURS));
+        completedAt(createdThird, base);
+
+        assertThat(titles(history(PageRequest.of(0, 20))))
+                .containsExactly("finished last", "finished second", "finished first");
+    }
+
+    @Test
+    void history_canBeSortedByAnAllowedField_andNotByAnyOther() {
+        task(me, "banana", TaskStatus.DONE, TaskPriority.LOW, null);
+        task(me, "apple", TaskStatus.DONE, TaskPriority.LOW, null);
+
+        assertThat(titles(history(sorted("title", Sort.Direction.ASC)))).containsExactly("apple", "banana");
+        assertThat(titles(history(sorted("title", Sort.Direction.DESC)))).containsExactly("banana", "apple");
+        assertThatThrownBy(() -> history(PageRequest.of(0, 20, Sort.by("owner"))))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void completingATask_addsItToTheHistory_andCompletingItAgainChangesNothing() {
+        Task open = task(me, "to finish", TaskStatus.TODO, TaskPriority.LOW, null);
+        assertThat(history(PageRequest.of(0, 20)).content()).isEmpty();
+
+        taskService.complete(open.getId(), me.getId());
+        PageResponse<TaskResponse> afterFirst = history(PageRequest.of(0, 20));
+        taskService.complete(open.getId(), me.getId());
+        PageResponse<TaskResponse> afterSecond = history(PageRequest.of(0, 20));
+
+        assertThat(titles(afterFirst)).containsExactly("to finish");
+        assertThat(afterFirst.content().getFirst().completedAt()).isNotNull();
+        assertThat(afterSecond.content()).hasSize(1);
+        assertThat(afterSecond.content().getFirst().completedAt())
+                .as("completing again must not move the completion time")
+                .isEqualTo(afterFirst.content().getFirst().completedAt());
+    }
+
+    @Test
+    void updatingATaskToDone_addsItToTheHistory_andMovingItBackTakesItOut() {
+        Task open = task(me, "reopened", TaskStatus.TODO, TaskPriority.LOW, null);
+
+        taskService.update(open.getId(), new UpdateTaskRequest("reopened", null, TaskStatus.DONE, TaskPriority.LOW, null), me.getId());
+        assertThat(titles(history(PageRequest.of(0, 20)))).containsExactly("reopened");
+
+        taskService.update(open.getId(), new UpdateTaskRequest("reopened", null, TaskStatus.IN_PROGRESS, TaskPriority.LOW, null), me.getId());
+        assertThat(history(PageRequest.of(0, 20)).content()).isEmpty();
+    }
+
+    @Test
+    void aFinishedTaskThatIsDeleted_isNoLongerInTheHistory() {
+        Task done = task(me, "finished, then deleted", TaskStatus.DONE, TaskPriority.LOW, null);
+        task(me, "finished, kept", TaskStatus.DONE, TaskPriority.LOW, null);
+
+        taskService.delete(done.getId(), me.getId());
+
+        assertThat(titles(history(PageRequest.of(0, 20)))).containsExactly("finished, kept");
+    }
+
+    @Test
+    void history_pagination_returnsTheRightPagesAndTotals() {
+        for (int i = 0; i < 25; i++) {
+            task(me, "done %02d".formatted(i), TaskStatus.DONE, TaskPriority.MEDIUM, null);
+        }
+        task(me, "not finished", TaskStatus.TODO, TaskPriority.MEDIUM, null);
+
+        PageResponse<TaskResponse> first = history(PageRequest.of(0, 10));
+        PageResponse<TaskResponse> last = history(PageRequest.of(2, 10));
+
+        assertThat(first.content()).hasSize(10);
+        assertThat(first.totalElements()).as("the unfinished task is not counted").isEqualTo(25);
+        assertThat(first.totalPages()).isEqualTo(3);
+        assertThat(last.content()).hasSize(5);
+        assertThat(history(PageRequest.of(5, 10)).content()).isEmpty();
+    }
+
+    @Test
+    void history_pages_areStable_whenManyTasksFinishedAtTheSameMoment() {
+        Instant sameMoment = Instant.parse("2026-01-01T10:00:00Z");
+        for (int i = 0; i < 12; i++) {
+            completedAt(task(me, "task %02d".formatted(i), TaskStatus.DONE, TaskPriority.LOW, null), sameMoment);
+        }
+
+        Set<UUID> seen = new HashSet<>();
+        for (int page = 0; page < 3; page++) {
+            history(PageRequest.of(page, 5)).content().forEach(task -> seen.add(task.id()));
+        }
+
+        assertThat(seen).as("every task appears once across the pages").hasSize(12);
+    }
+
+    @Test
+    void aPageOfHistory_costsTwoQueries_notTwoPerTask() {
+        for (int i = 0; i < 12; i++) {
+            task(me, "done %d".formatted(i), TaskStatus.DONE, TaskPriority.MEDIUM, null);
+        }
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        PageResponse<TaskResponse> page = history(PageRequest.of(0, 10));
+
+        assertThat(page.content()).hasSize(10);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
+    }
+
+    private PageResponse<TaskResponse> history(Pageable pageable) {
+        return taskService.history(pageable, me.getId());
+    }
+
     private PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, Pageable pageable) {
         return taskService.search(status, priority, pageable, me.getId());
     }
@@ -276,6 +407,10 @@ class TaskSearchTest {
         task.setDueDate(dueDate);
         task.changeStatus(status, Instant.now());
         return taskRepository.saveAndFlush(task);
+    }
+
+    private void completedAt(Task task, Instant instant) {
+        jdbc.update("update tasks set completed_at = ? where id = ?", java.sql.Timestamp.from(instant), task.getId());
     }
 
     private void createdAt(Task task, Instant instant) {

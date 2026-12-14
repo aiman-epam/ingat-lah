@@ -47,6 +47,18 @@ public class TaskController {
                 taskService.search(status, priority, pageable, currentUser.id())));
     }
 
+    /**
+     * The finished tasks, most recently finished first. Paging and {@code sort} work as on the list, for example
+     * {@code ?sort=title,asc&page=0&size=20}. A literal path, so it is never read as a task id.
+     */
+    @GetMapping("/history")
+    public ResponseEntity<ResponseUtil> history(
+            @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
+            @AuthenticationPrincipal AuthUser currentUser
+    ) {
+        return ResponseEntity.ok(ResponseUtil.success(taskService.history(pageable, currentUser.id())));
+    }
+
     @PostMapping
     public ResponseEntity<ResponseUtil> create(
             @Valid @RequestBody CreateTaskRequest request,

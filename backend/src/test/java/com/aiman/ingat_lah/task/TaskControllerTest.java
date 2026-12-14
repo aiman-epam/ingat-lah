@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -144,6 +145,66 @@ class TaskControllerTest {
     @Test
     void search_withoutToken_returns401() throws Exception {
         mockMvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void history_returnsAPageInTheResponseUtilShape() throws Exception {
+        when(taskService.history(any(), eq(userId)))
+                .thenReturn(new PageResponse<>(List.of(taskResponse(TaskStatus.DONE)), 0, 20, 1, 1));
+
+        mockMvc.perform(get("/api/tasks/history").cookie(accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(true))
+                .andExpect(jsonPath("$.data.content[0].id").value(taskId.toString()))
+                .andExpect(jsonPath("$.data.totalElements").value(1));
+        verify(taskService, never()).get(any(), any());
+    }
+
+    @Test
+    void history_asksForTheFirstTwenty_andLeavesTheDefaultSortToTheService() throws Exception {
+        when(taskService.history(any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/tasks/history").cookie(accessToken)).andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(taskService).history(pageable.capture(), eq(userId));
+        assertThat(pageable.getValue().getPageNumber()).isZero();
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
+        assertThat(pageable.getValue().getSort().isUnsorted()).isTrue();
+    }
+
+    @Test
+    void history_passesPageAndSortToTheService_andCapsTheSizeAt100() throws Exception {
+        when(taskService.history(any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 1, 100, 0, 0));
+
+        mockMvc.perform(get("/api/tasks/history").cookie(accessToken)
+                        .param("page", "1").param("size", "100000").param("sort", "completedAt,asc"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(taskService).history(pageable.capture(), eq(userId));
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageable.getValue().getSort()).containsExactly(Sort.Order.asc("completedAt"));
+    }
+
+    @Test
+    void history_withASortFieldThatIsNotAllowed_returns400() throws Exception {
+        when(taskService.history(any(), eq(userId)))
+                .thenThrow(new BadRequestException(
+                        "Cannot sort by 'password'. Allowed: [completedAt, createdAt, dueDate, priority, status, title]"));
+
+        mockMvc.perform(get("/api/tasks/history").cookie(accessToken).param("sort", "password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result").value(false));
+    }
+
+    @Test
+    void history_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/tasks/history"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.result").value(false));
         verifyNoInteractions(taskService);
     }
 

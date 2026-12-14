@@ -10,12 +10,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 @Slf4j
 @Service
@@ -49,17 +51,20 @@ public class TaskServiceImpl implements TaskService {
     public PageResponse<TaskResponse> search(
             TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId
     ) {
-        // Spring caps the size but not the page number. An offset past Integer.MAX_VALUE cannot be queried (it would be a 500).
-        if ((long) pageable.getPageNumber() * pageable.getPageSize() > Integer.MAX_VALUE) {
-            throw new BadRequestException("Page number is too large");
-        }
-        Pageable sorted = PageRequest.of(
-                pageable.getPageNumber(), pageable.getPageSize(), TaskSortPolicy.toEntitySort(pageable.getSort()));
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
                 .and(TaskSpecifications.hasStatus(status))
                 .and(TaskSpecifications.hasPriority(priority));
 
-        return PageResponse.of(taskRepository.findAll(specification, sorted).map(taskMapper::toResponse));
+        return page(specification, pageable, TaskSortPolicy::toEntitySort);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<TaskResponse> history(Pageable pageable, UUID userId) {
+        Specification<Task> specification = TaskSpecifications.visibleTo(userId)
+                .and(TaskSpecifications.hasStatus(TaskStatus.DONE));
+
+        return page(specification, pageable, TaskSortPolicy::toHistoryEntitySort);
     }
 
     @Override
@@ -104,6 +109,19 @@ public class TaskServiceImpl implements TaskService {
         task.markDeleted(Instant.now());
 
         log.info("User {} deleted task {}", userId, taskId);
+    }
+
+    private PageResponse<TaskResponse> page(
+            Specification<Task> specification, Pageable pageable, UnaryOperator<Sort> sortPolicy
+    ) {
+        // Spring caps the size but not the page number. An offset past Integer.MAX_VALUE cannot be queried (it would be a 500).
+        if ((long) pageable.getPageNumber() * pageable.getPageSize() > Integer.MAX_VALUE) {
+            throw new BadRequestException("Page number is too large");
+        }
+        Pageable sorted = PageRequest.of(
+                pageable.getPageNumber(), pageable.getPageSize(), sortPolicy.apply(pageable.getSort()));
+
+        return PageResponse.of(taskRepository.findAll(specification, sorted).map(taskMapper::toResponse));
     }
 
     /**

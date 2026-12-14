@@ -675,3 +675,37 @@ Left as it is, on purpose:
   service needs the `User` entity for the refresh token and the response, and the principal only has its id and email. A login is one request that already pays for
   BCrypt (about 100 ms), so one more primary-key read is not worth a second read model.
 
+---
+
+## Slice 5: Task history (personal tasks, #5)
+
+### What we built
+- `GET /api/tasks/history`: the current user's finished tasks (status `DONE`), most recently finished first, paged. The page comes back
+  in `data` as `{content, page, size, totalElements, totalPages}`, and items are the normal `TaskResponse` (it already has `completedAt`).
+- It reuses slice 4: the same `visibleTo` Specification, `hasStatus(DONE)`, paging, the size cap of 100 and the sort whitelist. Only the default sort
+  differs (`completedAt` descending, then the id), and `TaskSortPolicy` owns it next to the list's default.
+- `TaskServiceImpl` has one private `page(...)` method for the list and the history, so the overflow guard (a huge page number is a 400) and
+  the id tie-breaker apply to both.
+- No new table, no new column, no migration. Completing, updating and deleting a task did not change: history is what the `tasks` table already says.
+- 16 new tests: 9 on a real PostgreSQL through the service, 5 controller tests and 2 for the sort policy. **Checked by breaking the rules on purpose:** without the `DONE` filter 4 tests failed, and with the list's default sort 1 failed. 123 tests pass in total (with the 3 added by the credentials review fix).
+
+### Why these choices
+It follows ADR-0002: personal history is a list to look at, not an audit log, and the `task_history` table only comes back for team tasks (#8).
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Source | The `tasks` table, `status = DONE` | A task is in the history exactly while it is done. No second copy to keep in step with `PUT` and `/complete`, so the two cannot disagree | A `task_history` table written on completion (the first brief): more writes and a way to drift, for a list nobody edits. It is kept for team performance (#8) |
+| Path | `/api/tasks/history`, a literal path | Spring picks a literal path over `/{id}`, so it is never read as a task id (a test would catch a 400 or 404 there) | `/api/history`, or `GET /api/tasks?status=DONE` (the list already does that, but without the default sort and the intent) |
+| Filters | None: paging and sort only | The issue fixes the status. Priority filters can be added as a Specification when someone needs them | Copying the list's `status` and `priority` parameters (`status=TODO` on a history would be a contradiction) |
+| Default sort | `completedAt` descending | "What did I finish lately" is the point of the list. `Task.changeStatus` sets `completedAt` whenever a task becomes `DONE`, so nulls do not matter here (the database does not enforce it: see the limits) | `createdAt` (the list's default, which answers a different question) |
+| Deleted tasks | Hidden (decided in ADR-0002) | `@SQLRestriction` hides them, as everywhere | Showing deleted finished tasks |
+| Index | **None** | Measured on 150,000 tasks, 500 for the heaviest user (201 finished): the page took 0.94 ms and the count 0.58 ms, using `idx_tasks_owner_id`, then a filter and a top-N sort of that user's rows. A partial index on `(owner_id, completed_at DESC) WHERE status = 'DONE'` would save the sort of about 200 rows | The partial index. Revisit it if one user can have tens of thousands of finished tasks |
+
+### Known limits
+- History means the tasks that are `DONE` **now**. A reopened task leaves it, and nothing records that it was once finished. Re-completing a task sets a new `completedAt`.
+- When teams exist (#8) the list must be limited to personal tasks (`team_id IS NULL`), so a leader's team work does not show in a member's personal history. That is one more
+  Specification next to `visibleTo`.
+- Offset paging gets slower for very deep pages (the same limit as the list).
+- `completed_at` is nullable and no `CHECK` ties it to `status = 'DONE'`. Only `Task.changeStatus` keeps them together. A row set to `DONE` by hand in SQL would sort last in the history. A `ck_` constraint on the pair would close that, and needs its own migration.
+- The history accepts the list's whole sort whitelist, including `status`. Sorting finished tasks by status changes nothing, but one whitelist is one rule to keep, and the call is harmless.
+- The plan was measured on a throwaway PostgreSQL 17 with generated data, not a copy of real data (there is none yet).
