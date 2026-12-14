@@ -1,11 +1,11 @@
 package com.aiman.ingat_lah.user;
 
+import com.aiman.ingat_lah.BrowserSession;
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletResponse;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
@@ -14,15 +14,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -53,24 +49,29 @@ class PasswordHashAccessTest {
     @Autowired
     private SqlRecorder sql;
 
-    private final Map<String, String> cookies = new LinkedHashMap<>();
+    private BrowserSession browser;
+
+    @BeforeEach
+    void newBrowser() {
+        browser = new BrowserSession(mockMvc);
+    }
 
     @Test
     void onlyRegisterWritesTheHash_onlyLoginReadsIt_andNothingElseTouchesIt() throws Exception {
         String email = UUID.randomUUID() + "@example.com";
-        assertThat(send(get("/api/auth/csrf")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(get("/api/auth/csrf")).getResponse().getStatus()).isEqualTo(200);
 
         sql.clear();
-        MvcResult register = send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content(json("email", email, "password", "supersecret1", "fullName", "Test User")));
+        MvcResult register = browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("email", email, "password", "supersecret1", "fullName", "Test User")));
         assertThat(register.getResponse().getStatus()).isEqualTo(201);
         List<String> registerHash = statementsMentioningTheHash();
         assertThat(registerHash).as("register").hasSize(1);
         assertThat(registerHash.getFirst()).startsWith("insert into user_credentials");
 
         sql.clear();
-        MvcResult login = send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(json("email", email, "password", "supersecret1")));
+        MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("email", email, "password", "supersecret1")));
         assertThat(login.getResponse().getStatus()).isEqualTo(200);
         List<String> loginHash = statementsMentioningTheHash();
         assertThat(loginHash).as("login").hasSize(1);
@@ -78,22 +79,22 @@ class PasswordHashAccessTest {
 
         // Everything else: the logged-in user's normal use of the API.
         sql.clear();
-        assertThat(send(get("/api/users/me")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(get("/api/users/me")).getResponse().getStatus()).isEqualTo(200);
 
-        MvcResult created = send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
-                .content(json("title", "Write the report", "priority", "HIGH")));
+        MvcResult created = browser.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("title", "Write the report", "priority", "HIGH")));
         assertThat(created.getResponse().getStatus()).isEqualTo(201);
         String taskId = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
 
-        assertThat(send(get("/api/tasks?status=TODO&sort=priority,desc")).getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(get("/api/tasks/" + taskId)).getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
-                .content(json("title", "Write the final report", "status", "IN_PROGRESS", "priority", "HIGH")))
+        assertThat(browser.send(get("/api/tasks?status=TODO&sort=priority,desc")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(get("/api/tasks/" + taskId)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("title", "Write the final report", "status", "IN_PROGRESS", "priority", "HIGH")))
                 .getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(patch("/api/tasks/" + taskId + "/complete")).getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(delete("/api/tasks/" + taskId)).getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(post("/api/auth/refresh")).getResponse().getStatus()).isEqualTo(200);
-        assertThat(send(post("/api/auth/logout")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(patch("/api/tasks/" + taskId + "/complete")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(delete("/api/tasks/" + taskId)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(post("/api/auth/refresh")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(browser.send(post("/api/auth/logout")).getResponse().getStatus()).isEqualTo(200);
 
         assertThat(sql.statements()).as("the recorder saw the queries of the flow")
                 .anyMatch(statement -> statement.contains("from users"))
@@ -106,35 +107,6 @@ class PasswordHashAccessTest {
         return sql.statements().stream()
                 .filter(statement -> statement.toLowerCase().contains(HASH_COLUMN))
                 .toList();
-    }
-
-    /** Sends the cookies a browser would, plus the CSRF header, and keeps the cookies the response sets. */
-    private MvcResult send(MockHttpServletRequestBuilder request) throws Exception {
-        request.header("X-XSRF-TOKEN", cookies.getOrDefault("XSRF-TOKEN", ""));
-        cookies.forEach((name, value) -> request.cookie(new Cookie(name, value)));
-        MvcResult result = mockMvc.perform(request).andReturn();
-        remember(result.getResponse());
-        return result;
-    }
-
-    private void remember(HttpServletResponse response) {
-        for (String header : response.getHeaders(HttpHeaders.SET_COOKIE)) {
-            String[] pair = header.split(";", 2)[0].split("=", 2);
-            if (header.contains("Max-Age=0")) {
-                cookies.remove(pair[0]);
-            } else {
-                cookies.put(pair[0], pair.length > 1 ? pair[1] : "");
-            }
-        }
-    }
-
-    private static String json(String... keysAndValues) {
-        StringBuilder body = new StringBuilder("{");
-        for (int i = 0; i < keysAndValues.length; i += 2) {
-            body.append(i == 0 ? "" : ",")
-                    .append('"').append(keysAndValues[i]).append("\":\"").append(keysAndValues[i + 1]).append('"');
-        }
-        return body.append('}').toString();
     }
 
     /** Collects every SQL statement Hibernate prepares. */

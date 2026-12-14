@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-14 (`main` at `12849c0`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-14 (`main` at `0288d4e`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -20,10 +20,10 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
 
-**Migrations:** V1 to V5 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`). V6 (drops three unused task indexes) is in the open PR for #27.
+**Migrations:** V1 to V6 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes).
 
 **Not built yet:**
-- The main-flow integration test and Swagger cookie login (#6)
+- Swagger with cookie login and `docs/api.md` (#6, part 2). Part 1, the main-flow test and the test gaps, is in the open PR #35.
 - Teams (#8)
 
 **CI:** backend CI is a required check (#16, done). Dependabot alerts, security updates and version updates are on.
@@ -38,7 +38,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` and `db-migration` (the last two are in the open PR for this change).
 
-**Open PRs:** #34 (drop the unused task indexes, #27) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #35 (slice 6, part 1: tests, 137 in total) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
 **Hardening backlog:** #13.
 
@@ -98,7 +98,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-Merge #34 (#27). Then, in this order:
-1. Main-flow integration test and Swagger (#6).
+Merge #35. Then, in this order:
+1. Slice 6, part 2: Swagger (central config, DTO examples, cookie scheme) and `docs/api.md`. Closes #6.
 2. Docs PR (root README, `docs/` index).
 3. Frontend CI (#17), then CD (#18), then teams (#8).
