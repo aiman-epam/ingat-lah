@@ -19,6 +19,12 @@ public interface TaskService {
      */
     PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId);
 
+    /**
+     * The user's finished tasks (status DONE), most recently finished first unless the client sorts. Same paging and sort
+     * rules as {@link #search}. A task that is reopened or deleted is not in it.
+     */
+    PageResponse<TaskResponse> history(Pageable pageable, UUID userId);
+
     TaskResponse get(UUID taskId, UUID userId);
 
     TaskResponse update(UUID taskId, UpdateTaskRequest request, UUID userId);
