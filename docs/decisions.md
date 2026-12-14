@@ -697,7 +697,7 @@ It follows ADR-0002: personal history is a list to look at, not an audit log, an
 | Source | The `tasks` table, `status = DONE` | A task is in the history exactly while it is done. No second copy to keep in step with `PUT` and `/complete`, so the two cannot disagree | A `task_history` table written on completion (the first brief): more writes and a way to drift, for a list nobody edits. It is kept for team performance (#8) |
 | Path | `/api/tasks/history`, a literal path | Spring picks a literal path over `/{id}`, so it is never read as a task id (a test would catch a 400 or 404 there) | `/api/history`, or `GET /api/tasks?status=DONE` (the list already does that, but without the default sort and the intent) |
 | Filters | None: paging and sort only | The issue fixes the status. Priority filters can be added as a Specification when someone needs them | Copying the list's `status` and `priority` parameters (`status=TODO` on a history would be a contradiction) |
-| Default sort | `completedAt` descending | "What did I finish lately" is the point of the list. Done tasks always have a `completedAt`, so nulls do not matter here | `createdAt` (the list's default, which answers a different question) |
+| Default sort | `completedAt` descending | "What did I finish lately" is the point of the list. `Task.changeStatus` sets `completedAt` whenever a task becomes `DONE`, so nulls do not matter here (the database does not enforce it: see the limits) | `createdAt` (the list's default, which answers a different question) |
 | Deleted tasks | Hidden (decided in ADR-0002) | `@SQLRestriction` hides them, as everywhere | Showing deleted finished tasks |
 | Index | **None** | Measured on 150,000 tasks, 500 for the heaviest user (201 finished): the page took 0.94 ms and the count 0.58 ms, using `idx_tasks_owner_id`, then a filter and a top-N sort of that user's rows. A partial index on `(owner_id, completed_at DESC) WHERE status = 'DONE'` would save the sort of about 200 rows | The partial index. Revisit it if one user can have tens of thousands of finished tasks |
 
@@ -706,27 +706,6 @@ It follows ADR-0002: personal history is a list to look at, not an audit log, an
 - When teams exist (#8) the list must be limited to personal tasks (`team_id IS NULL`), so a leader's team work does not show in a member's personal history. That is one more
   Specification next to `visibleTo`.
 - Offset paging gets slower for very deep pages (the same limit as the list).
+- `completed_at` is nullable and no `CHECK` ties it to `status = 'DONE'`. Only `Task.changeStatus` keeps them together. A row set to `DONE` by hand in SQL would sort last in the history. A `ck_` constraint on the pair would close that, and needs its own migration.
+- The history accepts the list's whole sort whitelist, including `status`. Sorting finished tasks by status changes nothing, but one whitelist is one rule to keep, and the call is harmless.
 - The plan was measured on a throwaway PostgreSQL 17 with generated data, not a copy of real data (there is none yet).
-
----
-
-## The Maven cache that got poisoned (2026-12-14)
-
-**What happened.** PR #30 (a docs-only change) failed its required `backend` check with Maven Central answering **429** for the very first request,
-and then for `spring-boot-maven-plugin`. A re-run on another runner failed the same way. The cache step had said "cache hit".
-
-**Cause.** At the merge of #25 two jobs ran at once under the same cache key (`setup-java-...-maven-<hash of pom.xml>`): `backend`, and the old
-graph job, which still lived in `ci.yml`. The graph job finished first and saved a **7 MB** entry (it only resolves the tree). A cache entry is not
-overwritten while its key stays the same, so `backend`'s **111 MB** save was refused. From then on, every run restored the 7 MB entry (an exact hit,
-so nothing was saved again) and downloaded about 100 MB from Maven Central, where the 429s come from. Moving the graph job to its own workflow (#25) stopped
-new entries from being poisoned, but the existing one stayed.
-
-**Fix.** Deleted that one entry (`gh cache delete`), then ran CI on `main` by hand (`workflow_dispatch`), which saved a full 111 MB entry. Pull requests can read
-`main`'s cache but never write to it. Re-running #30 restored the 107 MB entry, had no 429, and passed in 51 s.
-
-**Lessons.**
-- A cache hit says nothing about what is inside. The log line `Cache Size: ~7 MB` was the clue. A healthy entry here is about 110 MB.
-- Two jobs must not share a cache key unless they put the same things in it.
-- The key only changes when `pom.xml` changes, so a bad entry stays until someone deletes it or the pom changes.
-- The first run on `main` after a `pom.xml` change saves the entry. If that ever goes wrong again, delete the entry and run CI on `main` by hand.
-

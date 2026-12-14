@@ -36,7 +36,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
-**Open PRs:** #30 (code review effort rule) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #31 (slice 5, task history), #30 (code review effort rule) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
 **Follow-up issues:** #27 (drop three unused task indexes). **Hardening backlog:** #13.
 
@@ -71,9 +71,6 @@ Full tables are in `docs/decisions.md`.
 - **One Maven cache shared by `backend` and the graph job:** `depgraph-maven-plugin` was never cached.
 - **Retrying a Maven Central 429 on the same runner:** on 2026-12-14 all three attempts on `main` got 429, and a re-run
   on a fresh runner passed at once. `docs/decisions.md` ("Making the graph job dependable") now says so.
-- **Two jobs with different contents under one cache key:** the first job to finish saves the entry, and an entry is never
-  overwritten while its key is unchanged. On 2026-12-13 the graph job (7 MB) beat `backend` (111 MB) to it, so every PR then
-  downloaded the world from Maven Central and got 429s. Fixed on 2026-12-14 by deleting the entry and running CI on `main`.
 - **`actions/dependency-review-action@v5`:** no floating `v5` tag exists. Pin `v5.0.1`.
 - **Starting a new workflow by hand from a branch:** it fails with a 404 until the file is on `main`. Test it on a scratch
   branch with a push trigger.
@@ -94,7 +91,7 @@ Full tables are in `docs/decisions.md`.
 
 ## Next step
 
-Open the PR for slice 5 (`feat/task-history`, built, 123 tests). Then, in this order:
+Merge #31 (slice 5). Then, in this order:
 1. Drop the unused task indexes, V6 (#27).
 2. Main-flow integration test and Swagger (#6).
 3. Docs PR (root README, `docs/` index).
