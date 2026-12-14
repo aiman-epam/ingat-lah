@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 4 are merged.** 102 tests pass in CI.
+**Backend: slices 1 to 4 are merged.** 102 tests pass in CI on `main`.
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -18,7 +18,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET /api/users/me` | The logged-in user |
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
 
-**Migrations:** V1 to V4 (users, tasks, refresh tokens, soft delete, refresh-token parent).
+**Migrations:** V1 to V4 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent). V5 (`user_credentials`) is in the open PR for #26.
 
 **Not built yet:**
 - Task history (#5)
@@ -90,8 +90,7 @@ Full tables are in `docs/decisions.md`.
 
 ## Next step
 
-Credentials split (#26), in progress on `refactor/user-credentials`: V5, a test that no query except login and register
-reads `password_hash`, and a `decisions.md` entry. Then, in this order:
+The credentials split (#26) is built on `refactor/user-credentials` and waits for review. Then, in this order:
 1. Drop the unused task indexes, V6 (#27).
 2. Task history, `GET /api/tasks/history` (#5).
 3. Main-flow integration test and Swagger (#6).

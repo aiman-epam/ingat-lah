@@ -415,8 +415,8 @@ that fails without it (checked by breaking the fix on purpose and watching the t
 | Indexes | **No new index.** The three single-column indexes from V3 stay | Measured on 150,000 tasks (500 for the heaviest user): the page query ran in 0.3 to 1.2 ms and the count in 0.15 ms, using the existing `idx_tasks_owner_id` and then a top-N sort of one user's rows. A composite index would add write cost for no gain at this size. The `status`, `priority` and `deleted_at` indexes were requested, so they stay. The list query does not use them | A partial composite index `(owner_id, created_at DESC) WHERE deleted_at IS NULL`: worth revisiting if a single user can have tens of thousands of tasks |
 
 ### Known limits
-- The page query loads the full owner and assignee users, so password hashes are read into memory. They are never serialized
-  (`TaskResponse` only has `id` and `fullName`), but a projection that selects just those two columns would avoid reading them.
+- The page query loads the full owner and assignee users, so password hashes were read into memory. They are never serialized
+  (`TaskResponse` only has `id` and `fullName`). **Fixed by the credentials split (below): the hash is no longer on `users`.**
 - If more than one parameter has a bad value, only the first is reported (Spring stops at the first conversion error).
 - Offset paging gets slower for very deep pages. Not a concern for personal lists.
 - The id tie-breaker is checked by a unit test. A database test cannot make PostgreSQL reorder tied rows on a small table.
@@ -616,3 +616,45 @@ frontend yet: the `backend` check does not touch it. Angular's compiler-cli decl
 break the Angular build and nothing would have noticed. So:
 - `typescript` minor and major updates are now ignored in `dependabot.yml` (patch updates only), and Dependabot closes the PR it already opened.
 - **Do not merge frontend Dependabot PRs until the frontend CI job exists (#17).** A green check on them means nothing today.
+
+---
+
+## Credentials split: the password hash in its own table (#26)
+
+### What we built
+- Migration **V5** creates `user_credentials` (`user_id` primary key and foreign key to `users` with `ON DELETE CASCADE`,
+  `password_hash`, timestamps), copies every existing hash, then drops `users.password_hash`.
+- `UserCredential` entity and `UserCredentialRepository`. `User` no longer has a `passwordHash` field, so no query for a user can read it.
+- **Login** looks the user up by email, then reads the credential by user id (`AuthUserDetailsService`). That is the only read of the hash.
+  A user without a credential is treated as unknown (401).
+- **Register** hashes the password first (still outside any transaction), then `UserService.create` saves the user and the credential in one
+  short transaction. A duplicate email is still a unique-key violation and a 409.
+- `AuthUser.forLogin(user, hash)` is the only way to build a principal that carries the hash. `AuthUser.from(user)` has none.
+
+### Why
+Every load of a `User` used to read the hash: `GET /api/users/me`, creating a task (it loads the owner), and every task list and
+single task (they load owner and assignee). A page of 20 tasks read up to 40 hashes into memory, and none was used. Nothing leaked,
+because no response or log prints it. This is defence in depth: a future mapper that copies every field, a log line that prints an
+entity, or a heap dump cannot expose what was never loaded. It is cheapest before teams (#8), which load many more users.
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Where the hash lives | A separate table, primary key = user id | No query for a user can read it. One row per user, so the key is the user's id, and the copy in V5 needs no new ids (ids are UUID v7 from the application, and SQL cannot make one) | A lazy-loaded column (`@Basic(fetch = LAZY)`): needs Hibernate bytecode enhancement, and silently loads the column when the enhancement is off. Selecting only `{id, fullName}` for task owners: fixes the task list, but `me` and task create still read it. Leaving it: nothing leaks today, but every new query for teams would read it too |
+| Entity | `UserCredential` does not extend `BaseEntity`, has no association to `User`, and implements `Persistable` | `BaseEntity` would add a second, unrelated id. With no `@OneToOne`, a join cannot pull the hash in by accident. `Persistable` keeps `save()` to one INSERT | Extending `BaseEntity` with its own id and a unique `user_id` (an extra column, and a v4 id for the migrated rows) |
+| Login queries | Two: the user, then the credential | Simple, and each repository does one thing | One join query with a projection (one round trip, but a special query type just for login) |
+| Register transaction | `UserService.create` (user and credential, one transaction). BCrypt stays outside | Both rows or neither, and the 100 ms hash does not hold a pooled connection | A `TransactionTemplate` inside `AuthServiceImpl` (works, but the repository work belongs in the user service) |
+
+### How it is tested
+- `PasswordHashAccessTest` drives the whole API like a browser against a real PostgreSQL (CSRF cookie, register, login, `me`, create, list,
+  get, update, complete and delete a task, refresh, logout) and records every SQL statement Hibernate sends. Register must send exactly one
+  statement that mentions `password_hash` (the insert into `user_credentials`), login exactly one (the select from it), and every other call none.
+  **Checked by breaking it on purpose:** with `GET /api/users/me` also reading the credential, the test failed and printed the statement.
+- `UserCredentialsMigrationTest` migrates a database to V4, adds two users with hashes, applies the rest, and checks that both hashes arrived
+  unchanged, the column is gone, and deleting a user deletes the credential. **Checked by removing the copy step from V5:** it failed.
+- 104 tests pass (102 before).
+
+### Trade-offs to remember
+- Login does one more query, and register one more insert.
+- V5 cannot be undone by a migration: the column is dropped, and the hashes live only in `user_credentials`.
+- A future "change password" updates only `user_credentials`.
+- `PasswordHashAccessTest` sees what Hibernate sends. A raw JDBC query would not be recorded. The application has none today.
