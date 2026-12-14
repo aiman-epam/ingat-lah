@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 5 and the credentials split (#26) are merged** (137 tests pass in CI on `main`; 146 on the open PR #37).
+**Backend: slices 1 to 5 and the credentials split (#26) are merged** (137 tests pass in CI on `main`; 148 on the open PR #37).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -98,6 +98,6 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-Merge #37 (it closes #6), then someone clicks through Swagger UI once (see `decisions.md`, slice 6 part 2, known limits). Then, in this order:
+Merge #37 (it closes #6). Then, in this order:
 1. Docs PR (root README, `docs/` index).
 2. Frontend CI (#17), then CD (#18), then teams (#8).

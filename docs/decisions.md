@@ -820,7 +820,7 @@ Fixed in a follow-up PR (#36), because #35 had already merged:
 - **Examples** on every field of every request and response record (`@Schema(example = ...)`), so Swagger's "Example Value" is a real body.
 - **Paged lists** show `page`, `size` and `sort` as separate parameters (`@ParameterObject`) instead of one required `pageable` object. The description of `sort` lists the allowed fields, read from `TaskSortPolicy`, and `size` states the cap, read from the paging setting.
 - **`docs/api.md`**: the client flow (get the CSRF cookie, log in, call with cookies, refresh on 401, log out), the cookies, the endpoints, the error table, paging and sorting, and how to use Swagger UI with cookies.
-- 9 new tests, 146 in total.
+- 11 new tests, 148 in total.
 
 ### Why these choices
 | Topic | Choice | Why | Alternatives considered |
@@ -836,10 +836,27 @@ Fixed in a follow-up PR (#36), because #35 had already merged:
   an example on every DTO field; no `Pageable` blob; the Swagger page public with the CSRF helper in its script. `TaskApiDocsTest` checks the `sort` and `size` descriptions against the policy and the setting.
 - **Checked by breaking each rule on purpose** (eight breaks, all caught): login without its public opt-out, an endpoint without `@ApiData`, a DTO field without an example, the Swagger CSRF helper switched off, sort fields typed by hand, `@ParameterObject` removed,
   a new undocumented endpoint, and declared errors left with Swagger's generic body.
-- **Checked on the running app** (a throwaway PostgreSQL, real Tomcat, a cookie jar): the first page load sets `XSRF-TOKEN`, register and login work with the header, a POST with the cookie but without the header is a 403, and the same POST with the header is a 201.
+- **Checked on the running app** (a throwaway PostgreSQL, real Tomcat): with a cookie jar, the first page load sets `XSRF-TOKEN`, register and login work with the header, a POST with the cookie but without the header is a 403, and the same POST with the header is a 201.
+- **Checked in a real browser** (headless Chromium driven by Playwright, from a scratch folder that is not part of the repository): Swagger UI loads 14 operations in four groups with no console errors. Through its own "Try it out", `GET /api/auth/csrf` returns 200 and the page now holds `XSRF-TOKEN`;
+  `POST /api/auth/register` returns 201; `POST /api/auth/login` returns 200 and the browser holds both HttpOnly token cookies; `POST /api/tasks` with the example body returns 201, which means the page's own script copied the cookie into the header; `GET /api/tasks` returns it; `POST /api/auth/refresh` returns 200.
 
 ### Known limits
-- **Not checked in a browser.** I could not run Swagger UI's JavaScript. The helper that copies the cookie into the header is in the page's script (a test checks that), and the same calls work with curl, but "Try it out" with a login and a POST needs someone to click through it once.
+- The browser run above is a one-off. It is not a test in the build, because it would add a browser download to every CI run. If the frontend gets end-to-end tests later, this flow is a good first one.
 - The **Authorize** button appears (it comes with an API-key scheme) and does nothing useful. The API description says so.
 - The 401 and 403 rules assume what `SecurityConfig` does today. If a public endpoint is added there, it needs `@SecurityRequirements` too. The test lists the public ones by hand, so it will not notice by itself.
 - Swagger UI and `/v3/api-docs` are public. Protect or switch them off before the API is on the internet (#13).
+
+### Review of part 2 (a `low` `/code-review`: no bug, eight findings)
+Fixed in the same PR:
+- **The 404 rule was tied to `{id}` and to the word "task".** It now applies to any endpoint with a path parameter, with a neutral text, so teams (#8) endpoints will get it too.
+- **The shared error description was wrong for the health check's 503**, whose `data` is `{status, database}`. The description now says so. Errors are found by number, so a `default` response is no longer treated as one.
+- **The documented success status was not checked** beyond "there is a 2xx". The test now expects exactly one success status per endpoint (201 for the two creates, 200 for the rest).
+- **The docs now have to agree with the real server.** A test calls every endpoint with nobody logged in and checks that "the server asks for a login" matches "the docs show a lock". Checked by making the server ask for a login on `/api/health`: the test failed. This replaces the hand-copied list as the guard against a new public endpoint missing its opt-out.
+- **The 400 message for a bad sort field and the Swagger text now call the same method** (`TaskSortPolicy.sortableFields()`).
+- **`No tests for plain getters or mappers` is a rule for all tests again** (I had folded it into the service bullet to save a line in CLAUDE.md).
+- **The example check no longer fails with a null error** on a schema that has no properties.
+- Also: Swagger lists operations by path, so `GET /api/auth/csrf`, the first call, comes first.
+
+Left as it is:
+- **The docs tests start the whole application with a PostgreSQL container**, although they only read JSON. The context is the same one `MainFlowIntegrationTest` uses, so Spring reuses it and there is no extra startup. A slimmer test would need springdoc set up by hand in a web-layer test.
+

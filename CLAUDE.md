@@ -100,14 +100,14 @@ Database
 - Add an index only when a query plan shows it is needed.
 
 Tests
-- Services: unit tests with Mockito and the real MapStruct mapper. No tests for plain getters or mappers.
+- Services: unit tests with Mockito and the real MapStruct mapper.
 - Controllers: `@WebMvcTest` with `@Import(WebMvcSecurityTestConfig.class)`, so the real security chain runs.
 - Persistence, locking and concurrency: a real PostgreSQL through `TestcontainersConfiguration`.
   Never H2, and never a mocked repository for these.
 - Spring Boot 4 moved the test annotations: `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`,
   `org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest`.
-- In tests that check cookies, do not use `csrf()` from spring-security-test: it leaks into later tests.
-  Send a real `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header pair.
+- In cookie tests, never use `csrf()` from spring-security-test (it leaks into later tests): send a real `XSRF-TOKEN` cookie and header.
+- No tests for plain getters or mappers.
 
 Process
 - Work in slices, one GitHub issue per slice. Finish one slice, then stop for review.
