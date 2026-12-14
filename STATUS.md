@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-14 (`main` at `54ece5a`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-14 (`main` at `12849c0`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -20,7 +20,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
 
-**Migrations:** V1 to V5 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`).
+**Migrations:** V1 to V5 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`). V6 (drops three unused task indexes) is in the open PR for #27.
 
 **Not built yet:**
 - The main-flow integration test and Swagger cookie login (#6)
@@ -38,9 +38,9 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` and `db-migration` (the last two are in the open PR for this change).
 
-**Open PRs:** #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #34 (drop the unused task indexes, #27) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
-**Follow-up issues:** #27 (drop three unused task indexes). **Hardening backlog:** #13.
+**Hardening backlog:** #13.
 
 ## Decisions, with reasons
 
@@ -57,7 +57,7 @@ Full tables are in `docs/decisions.md`.
 | History is the list of `DONE` tasks. The `task_history` table is for team tasks only (ADR-0002) | Personal history is something to look at, not an audit log. Team leaders need the change record to see how their team performs |
 | Malaysia time for the response `timestamp` only. Data and the database stay UTC | Users are in Malaysia. An instant with a `Z` stays unambiguous |
 | Sort whitelist, own `PageResponse`, offset paging | No sorting by internal fields, a stable JSON contract, page numbers for the UI |
-| No new indexes (slice 4, measured) | The list query ran in 0.3 to 1.2 ms on 150,000 tasks using the `owner_id` index |
+| Task queries use only the `owner_id` index; the `status`, `priority` and `deleted_at` indexes are dropped (V6) | Measured on 170,000 tasks: none of them is used for filtering or sorting, and one made a priority filter about 4 times slower |
 | CI runs `verify`, with no path filters and a pinned runner | `verify` also builds the jar that will be deployed. A skipped required check would block PRs, and `ubuntu-latest` changes without a commit |
 | Dependabot, not OWASP Dependency-Check | Built into GitHub, uses no CI time, fewer false alarms, and the fix arrives as a PR |
 | Graph submission in its own workflow, with its own cache | It needs write access, and a Maven Central hiccup there no longer turns CI red |
@@ -98,8 +98,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-In this order:
-1. Drop the unused task indexes, V6 (#27).
-2. Main-flow integration test and Swagger (#6).
-3. Docs PR (root README, `docs/` index).
-4. Frontend CI (#17), then CD (#18), then teams (#8).
+Merge #34 (#27). Then, in this order:
+1. Main-flow integration test and Swagger (#6).
+2. Docs PR (root README, `docs/` index).
+3. Frontend CI (#17), then CD (#18), then teams (#8).
