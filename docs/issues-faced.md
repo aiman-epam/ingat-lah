@@ -190,6 +190,18 @@ What happened. Each task shows its owner and assignee. Loaded lazily, a page of 
 
 Fix. An `@EntityGraph` on the list query fetches owner and assignee in the same query. `TaskSearchTest` asserts that a page costs exactly two queries (the page and the count).
 
+### Three indexes nobody used
+
+What happened. V3 added indexes on `tasks.status`, `tasks.priority` and `tasks.deleted_at`, because those fields can be filtered. No list or history query ever needed them.
+
+Why. Every task query starts from `owner_id`, so Postgres reads one user's rows and filters them. `status` and `priority` have three values each, and `deleted_at` is `NULL` for almost every row, so none of them can narrow a search. In one case the planner did pick the priority index, and that query ran about 4 times slower (1.28 ms against 0.31 ms).
+
+Fix. Migration V6 drops the three. `idx_tasks_owner_id` and `idx_tasks_assignee_id` stay. (#27)
+
+Why this one. We measured on 170,000 tasks. Nothing got slower after the drop, and every index also slows every insert and status change: 100,000 inserts took 2.7 s with them and 1.0 s without (one run each, so a rough figure).
+
+Other options. A composite index such as `(owner_id, status) WHERE deleted_at IS NULL`. It gains nothing at 500 tasks per user, and a user with 20,000 tasks still ran in 3 to 9 ms. Revisit it if one user can have far more, or when teams add queries that start from another column.
+
 ### A huge page number returned a 500
 
 What happened. Found in review. `?page=50000000&size=100` overflowed the integer offset and ended in a 500.
@@ -456,7 +468,6 @@ These are open on purpose. Most are tracked in #13.
 - A token for a user who no longer exists stays valid for up to 15 minutes, and `GET /api/users/me` answers 404. No endpoint deletes users yet.
 - Email uniqueness is case-sensitive in the database. The entity lowercases emails, but a unique index on `lower(email)` would enforce it there too.
 - The logging aspect writes an INFO line per service call, and an expected business exception is logged twice (aspect and handler).
-- Three single-column indexes on `tasks` (`status`, `priority`, `deleted_at`) are not used by the list or history queries (#27).
 - `completed_at` has no CHECK tying it to `status = 'DONE'`.
 - `backend/mvnw.cmd` shows as modified on a fresh checkout: Dependabot's #22 committed it with CRLF, and `.gitattributes` expects LF in the repository.
 - The frontend has no CI (#17) and nothing is deployed yet (#18).

@@ -338,7 +338,7 @@ that fails without it (checked by breaking the fix on purpose and watching the t
   a history table, and the personal history list (#5) sorts by it. Dropping it would need a new migration.
 
 ### Known limits
-- `status` and `priority` each have their own index, as asked. On their own they help little (few distinct
+- (Dropped in V6, see "Dropping the unused task indexes" below.) `status` and `priority` each have their own index, as asked. On their own they help little (few distinct
   values). Slice 4 should check real query plans, and may replace them with a partial composite index such as
   `(owner_id, status) WHERE deleted_at IS NULL`.
 - Soft-deleted tasks can't be restored through the API, and nothing purges them.
@@ -365,7 +365,7 @@ that fails without it (checked by breaking the fix on purpose and watching the t
 | Error for unparseable values | Field name plus a format hint for dates | The client can show the message next to the field | The generic `has an invalid value` for everything |
 
 ### Reviewed and left as they are
-- **Three single-column indexes (`status`, `priority`, `deleted_at`).** They were requested. On their own they help little,
+- **Three single-column indexes (`status`, `priority`, `deleted_at`).** (Dropped in V6, see "Dropping the unused task indexes" below.) They were requested. On their own they help little,
   because each column has few distinct values. They should be replaced by an index that matches the real list query, for
   example `(owner_id, status) WHERE deleted_at IS NULL`, once the search slice (#4) exists and query plans can be checked.
 - **V3 shrinks `description` to 2000 characters.** It would fail on a database that already holds a longer description. No
@@ -412,7 +412,7 @@ that fails without it (checked by breaking the fix on purpose and watching the t
 | Page shape | Our own `PageResponse` record | The JSON is ours and stays the same across library upgrades. It carries only what the client needs | Returning Spring's `Page` (its JSON is not a stable contract, and Spring Data warns against serializing `PageImpl`) |
 | Paging style | Offset paging (`page`, `size`) | What the issue asks for, and simple for a UI with page numbers. Personal task lists are small | Keyset (cursor) paging: faster for very deep pages, but no page numbers and more complex |
 | Size and page values | Spring's default: page 0 is the first, size capped at 100, a negative page or a size below 1 falls back to the defaults. A page number whose offset would pass 2.1 billion rows is a 400 | One request cannot ask for the whole table. A negative page or a size below 1 is not worth an error. Spring caps the size but not the page, and a huge page overflows the integer offset, which used to be a 500 | A 400 for every bad page or size. Returning an empty page for a huge page number (would need an extra count query for a request nobody makes) |
-| Indexes | **No new index.** The three single-column indexes from V3 stay | Measured on 150,000 tasks (500 for the heaviest user): the page query ran in 0.3 to 1.2 ms and the count in 0.15 ms, using the existing `idx_tasks_owner_id` and then a top-N sort of one user's rows. A composite index would add write cost for no gain at this size. The `status`, `priority` and `deleted_at` indexes were requested, so they stay. The list query does not use them | A partial composite index `(owner_id, created_at DESC) WHERE deleted_at IS NULL`: worth revisiting if a single user can have tens of thousands of tasks |
+| Indexes | **No new index.** The three single-column indexes from V3 stayed then, and were dropped in V6 (#27) | Measured on 150,000 tasks (500 for the heaviest user): the page query ran in 0.3 to 1.2 ms and the count in 0.15 ms, using the existing `idx_tasks_owner_id` and then a top-N sort of one user's rows. A composite index would add write cost for no gain at this size. The `status`, `priority` and `deleted_at` indexes were requested, so they stay. The list query does not use them | A partial composite index `(owner_id, created_at DESC) WHERE deleted_at IS NULL`: worth revisiting if a single user can have tens of thousands of tasks |
 
 ### Known limits
 - The page query loads the full owner and assignee users, so password hashes were read into memory. They are never serialized
@@ -709,3 +709,51 @@ It follows ADR-0002: personal history is a list to look at, not an audit log, an
 - `completed_at` is nullable and no `CHECK` ties it to `status = 'DONE'`. Only `Task.changeStatus` keeps them together. A row set to `DONE` by hand in SQL would sort last in the history. A `ck_` constraint on the pair would close that, and needs its own migration.
 - The history accepts the list's whole sort whitelist, including `status`. Sorting finished tasks by status changes nothing, but one whitelist is one rule to keep, and the call is harmless.
 - The plan was measured on a throwaway PostgreSQL 17 with generated data, not a copy of real data (there is none yet).
+
+---
+
+## Dropping the unused task indexes (#27)
+
+### What we built
+- Migration **V6** drops `idx_tasks_status`, `idx_tasks_priority` and `idx_tasks_deleted_at`. `idx_tasks_owner_id` and `idx_tasks_assignee_id` stay.
+- No code change. The indexes were never mapped on the entity, so nothing else refers to them.
+
+### Why
+V3 added them because status, priority and the deletion state are filterable. Slice 4 had already shown that the list query uses only `idx_tasks_owner_id`.
+This slice measured it for every filter and sort the API offers, and for the history query.
+
+**How it was measured.** A throwaway PostgreSQL 17 (Docker) with V1 to V5 applied and generated data: 170,000 tasks over 301 users. 300 users have 500 tasks each
+and one has 20,000. Statuses and priorities are random (about 40% DONE, 15% IN_PROGRESS, 45% TODO; priorities evenly spread; about 2% soft-deleted).
+The queries are written by hand to match what Hibernate sends (owner and assignee joined, the rank `CASE` for priority). Each query ran 7 times with `EXPLAIN (ANALYZE)`; the table shows the median.
+The same script then applied the real V6 file and ran everything again.
+
+| Query | 500-task user, with indexes | after the drop | 20,000-task user, with | after |
+|---|---|---|---|---|
+| list, newest first | 0.45 ms | 0.43 ms | 8.34 ms | 8.32 ms |
+| list, `status=TODO` | 0.38 ms | 0.34 ms | 4.98 ms | 4.95 ms |
+| list, `priority=HIGH` | **1.28 ms** (used `idx_tasks_priority`) | **0.31 ms** | 4.29 ms | 4.26 ms |
+| list, TODO and HIGH | **1.27 ms** (used `idx_tasks_priority`) | **0.29 ms** | 3.10 ms | 3.10 ms |
+| list, sort by priority | 0.47 ms | 0.45 ms | 9.31 ms | 9.42 ms |
+| list, sort by due date | 0.43 ms | 0.41 ms | 8.14 ms | 8.21 ms |
+| history page | 0.35 ms | 0.33 ms | 4.73 ms | 4.73 ms |
+| history count | 0.14 ms | 0.15 ms | 2.18 ms | 2.20 ms |
+
+- Only one index of the three was ever picked: `idx_tasks_priority`, for the two priority filters on a 500-task user. That plan was about **4 times slower** than the plan without it.
+  The other queries, and every query for the 20,000-task user, used `idx_tasks_owner_id` alone, before and after.
+- Inserting 100,000 tasks took 2.66 s with the three indexes and 1.01 s without. That is one run each, and the run with indexes came first (colder cache), so read it as "clearly slower", not as a ratio.
+
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| The three single-column indexes | Drop them | Every task query starts from `owner_id`, so Postgres reads that user's rows and filters them. `status` and `priority` have three values each, and `deleted_at` is `NULL` for almost every row, so none of them can narrow a search. Each one makes every insert, status change and soft delete do more work | Keep them, since filtering and sorting on those fields is supported (the query planner does not need them to do that) |
+| A replacement | None | At 500 tasks a page takes under half a millisecond, and at 20,000 tasks for one user it takes 3 to 9 ms with no extra index | A partial composite such as `(owner_id, status) WHERE deleted_at IS NULL`, or `(owner_id, created_at DESC) WHERE deleted_at IS NULL`. Revisit them if one user can have far more than 20,000 tasks, or when team boards (#8) need queries that start from another column |
+| `idx_tasks_assignee_id` | Keep | No query reads it today (the assignee is always the owner), but teams add "assigned to me", and it backs the foreign key to `users` | Dropping it now and adding it back in #8 |
+
+### How it is tested
+- `./mvnw verify`: 123 tests pass on a database migrated from V1 to V6.
+- V6 was also applied, by the measurement script, to a database at V5 holding 170,000 tasks.
+- Not covered: no test asserts that the indexes are gone. A schema test for that would only repeat the migration.
+
+### Trade-offs to remember
+- V6 is easy to undo with a later migration if a real query plan asks for one of these. Dropping an index loses no data.
+- The numbers come from a local Docker container with generated data and hand-written queries. They show which index the planner uses and the relative size of the effect, not production timings.
+- `idx_refresh_tokens_user_id` is not read by any query either. It stays: it would serve "log out everywhere" or a user delete, and neither exists yet.
