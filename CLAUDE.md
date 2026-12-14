@@ -7,6 +7,10 @@ A task management app, built as a training project. Personal tasks today, teams 
 - `docs/decisions.md`: one entry per slice (what, why, alternatives). `docs/decisions/`: ADRs
 - `STATUS.md`: where the work stands and what comes next. Read it before starting
 
+## Current status
+
+@STATUS.md
+
 ## Commands
 
 Local database, from the repo root. Copy `.env.example` to `.env` first (`.env` is gitignored, never commit it).
