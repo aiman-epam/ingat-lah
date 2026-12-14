@@ -1,16 +1,16 @@
 # Status
 
-Last updated: 2026-12-14 (`main` at `e4ba161`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-14 (`main` at `54ece5a`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 4 and the credentials split (#26) are merged** (104 tests pass in CI on `main`). **Slice 5 is built and waits for review** (123 tests on its branch).
+**Backend: slices 1 to 5 and the credentials split (#26) are merged** (123 tests pass in CI on `main`).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
 - Task search: filter, sort, paginate (#4)
-- Task history: the finished-task list (#5), on `feat/task-history`
+- Task history: the finished-task list (#5)
 
 | Endpoint | Notes |
 |---|---|
@@ -18,7 +18,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET /api/auth/csrf`, `POST /api/auth/register`, `login`, `refresh`, `logout` | Public, CSRF-protected |
 | `GET /api/users/me` | The logged-in user |
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete` | Owner only, soft delete |
-| `GET /api/tasks/history` | The user's `DONE` tasks, last finished first (slice 5, not merged) |
+| `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
 
 **Migrations:** V1 to V5 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`).
 
@@ -36,7 +36,9 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
-**Open PRs:** #31 (slice 5, task history), #30 (code review effort rule) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` and `db-migration` (the last two are in the open PR for this change).
+
+**Open PRs:** #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
 **Follow-up issues:** #27 (drop three unused task indexes). **Hardening backlog:** #13.
 
@@ -96,7 +98,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-Merge #31 (slice 5). Then, in this order:
+In this order:
 1. Drop the unused task indexes, V6 (#27).
 2. Main-flow integration test and Swagger (#6).
 3. Docs PR (root README, `docs/` index).
