@@ -658,3 +658,20 @@ entity, or a heap dump cannot expose what was never loaded. It is cheapest befor
 - V5 cannot be undone by a migration: the column is dropped, and the hashes live only in `user_credentials`.
 - A future "change password" updates only `user_credentials`.
 - `PasswordHashAccessTest` sees what Hibernate sends. A raw JDBC query would not be recorded. The application has none today.
+
+### Review of this PR (an independent `/code-review`: no bugs, six low findings)
+Fixed:
+- **`UserCredential` had identity equality.** It now compares by `userId`, like `BaseEntity`. It still repeats `Persistable` and the new-entity flag instead
+  of sharing a base class, because `BaseEntity` is built around its own generated id.
+- **`AuthUser.from(user)` was a trap:** a principal with no hash cannot log anyone in. It is now `withoutPassword(user)`, which says so.
+- **A user without a credential had no test.** `AuthUserDetailsServiceTest` covers it (unknown user, 401), next to the known-user and unknown-email cases.
+- **The migration test did not check the timestamps** that V5 copies. It does now (**checked by dropping them from the copy: it failed**), and a dead `order by` is gone.
+
+Left as it is, on purpose:
+- **V5 copies and drops the column in one step**, so the previous app version cannot run on the migrated schema (a rolling deploy, or rolling the image back,
+  would break). A two-step "expand, then contract" would avoid that. Nothing is deployed, and the plan is one instance on a training cluster (#18), so the
+  extra migration would be cost without a reader. **Revisit it before anything runs with more than one replica**, or with data that must survive a rollback.
+- **Login loads the user three times** (by email, the credential, then `findById`). The last one was already there before this change (two reads then): the
+  service needs the `User` entity for the refresh token and the response, and the principal only has its id and email. A login is one request that already pays for
+  BCrypt (about 100 ms), so one more primary-key read is not worth a second read model.
+
