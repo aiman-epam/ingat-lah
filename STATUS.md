@@ -36,7 +36,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
-**Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` and `db-migration` (all three are on `main`).
+**Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR) and `db-migration`.
 
 **Open PRs:** #36 (two weak assertions in the slice 6 tests, found by its review) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
