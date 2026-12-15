@@ -452,6 +452,36 @@ class TaskControllerTest {
     }
 
     @Test
+    void timeline_returnsTheEntriesAndTheDurations() throws Exception {
+        UserSummary me = new UserSummary(userId, "Aiman");
+        when(taskService.timeline(taskId, userId)).thenReturn(new TaskTimelineResponse(
+                List.of(new TimelineEntry(TaskHistoryAction.COMPLETED, "status", "IN_PROGRESS", "DONE", me, Instant.parse("2026-12-15T02:00:00Z"))),
+                new TimelineDurations(60L, 120L, 180L, true, userId)));
+
+        mockMvc.perform(get("/api/tasks/{id}/history", taskId).cookie(accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entries[0].action").value("COMPLETED"))
+                .andExpect(jsonPath("$.data.entries[0].changedBy.fullName").value("Aiman"))
+                .andExpect(jsonPath("$.data.durations.leadTimeSeconds").value(180))
+                .andExpect(jsonPath("$.data.durations.finishedOnTime").value(true));
+    }
+
+    @Test
+    void timeline_ofAPersonalTaskOrSomeoneElsesTask_returns404() throws Exception {
+        when(taskService.timeline(taskId, userId)).thenThrow(new ResourceNotFoundException("Task not found"));
+
+        mockMvc.perform(get("/api/tasks/{id}/history", taskId).cookie(accessToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.result").value(false));
+    }
+
+    @Test
+    void timeline_withoutAToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/tasks/{id}/history", taskId)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
     void assign_returnsTheTask() throws Exception {
         UUID assignee = UUID.randomUUID();
         when(taskService.assign(taskId, assignee, userId)).thenReturn(taskResponse(TaskStatus.TODO));

@@ -44,13 +44,19 @@ class TaskServiceImplTest {
     @Mock
     private TeamRepository teamRepository;
 
+    @Mock
+    private TaskHistoryRecorder historyRecorder;
+
+    @Mock
+    private TaskHistoryRepository historyRepository;
+
     private TaskServiceImpl taskService;
 
     private User owner;
 
     @BeforeEach
     void setUp() {
-        taskService = new TaskServiceImpl(taskRepository, userRepository, teamRepository, memberRepository, new TaskMapperImpl());
+        taskService = new TaskServiceImpl(taskRepository, userRepository, teamRepository, memberRepository, historyRecorder, historyRepository, new TaskMapperImpl());
         owner = user("Aiman");
     }
 

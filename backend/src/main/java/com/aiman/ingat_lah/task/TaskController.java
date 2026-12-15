@@ -122,6 +122,16 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.changeStatus(id, request.status(), currentUser.id())));
     }
 
+    @Operation(summary = "Get the timeline of a team task", description = "Every change, oldest first, and the durations of the last completion (time to start, time to finish, lead time, finished on time). Every member of the team can read it. A personal task has no history, so it is a 404.")
+    @ApiData(TaskTimelineResponse.class)
+    @GetMapping("/{id}/history")
+    public ResponseEntity<ResponseUtil> timeline(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthUser currentUser
+    ) {
+        return ResponseEntity.ok(ResponseUtil.success(taskService.timeline(id, currentUser.id())));
+    }
+
     @Operation(summary = "Assign a task", description = "A team task: to a current member of the team (400 otherwise). A personal task: only to its owner. Assigning the current assignee changes nothing.")
     @ApiData(TaskResponse.class)
     @PutMapping("/{id}/assignee")

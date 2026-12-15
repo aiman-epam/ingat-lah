@@ -5,7 +5,7 @@
 - **Date:** 2026-12-11
 - **Author:** Aiman Razak
 - **Issues:** #5 (personal history), #8 (teams and team history)
-- **Implementation:** not built yet. Personal history is slice 5, team history comes with the teams slice
+- **Implementation:** personal history is built (slice 5, #5). Team history is built in BE 7.3 (#73), see `docs/decisions.md`, "The team task timeline"
 
 ## Context
 

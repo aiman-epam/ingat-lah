@@ -42,6 +42,12 @@ public interface TaskService {
      */
     TaskResponse assign(UUID taskId, UUID assigneeId, UUID userId);
 
+    /**
+     * The changes of a team task and the durations of its last completion. A personal task has no history, so it is a 404,
+     * like a task the user cannot see.
+     */
+    TaskTimelineResponse timeline(UUID taskId, UUID userId);
+
     /** Idempotent: completing a task that is already DONE returns it unchanged. */
     TaskResponse complete(UUID taskId, UUID userId);
 

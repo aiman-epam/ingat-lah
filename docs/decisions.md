@@ -1153,6 +1153,66 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 | A task could be assigned to its owner after the owner left the team | Real, minor | The assignee of a team task must be a current member. Tests above |
 | `assign` and `create` read the membership without the team lock, so they could race with `leave` or `removeMember` | Real, minor | Both lock the team row first. `TeamTaskConcurrencyTest` holds a removal open while an assign and a create start |
 
+## The team task timeline (BE 7.3, #73)
+
+### What we built
+- `V12__create_task_history.sql`: `task_history` (`task_id`, `team_id`, `changed_by`, `action`, `field`, `old_value`, `new_value`, `created_at`) with foreign keys, a `CHECK` on the action and `idx_task_history_task_id`. A new table only, so the previous app version runs on the new schema.
+- `TaskHistoryRecorder` is the one place that writes rows. `TaskServiceImpl` calls it in the same transaction as each change:
+  - `CREATED` when a team task is made.
+  - `STATUS_CHANGED` for a move to `TODO` or `IN_PROGRESS`, and `COMPLETED` for a move to `DONE`.
+  - `ASSIGNED` for an assignment, with the old and new user ids as text.
+  - `UPDATED`, one row for each changed field (title, description, priority, due date).
+  - `DELETED` when the task is deleted.
+- A personal task writes nothing, and a change that changes nothing writes nothing.
+- `TeamTaskUnassigner` (called by the team service on leave and remove) writes one `ASSIGNED` row per task of the person who is gone, naming who acted, then clears the assignees with the bulk update.
+- `GET /api/tasks/{id}/history` returns `{entries, durations}`. The entries are oldest first with `changedBy` as `{id, fullName}`. The durations are `timeToStartSeconds`, `timeToFinishSeconds`, `leadTimeSeconds`, `finishedOnTime` and `heldByUserId`. Every member can read it. A personal task, a task you cannot see and a deleted task are all 404.
+- The rules for the durations are in `TimelineCalculator`, from ADR-0002 and ADR-0003.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Rows are never updated or deleted | `@Immutable` on the entity, no setters, and a repository that is not a `JpaRepository`: only `save`, `saveAll` and one query | The rule is kept by the shape of the code, and a test checks the repository has no delete or update method | A database trigger. It also stops our own test cleanup, so it is left for later |
+| Same transaction | The recorder is called by the service, with no transaction of its own | A change that rolls back leaves no row. A test rolls back an outer transaction and counts the rows | An event after commit (it can lose a row) |
+| Not a `BaseEntity` | Own entity with a time-ordered id and no `updated_at` | A row never changes, so `updated_at` would always lie | `BaseEntity` with an unused column |
+| `task_id` and the foreign key | Foreign keys to `tasks`, `teams` and `users` | A soft delete keeps the task row, so the key still holds, and a stray id is refused | A plain id with no key |
+| Ids in `ASSIGNED` rows | The user id as text, not the name | Names change. The frontend maps ids through the members list | Store the name |
+| One row per changed field on `PUT` | `UPDATED` with the field name | The timeline says what changed. A change to the status inside a `PUT` is its own `STATUS_CHANGED` or `COMPLETED` row | One row with all fields |
+| Durations | Seconds, null when they cannot be worked out | A plain number is easy for the frontend to show, and null is never zero or negative | An ISO duration string |
+| Who held the task | The user in the latest `ASSIGNED` row before the last `COMPLETED`, or the person who created it | Follows ADR-0003. A task unassigned at completion has no holder | The current assignee |
+| "On time" | The completion date in Malaysia time against the due date | One zone for the whole app (confirmed in ADR-0003). 2026-12-31 16:30 UTC is already 1 January in Malaysia | UTC, a zone for each team |
+| No paging | The timeline is one list | One task has few changes. The list grows with every edit, so a very busy task makes a long response | `PageResponse` |
+
+### Measured
+- On 750,000 history rows (150,000 tasks with 5 rows each), the lookup of one task's rows was a parallel sequential scan, 26.5 ms in all. With `idx_task_history_task_id` it is a bitmap index scan, 6.1 ms in all, most of that the sub-select that picked the task id. Without the index every timeline would read the whole table.
+
+### Known limits
+- Nothing in the database stops an update or delete of a row. Only the code does. A trigger or restricted database rights would, and are not built.
+- The timeline has no paging, and the `ASSIGNED` entries show ids, not names.
+- For a reopened task the time to finish runs from the first move to `IN_PROGRESS` after the assignment to the last completion, so it includes the time the task was `DONE` in between. This is what ADR-0003 says.
+- The history of a task whose team was deleted cannot be read through the API, because the task is hidden. The rows stay in the database.
+- Creating a task writes `CREATED` and no `ASSIGNED` row. The creator is the first holder by definition.
+- The list and board views do not show any history, only the timeline of one task.
+
+### How it is tested
+- `TimelineCalculatorTest`: a normal task, a task that was never completed, reassigned (twice), reopened, `TODO` straight to `DONE`, no assignments, unassigned at completion, the midnight edge in Malaysia time, times out of order, and no `CREATED` row.
+- `TaskHistoryRecorderTest`: every action, a personal task, nothing changed, one row per changed field, the leaver rows, and that the repository has no delete or update method.
+- `TeamTaskHistoryTest` on PostgreSQL: a whole life of a task row by row, a `PUT` that changes nothing, a personal task, a rollback, who can read the timeline, rows after a delete, leave and remove.
+- `TaskHistoryMigrationTest` migrates a V11 database with a team task to V12. `MainFlowIntegrationTest` reads a timeline over HTTP through the real security chain.
+- Checked by breaking it on purpose, each time with a test that failed:
+  - Write rows for personal tasks: two tests fail.
+  - Write `COMPLETED` as `STATUS_CHANGED`: four tests fail.
+  - Write the row in its own transaction: `aChangeThatRollsBack_leavesNoRow` fails.
+  - Give a personal task a timeline: the personal-task test fails.
+  - Skip the leaver rows: both leave and remove tests fail.
+  - Score the first completion: the reopened test fails.
+  - Use UTC instead of Malaysia time: the on-time test fails.
+
+### Review findings (`/code-review medium`, PR #78)
+| Finding | Verdict | What we did |
+|---|---|---|
+| `TimelineCalculator` had its own copy of the Malaysia zone | Fair, nit | It uses `ResponseUtil.TIMESTAMP_ZONE`, so "on time" follows the zone of the response timestamp. With the zone changed to UTC the on-time test fails |
+| The new timeline fields have no `@Schema(example)` | Partly fair, nit | The three fields have descriptions now. `entries` is a list of references and gets its examples from `TimelineEntry`, so `OpenApiDocsTest` accepts a list of references as documented. Not a single example for the list |
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

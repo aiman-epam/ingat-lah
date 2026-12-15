@@ -68,6 +68,7 @@ class TeamTaskConcurrencyTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("delete from task_history where team_id = ?", teamId);
         jdbc.update("delete from tasks where team_id = ?", teamId);
         jdbc.update("delete from team_invites where team_id = ?", teamId);
         jdbc.update("delete from team_members where team_id = ?", teamId);
