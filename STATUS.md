@@ -40,7 +40,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** nothing. BE 2.3 (#59) is merged and CI on `main` passes. `V8` adds a unique index on `lower(email)`, and the migration stops with the emails if existing rows collide. The next task is #8 (BE 7.0), which starts with a design session and an ADR, not code.
+**In progress:** the teams design (#8). The design session is done and ADR-0003 holds the rules (docs only, no code). The next step is the owner's review, then the BE 7.0 to BE 7.3 issues are written. BE 2.3 (#59) is merged and CI on `main` passes.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -99,7 +99,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
-- **Teams (#8):** needs a design discussion before any code.
+- **Teams (#8):** designed in ADR-0003. The time zone (Malaysia), the deleted-task timeline (404) and moving a personal task into a team (not allowed yet) are settled there too.
 
 ## Remaining slices (in build order)
 
@@ -107,7 +107,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 
 1. #58 BE 2.2: Add optimistic locking to tasks (DONE, #66)
 2. #59 BE 2.3: Make email uniqueness case-insensitive (DONE, #68)
-3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design session and ADR first)
+3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design and ADR-0003 done, issues to be split from it)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
 5. #44 FE 2.0: Add app shell and API client (OPEN)
 6. #45 FE 3.0: Add register, login and logout pages (OPEN)
