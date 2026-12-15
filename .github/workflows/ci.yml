@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # One workflow file for the whole repository, one job per app. The frontend job joins this file (issue #17).
+  # One workflow file for the whole repository, one job per app.
   # The job name is the status check name, so keep "backend": the protect-main ruleset requires it.
   backend:
     name: backend
@@ -80,6 +80,40 @@ jobs:
           name: surefire-reports
           path: backend/target/surefire-reports
           retention-days: 7
+
+  # Builds and tests the Angular app. The job name is the status check name, so keep "frontend": the owner adds it
+  # to the protect-main ruleset after its first run.
+  frontend:
+    name: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Node version lives in frontend/.nvmrc, so developers and CI use the same one.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Installs exactly what package-lock.json says, and fails if it and package.json disagree.
+      # npm warns that four packages have install scripts it did not run. The build, the tests and the dev server
+      # work without them, so they stay blocked (see docs/decisions.md).
+      - name: Install
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test -- --watch=false
 
   # Reviews the dependencies a pull request adds or changes, and fails on a known vulnerability of high severity or worse.
   # It reads GitHub's dependency graph, which dependency-graph.yml fills with the full resolved Maven tree.
