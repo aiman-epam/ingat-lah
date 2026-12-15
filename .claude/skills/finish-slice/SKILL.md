@@ -37,10 +37,13 @@ Follow the `git-workflow` skill's step "Before opening a PR". Keep the current-s
   `git -c url."https://github.com/".insteadOf="git@github.com:" -c credential.helper='!gh auth git-credential' push -u origin <branch>`
 
 ## 7. Review the PR
-Run `/code-review` with the full PR URL, not a bare number: a bare number once ran against the wrong branch.
-- `low` by default.
+Whether a PR gets a review depends on what it changes:
+- Code, tests or behaviour: run `/code-review`, `low` by default.
 - `medium` for auth and tokens, concurrency, migrations that move data, and anything that touches security.
-- No review for docs-only PRs.
+- No review for a PR that only changes docs, CI config, issue templates or skills, when automated checks and a proof cover it (`actionlint`, SonarCloud, and a deliberate break for a gate). A CI change that touches permissions, secrets or third-party actions still gets one.
+- When you skip it, say so under "Testing?" in the PR, with the reason.
+
+Run `/code-review` with the full PR URL, not a bare number: a bare number once ran against the wrong branch.
 
 For each finding, decide a severity and a verdict, then fix it or record why not in the decisions entry. A fix gets a test that fails without it. Push the fixes to the same branch.
 
