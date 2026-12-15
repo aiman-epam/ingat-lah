@@ -1,20 +1,20 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.common.ResponseUtil;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Works out the durations of a team task from its history rows (ADR-0002, ADR-0003). Only the last COMPLETED row is
- * scored, and the measures belong to whoever held the task then. A measure that cannot be worked out is null.
+ * scored, and the measures belong to whoever held the task then. A measure that cannot be worked out is null. "On time"
+ * compares the completion date in the zone of the API's response timestamp ({@link ResponseUtil#TIMESTAMP_ZONE}) with the
+ * due date, which is a calendar date.
  */
 final class TimelineCalculator {
-
-    /** The zone of the API's response timestamp. A due date is a calendar date, so "on time" needs one zone. */
-    static final ZoneId ZONE = ZoneId.of("Asia/Kuala_Lumpur");
 
     private TimelineCalculator() {
     }
@@ -48,7 +48,7 @@ final class TimelineCalculator {
                 startAt < 0 || inProgressAt < 0 ? null : between(rows.get(startAt), rows.get(inProgressAt)),
                 inProgressAt < 0 ? null : between(rows.get(inProgressAt), completed),
                 createdAt < 0 ? null : between(rows.get(createdAt), completed),
-                dueDate == null ? null : !completed.getCreatedAt().atZone(ZONE).toLocalDate().isAfter(dueDate),
+                dueDate == null ? null : !completed.getCreatedAt().atZone(ResponseUtil.TIMESTAMP_ZONE).toLocalDate().isAfter(dueDate),
                 holder);
     }
 

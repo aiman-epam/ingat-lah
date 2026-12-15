@@ -1207,6 +1207,12 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
   - Score the first completion: the reopened test fails.
   - Use UTC instead of Malaysia time: the on-time test fails.
 
+### Review findings (`/code-review medium`, PR #78)
+| Finding | Verdict | What we did |
+|---|---|---|
+| `TimelineCalculator` had its own copy of the Malaysia zone | Fair, nit | It uses `ResponseUtil.TIMESTAMP_ZONE`, so "on time" follows the zone of the response timestamp. With the zone changed to UTC the on-time test fails |
+| The new timeline fields have no `@Schema(example)` | Partly fair, nit | The three fields have descriptions now. `entries` is a list of references and gets its examples from `TimelineEntry`, so `OpenApiDocsTest` accepts a list of references as documented. Not a single example for the list |
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

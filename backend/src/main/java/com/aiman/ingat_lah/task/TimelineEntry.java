@@ -11,7 +11,7 @@ public record TimelineEntry(
         @Schema(description = "What changed. Empty for CREATED and DELETED", example = "status") String field,
         @Schema(example = "TODO") String oldValue,
         @Schema(example = "IN_PROGRESS") String newValue,
-        UserSummary changedBy,
+        @Schema(description = "Who made the change") UserSummary changedBy,
         @Schema(example = "2026-12-15T02:30:00Z") Instant createdAt
 ) {
 }
