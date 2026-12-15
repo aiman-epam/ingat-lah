@@ -89,14 +89,14 @@ The full tables, with the alternatives we looked at, are in `docs/decisions.md`.
 | `frontend/` | The Angular scaffold |
 | `docs/` | The decisions log, ADRs, the API guide and the list of problems we hit. `docs/README.md` is the index |
 | `.github/` | CI, the dependency graph job and Dependabot |
-| `.claude/skills/` | Project skills for Claude Code: git workflow, finishing a slice, database migrations |
+| `.claude/skills/` | Project skills for Claude Code: git workflow, finishing a slice, database migrations, GitHub issues |
 | `STATUS.md` | The current state, decisions with reasons, dead ends and the next step |
 | `CLAUDE.md` | The conventions and architecture notes that Claude Code reads at the start of a session |
 
 ## How changes are made
 
 - One GitHub issue per slice of work, built on a branch named `type/short-name` (for example `feat/task-history`). Commits look like `feat(task): add the finished task list`.
-- Every change goes through a pull request, and `main` is protected. The PR needs two passing checks, `backend` (the full build and tests) and `SonarCloud Code Analysis`. It is squash-merged.
+- Every change goes through a pull request, and `main` is protected. The PR needs three passing checks: `backend` (the full build and tests), `frontend` (build and tests) and `SonarCloud Code Analysis`. It is squash-merged.
 - Each slice adds an entry to `docs/decisions.md`: what was built, why, and what else was considered.
 - A code review runs on each PR before it is merged, and its report is posted on the PR.
 - Dependabot opens weekly update PRs for Maven, npm and GitHub Actions. The frontend ones are checked by the `frontend` job (formatting, build and tests).

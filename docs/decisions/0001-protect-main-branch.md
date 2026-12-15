@@ -83,7 +83,7 @@ gh pr create --fill
 
 - [x] Add a GitHub Actions CI workflow for the backend (`./mvnw verify`), see Amendment 2026-12-13
 - [ ] Add the frontend job (`ng lint`, `ng test`, `ng build`) when frontend work starts
-- [x] Enable **Require status checks to pass**: done 2026-12-13 with `backend` and `SonarCloud Code Analysis`. Add `frontend` when it exists
+- [x] Enable **Require status checks to pass**: done 2026-12-13 with `backend` and `SonarCloud Code Analysis`. `frontend` was added on 2026-12-15 (#53)
 - [x] Restrict merge methods to squash only: done in the ruleset, see Amendment 2026-12-13
 - [ ] Enable "Automatically delete head branches"
 - [ ] Consider a tag ruleset (`v*`) when releases begin

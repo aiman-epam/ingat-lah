@@ -2,10 +2,24 @@
 
 A task management app, built as a training project. Personal tasks today, teams later (#8).
 
-- `backend/`: Spring Boot 4.2 API (Java 21, Maven, PostgreSQL 17, Flyway). Package `com.aiman.ingat_lah`
-- `frontend/`: Angular 22 scaffold (Tailwind, Vitest). No features and no API calls yet
-- `docs/decisions.md`: one entry per slice (what, why, alternatives). `docs/decisions/`: ADRs
-- `STATUS.md`: where the work stands and what comes next. Read it before starting
+**Stack:** Spring Boot 4.2 on Java 21 (Maven, Spring Data JPA, Spring Security, Flyway, MapStruct, Lombok, springdoc) with
+PostgreSQL 17. Angular 22 (standalone, signals, no zone.js) with Tailwind 4, Vitest and Prettier. CI is GitHub Actions,
+SonarCloud and Dependabot.
+
+**Layout:**
+- `backend/`: the API. Package `com.aiman.ingat_lah`
+- `frontend/`: the Angular scaffold. No features and no API calls yet
+- `docs/`: `README.md` is the index. `decisions.md` has one entry per slice (what, why, alternatives), `decisions/` the ADRs,
+  `api.md` the API guide, `issues-faced.md` the problems we hit
+- `.claude/skills/`: `git-workflow`, `finish-slice`, `db-migration`, `github-issues`
+- `STATUS.md`: the only progress file (done, in progress, next, open questions). Do not create another
+
+## Start here
+
+1. Read `STATUS.md` (below). It says what is done, what is in progress and what comes next.
+2. Read the GitHub issue for your task before anything else: `gh issue view <n>`. It is the contract: Goal, Scope, Done when.
+   If there is no issue, write one first with the `github-issues` skill.
+3. Why is it built this way? `docs/decisions.md`. Did this break before? `docs/issues-faced.md`.
 
 ## Current status
 
@@ -33,6 +47,7 @@ Frontend, in `frontend/`:
     npm start                                      # ng serve, http://localhost:4200 (no /api proxy yet)
     npm run build
     npm test -- --watch=false                      # Vitest through ng test
+    npm run format:check                           # the Prettier check CI runs (`npm run format` fixes)
 
 ## Backend architecture
 
@@ -135,8 +150,8 @@ Process
 - `.github/workflows/dependency-graph.yml` sends the resolved Maven tree to GitHub's dependency graph. It runs on
   pushes to `main`, weekly and by hand.
 - `.github/dependabot.yml`: Maven, npm and Actions, weekly on Monday 07:00 Malaysia time.
-- The `protect-main` ruleset requires `backend` and `SonarCloud Code Analysis`. A required check matches the job
-  name, so never rename the `backend` job.
+- The `protect-main` ruleset requires `backend`, `frontend` and `SonarCloud Code Analysis`. A required check matches the job
+  name, so never rename these jobs. A PR opened before a check became required stays BLOCKED until `main` is merged into it.
 - No path filters: a skipped required check never reports, so the PR could not merge. The runner is pinned to `ubuntu-24.04`.
 - Actions: GitHub's own actions stay on major tags. Any other publisher's action is pinned to a full commit hash,
   or SonarCloud rule S7637 fails the PR.
@@ -147,3 +162,18 @@ Process
 - **Jackson 3:** Spring Boot 4 uses `tools.jackson.*`, so JJWT uses `jjwt-gson`. `jjwt-jackson` would pull in Jackson 2.
 - **Security filters:** they are created with `new` inside `SecurityConfig`. A `Filter` bean would run twice.
 - **`SameSite` in tests:** `MockMvc` does not render it on cookies. Check `SameSite` against the running Tomcat.
+- **Worktrees:** work in `git worktree add -b <type>/<name> ../ingat-lah-wt/<name> origin/main`, and remove the worktree and
+  the local branch after the merge. Before every push to a PR's branch, check in the same command that the PR is still OPEN
+  (`finish-slice` has the line). Pushing to a merged PR's branch recreates it.
+- **Pushing:** the SSH key is not available in this shell. The HTTPS push command is in `finish-slice`.
+- **Shell:** stop a process by its port (`ss -ltnp | grep :PORT`), not `pkill -f`: the pattern also matches the shell that
+  runs it. In zsh, never name a variable `path`. The harness blocks `sleep` polling: use `gh pr checks <n> --watch`.
+- **The owner's database:** the container `ingat-lah-postgres` on port 5432 is theirs. Never run `docker compose config`: it
+  prints the real password from the shell environment. To run the app, start a throwaway container on another port
+  (`docker run -d --name tmp-db -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=x -e POSTGRES_DB=t postgres:17-alpine`), set
+  `DB_*`, `JWT_SECRET` (`openssl rand -base64 32`) and `SERVER_PORT` for that run, and remove the container afterwards.
+- **Checks from the shell:** the SonarCloud gate is at
+  `https://sonarcloud.io/api/qualitygates/project_status?projectKey=aiman-epam_ingat-lah&pullRequest=<n>`.
+  Lint workflows with `docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest`.
+- **PR numbers:** `STATUS.md` names a PR before it exists. Check the real number after `gh pr create`.
+- **Local only:** `docs/issue-backup/` (the issue bodies from before the retrofit) is ignored through `.git/info/exclude`.

@@ -926,3 +926,20 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 - Two requests that change the same task's status at the same moment are last-write-wins. `@Version` on tasks (the next backend step) will detect that.
 - `PUT /api/tasks/{id}` can still change the status, and must get the same history hook when teams arrive.
 
+## Working agreements (2026-12-15)
+
+Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").
+
+| Decision | Reason |
+|---|---|
+| Build order: CI 2.0, BE 3.2, the teams prerequisites (`@Version`, `lower(email)`), BE 7.0, all the frontend, the rest of the hardening, CD 1.0 last | The frontend is built once against the final API, teams change the access rules, and nothing is deployed before it is worth deploying |
+| BE 2.1 (#13) is split into BE 2.2 to BE 2.7 (#58 to #63), and #13 stays as the tracker | One PR must be reviewable in under an hour, and only two of the items block teams |
+| BE 7.0 (teams) gets a design session and an ADR before any issue is written. Draft split: teams and members, invite links, assignment with `task_history`, the shared board | Teams touch the data model and access rules, which are hard to undo |
+| The frontend board is a kanban: status columns, drag to change status, cards sorted by priority or due date, no stored position | Moving a card is the existing `PATCH .../status`. A stored order needs a new field and a backend slice, and sorted order is enough to start |
+| Issue titles are `<PREFIX> <N.x>: <Verb> <what>`. Each prefix has its own counter and never shares a number | Issues are found and ordered the same way, and BE 7.0 with FE 7.0 would read as one thing |
+| Labels are layer, domain and type, plus `epic`. Titles of all 22 old issues were retrofitted, bodies only for the open ones | A closed issue is history, and rewriting it adds nothing |
+| Code review is `low` by default, `medium` for security-sensitive work, skipped for docs, CI config, templates and skills when checks cover them. The report is posted as a PR comment | The project is for training, so the cost has to match the risk. The comment keeps the review with the PR |
+| `backend`, `frontend` and `SonarCloud Code Analysis` are required checks. A PR opened before a check was required must merge `main` first | GitHub waits for a check that never ran on that branch (see `docs/issues-faced.md`) |
+| `STATUS.md` is the only progress file, and `CLAUDE.md` holds only what stays true | Each session starts with no memory, so there must be one place to read the state |
+| `docs/issue-backup/` stays on the owner's machine | It holds the old issue bodies, and the issues on GitHub are the source of truth |
+
