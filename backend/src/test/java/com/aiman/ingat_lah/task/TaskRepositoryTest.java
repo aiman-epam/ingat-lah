@@ -17,7 +17,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code findByIdAndOwnerId} is the query behind every single-task read and write, so it decides who can touch a task.
+ * {@code visibleTo} with {@code hasId} is the query behind every single-task read and write, so it decides who can touch a task.
  * Runs on a real PostgreSQL. Each test rolls back, so tests do not see each other's rows.
  */
 @DataJpaTest
@@ -48,7 +48,7 @@ class TaskRepositoryTest {
         taskRepository.flush();
         entityManager.clear();
 
-        Task found = taskRepository.findByIdAndOwnerId(task.getId(), owner.getId()).orElseThrow();
+        Task found = find(task.getId(), owner.getId()).orElseThrow();
 
         assertThat(found.getId()).isEqualTo(task.getId());
         assertThat(Hibernate.isInitialized(found.getOwner())).isTrue();
@@ -61,7 +61,7 @@ class TaskRepositoryTest {
         taskRepository.flush();
         entityManager.clear();
 
-        assertThat(taskRepository.findByIdAndOwnerId(task.getId(), someoneElse.getId())).isEmpty();
+        assertThat(find(task.getId(), someoneElse.getId())).isEmpty();
     }
 
     @Test
@@ -71,12 +71,16 @@ class TaskRepositoryTest {
         taskRepository.flush();
         entityManager.clear();
 
-        assertThat(taskRepository.findByIdAndOwnerId(task.getId(), owner.getId())).isEmpty();
+        assertThat(find(task.getId(), owner.getId())).isEmpty();
     }
 
     @Test
     void anUnknownId_findsNothing() {
-        assertThat(taskRepository.findByIdAndOwnerId(UUID.randomUUID(), owner.getId())).isEmpty();
+        assertThat(find(UUID.randomUUID(), owner.getId())).isEmpty();
+    }
+
+    private java.util.Optional<Task> find(UUID taskId, UUID userId) {
+        return taskRepository.findOne(TaskSpecifications.visibleTo(userId).and(TaskSpecifications.hasId(taskId)));
     }
 
     private User user(String name) {

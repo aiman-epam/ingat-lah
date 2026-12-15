@@ -1,6 +1,6 @@
 # Ingat-lah
 
-A task management app, built as a training project. Personal tasks today, teams later (#8).
+A task management app, built as a training project. Personal tasks and teams (teams are built in #8 and #71 to #73).
 
 **Stack:** Spring Boot 4.2 on Java 21 (Maven, Spring Data JPA, Spring Security, Flyway, MapStruct, Lombok, springdoc) with
 PostgreSQL 17. Angular 22 (standalone, signals, no zone.js) with Tailwind 4, Vitest and Prettier. CI is GitHub Actions,
@@ -51,7 +51,7 @@ Frontend, in `frontend/`:
 
 ## Backend architecture
 
-Packages by feature: `auth` (and `auth/refresh`), `task`, `user`, `health`, `security`, `common`.
+Packages by feature: `auth` (and `auth/refresh`), `task`, `team`, `user`, `health`, `security`, `common`.
 Every feature is Controller → Service interface → `*ServiceImpl` → Spring Data JPA repository, with MapStruct mappers.
 
 **Response contract.** Every endpoint returns `ResponseEntity<ResponseUtil>`: `{result, msg, timestamp, data}`.
@@ -78,12 +78,15 @@ Every feature is Controller → Service interface → `*ServiceImpl` → Spring 
 - **Password hash:** lives in `user_credentials`, not on `User`. Only login (`AuthUserDetailsService`) reads it and
   register writes it. `PasswordHashAccessTest` fails if any other query touches it.
 
-**Tasks (personal mode).**
-- Only the owner can see or change a task. The assignee is always the owner.
-- Single-task access goes only through `TaskServiceImpl.findAccessibleTask`.
-- List visibility goes only through `TaskSpecifications.visibleTo`. Teams (#8) change these two places and nothing
-  else, so no other code may compare `owner` with the user.
-- Not yours, not found and deleted all return the same 404. Never 403 for a task.
+**Tasks and teams.**
+- A personal task (no `team_id`) is for its owner only. A team task is for every current member of its team, and a
+  deleted team hides its tasks. A team task's assignee is a member, or empty after the assignee left.
+- Single-task access goes only through `TaskServiceImpl.findAccessibleTask`, and list visibility only through
+  `TaskSpecifications.visibleTo`. The first calls the second, so no other code may compare `owner` with the user.
+- Team access goes only through `TeamAccess` (`TeamMemberRepository.findMembership`). Changes to a team's members lock the
+  team row first (`TeamAccess.memberForUpdate`).
+- Not yours, not found and deleted all return the same 404. A 403 is only for something the user can already see: a
+  member who may not delete a team task, or manage a team.
 - Soft delete uses `deleted_at`. `@SQLRestriction` hides deleted rows from every query.
 - Status and `completedAt` change only through `Task.changeStatus`.
 - `Task` is `@DynamicUpdate` on purpose. Without it, a stale edit writes `deleted_at = NULL` and undeletes the task.

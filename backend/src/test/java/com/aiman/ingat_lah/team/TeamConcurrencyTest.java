@@ -49,10 +49,12 @@ class TeamConcurrencyTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private UUID teamId;
+
     @AfterEach
     void cleanUp() {
-        jdbc.update("delete from team_members");
-        jdbc.update("delete from teams");
+        jdbc.update("delete from team_members where team_id = ?", teamId);
+        jdbc.update("delete from teams where id = ?", teamId);
         jdbc.update("delete from users where email like '%@concurrency.test'");
     }
 
@@ -60,7 +62,7 @@ class TeamConcurrencyTest {
     void aLeaderWhoJustHandedOver_cannotDeleteTheTeamWithTheOldRole() throws Exception {
         User leader = user("Leader");
         User member = user("Member");
-        UUID teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
         transactionTemplate.executeWithoutResult(status -> memberRepository.save(
                 TeamMember.of(teamRepository.findById(teamId).orElseThrow(), member, TeamRole.MEMBER)));
 

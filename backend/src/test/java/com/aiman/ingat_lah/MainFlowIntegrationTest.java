@@ -228,6 +228,58 @@ class MainFlowIntegrationTest {
         assertThat(read(kept, "$.data.title")).isEqualTo("First edit");
     }
 
+    @Test
+    void aTeam_sharesATaskBoard_whilePersonalTasksStayPrivate() throws Exception {
+        BrowserSession ali = registeredAndLoggedIn("Ali");
+        BrowserSession bella = registeredAndLoggedIn("Bella");
+        BrowserSession carl = registeredAndLoggedIn("Carl");
+        String bellaId = text(bella.send(get("/api/users/me")), "$.data.id");
+        String carlId = text(carl.send(get("/api/users/me")), "$.data.id");
+
+        String teamId = text(ali.send(post("/api/teams").contentType(MediaType.APPLICATION_JSON)
+                .content(json("name", "Project Kancil"))), "$.data.id");
+        String invite = text(ali.send(post("/api/teams/" + teamId + "/invite")), "$.data.token");
+        assertThat(statusOf(carl, get("/api/teams/" + teamId))).as("a stranger cannot see the team").isEqualTo(404);
+        MvcResult joined = bella.send(post("/api/teams/join").contentType(MediaType.APPLICATION_JSON).content(json("token", invite)));
+        assertThat(status(joined)).isEqualTo(200);
+        assertThat(read(joined, "$.data.role")).isEqualTo("MEMBER");
+
+        MvcResult personal = ali.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON).content(json("title", "Ali's own")));
+        String personalId = text(personal, "$.data.id");
+        MvcResult shared = ali.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Shared", "teamId", teamId)));
+        assertThat(status(shared)).isEqualTo(201);
+        assertThat(read(shared, "$.data.teamId")).isEqualTo(teamId);
+        String sharedId = text(shared, "$.data.id");
+        assertThat(statusOf(carl, post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Sneaky", "teamId", teamId)))).as("a non-member cannot add to the board").isEqualTo(404);
+
+        assertThat(totalOf(bella, "/api/tasks")).as("Bella sees the shared task and nothing of Ali's own").isEqualTo(1);
+        assertThat(totalOf(bella, "/api/tasks?teamId=" + teamId)).isEqualTo(1);
+        assertThat(statusOf(bella, get("/api/tasks/" + personalId))).as("a personal task stays private").isEqualTo(404);
+        assertThat(totalOf(carl, "/api/tasks")).isZero();
+        assertThat(statusOf(carl, get("/api/tasks/" + sharedId))).isEqualTo(404);
+
+        assertThat(status(setStatus(bella, sharedId, "IN_PROGRESS"))).as("any member can change a team task").isEqualTo(200);
+        MvcResult assigned = ali.send(put("/api/tasks/" + sharedId + "/assignee")
+                .contentType(MediaType.APPLICATION_JSON).content(json("assigneeId", bellaId)));
+        assertThat(status(assigned)).isEqualTo(200);
+        assertThat(read(assigned, "$.data.assignee.id")).isEqualTo(bellaId);
+        assertThat(statusOf(ali, put("/api/tasks/" + sharedId + "/assignee")
+                .contentType(MediaType.APPLICATION_JSON).content(json("assigneeId", carlId)))).as("only a member can be assigned").isEqualTo(400);
+
+        setStatus(bella, sharedId, "DONE");
+        assertThat(totalOf(ali, "/api/tasks/history")).as("a team task is not in the personal history").isZero();
+
+        assertThat(statusOf(bella, delete("/api/tasks/" + sharedId))).as("a member who is not the owner or leader").isEqualTo(403);
+        assertThat(statusOf(bella, delete("/api/teams/" + teamId + "/members/me"))).isEqualTo(200);
+        assertThat(statusOf(bella, get("/api/tasks/" + sharedId))).as("a leaver no longer sees the board").isEqualTo(404);
+        MvcResult afterLeave = ali.send(get("/api/tasks/" + sharedId));
+        assertThat(read(afterLeave, "$.data.assignee")).as("the task stays, without its assignee").isNull();
+        assertThat(statusOf(ali, delete("/api/tasks/" + sharedId))).isEqualTo(200);
+        assertThat(statusOf(ali, get("/api/tasks/" + sharedId))).isEqualTo(404);
+    }
+
     private BrowserSession registeredAndLoggedIn(String fullName) throws Exception {
         BrowserSession browser = new BrowserSession(mockMvc);
         String email = UUID.randomUUID() + "@example.com";

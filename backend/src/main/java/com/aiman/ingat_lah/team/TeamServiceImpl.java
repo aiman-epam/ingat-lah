@@ -5,6 +5,7 @@ import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
+import com.aiman.ingat_lah.task.TaskRepository;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class TeamServiceImpl implements TeamService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository memberRepository;
     private final UserRepository userRepository;
+    private final TaskRepository taskRepository;
     private final TeamAccess access;
     private final TeamMapper teamMapper;
 
@@ -73,6 +75,7 @@ public class TeamServiceImpl implements TeamService {
             throw new ConflictException("The leader cannot leave. Hand over the leadership or delete the team");
         }
         memberRepository.delete(membership);
+        unassignTasksOf(teamId, userId);
         log.info("User {} left team {}", userId, teamId);
     }
 
@@ -86,6 +89,7 @@ public class TeamServiceImpl implements TeamService {
         TeamMember target = memberRepository.findMembership(teamId, memberUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
         memberRepository.delete(target);
+        unassignTasksOf(teamId, memberUserId);
         log.info("User {} removed user {} from team {}", userId, memberUserId, teamId);
     }
 
@@ -114,6 +118,12 @@ public class TeamServiceImpl implements TeamService {
         membership.getTeam().markDeleted(Instant.now());
         teamRepository.save(membership.getTeam());
         log.info("User {} deleted team {}", userId, teamId);
+    }
+
+    /** A task of the team that was assigned to the person who is gone stays on the board, without an assignee. */
+    private void unassignTasksOf(UUID teamId, UUID userId) {
+        memberRepository.flush();
+        taskRepository.unassignInTeam(teamId, userId, Instant.now());
     }
 
     /** Lists have one fixed order, so a {@code sort} parameter is a 400. The id last keeps pages stable. */

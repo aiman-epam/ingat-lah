@@ -1094,6 +1094,65 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
   - Store the raw token: the hash test fails.
   - Ignore `expires_at`: the repository and service tests for expired links fail.
 
+## Team tasks and the board list (BE 7.2, #72)
+
+### What we built
+- `V11__add_team_to_tasks.sql`: `tasks.team_id` (nullable, foreign key to `teams`, set at creation and never changed), `assignee_id` becomes nullable, and a partial index `idx_tasks_team_id`.
+- `TaskSpecifications.visibleTo` is now "a personal task I own, or any task of a live team I belong to". `findAccessibleTask` uses the same specification (`TaskRepository.findOne`), so the list and a single task cannot follow different rules. `findByIdAndOwnerId` is gone.
+- `POST /api/tasks` takes an optional `teamId` (the caller must be a member, else 404). `GET /api/tasks` takes an optional `teamId`. `PUT /api/tasks/{id}/assignee` assigns a task. `TaskResponse` has `teamId`, and `assignee` can be null.
+- Any member can change a team task. Only its owner or the team leader can delete it.
+- The finished-task list (`/api/tasks/history`) shows personal tasks only.
+- `leave` and `removeMember` unassign that person's tasks in the team, with one update that also adds 1 to `version`.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| One rule for a list and a single task | `findAccessibleTask` calls `visibleTo` | The rule is written once, so a team change cannot reach one and miss the other | Keep a separate repository query for one task |
+| `teamId` on `Task` | A plain `UUID` column, not a relation | Nothing reads the team through the task, the foreign key is in the database, and membership is checked by the service. No lazy loading to manage | A `@ManyToOne Team` |
+| A member who may not delete | 403, not 404 | The task is on their board, so "not found" would be wrong. A task you cannot see is still 404. `CLAUDE.md` now says this | 404 for every refusal |
+| Assignee | A current member for a team task (so not an owner who left), only the owner for a personal task, anything else is 400 | A team task's assignee is a member or empty. ADR-0003 said "the owner or a member", and the review showed that lets an owner who left be assigned and unable to see the task. The request must name someone, so a task is unassigned only when its assignee leaves | Allow `null` to unassign, allow the owner |
+| `teamId` on create | Only `teamId`, and the assignee is the creator | #72 asks for assignment through its own endpoint | An `assigneeId` on create |
+| Foreign team in `?teamId=` | An empty page, not a 404 | A list filter, not a lookup. It does not say whether the team exists | 404 |
+| Unassign on leave | One `UPDATE`, with `version` and `updated_at` set by hand | It touches every task of that person in one statement. Hibernate skips `@Version` on bulk updates, so the bump is done in the query | Load and change each task |
+| Adding to a board, and assigning | Lock the team row first, then check the membership | A member who is being removed holds the same lock, so an assign or a new task waits and then sees them gone. Without it, a removed user could still end up as assignee | Check without a lock |
+| Owner who left | Cannot see their team task any more | A team task is for the team's members. Their personal tasks are untouched | Keep owners' access |
+
+### Measured (150,000 tasks, 50,000 in 200 teams, PostgreSQL 17, a user in 2 teams with 50 personal tasks)
+| Query | Before the index | With `idx_tasks_team_id` |
+|---|---|---|
+| Board: one team's tasks, newest first | 10.3 ms, sequential scan | 1.2 ms, bitmap index scan |
+| List: personal tasks plus my teams' tasks | 13.5 ms, sequential scan | 13.8 ms, still a sequential scan |
+| List before teams existed (owner only) | 0.16 ms | |
+
+### Known limits
+- The main list (personal plus teams) is a sequential scan: the planner cannot use an index through the `OR` with the team sub-select. It is 13.5 ms at 150,000 tasks and grows with the number of tasks, not with the user's. Looking up the user's team ids first and passing them as a list gave 1.1 ms (a bitmap OR of `idx_tasks_owner_id` and `idx_tasks_team_id`), at the price of one extra query and a longer specification. Not built: it waits until the list is slow in practice.
+- The owner of a team task who has left can no longer open it, and cannot be assigned to it. The leader can still delete it.
+- Creating a team task and assigning one take the team lock, so they run one at a time per team, for the length of one short transaction.
+- Nothing records who changed a team task until BE 7.3 (`task_history`).
+- A task is unassigned only by the assignee leaving. There is no endpoint to clear the assignee.
+- The previous app version cannot run on this schema once a team task has lost its assignee, because it expects every task to have one.
+
+### How it is tested
+- `TeamTasksTest` (PostgreSQL through the services): who sees what, search and the `teamId` filter, who may change, assign and delete, history, leave and remove, an owner who left, and a deleted team.
+- `MainFlowIntegrationTest` has one more flow through the real security chain: create a team, invite, join, share a task, assign, a refusal, leave.
+- `TeamTasksMigrationTest` migrates a V10 database that has a task to V11: the task stays personal, and the assignee may now be null.
+- Checked by breaking it on purpose, each time with a test that failed:
+  - Remove the team clause from `visibleTo`: six tests fail.
+  - Let the personal clause ignore `team_id`: the left-owner and deleted-team tests fail.
+  - Remove the delete rule: the delete test fails.
+  - Let anyone be assigned: the assign test fails.
+  - Drop `isPersonal()` from the history: the history test fails.
+  - Skip the unassign on leave: both unassign tests fail.
+  - Take out the team lock in create and assign: `TeamTaskConcurrencyTest` (an assign and a new task while a member is being removed) and three unit tests fail.
+  - Let the owner be assigned without being a member: the two owner-who-left tests fail.
+  - Remove `@SQLRestriction` from `Team`: the deleted-team test fails. (The explicit join to `Team` in the sub-select is not what hides it: without the join the test still passes. The join stays for clarity.)
+
+### Review findings (`/code-review medium`, PR #77)
+| Finding | Verdict | What we did |
+|---|---|---|
+| A task could be assigned to its owner after the owner left the team | Real, minor | The assignee of a team task must be a current member. Tests above |
+| `assign` and `create` read the membership without the team lock, so they could race with `leave` or `removeMember` | Real, minor | Both lock the team row first. `TeamTaskConcurrencyTest` holds a removal open while an assign and a create start |
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

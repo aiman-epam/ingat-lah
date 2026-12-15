@@ -1,7 +1,14 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
+import com.aiman.ingat_lah.team.Team;
+import com.aiman.ingat_lah.team.TeamMember;
+import com.aiman.ingat_lah.team.TeamMemberRepository;
+import com.aiman.ingat_lah.team.TeamRepository;
+import com.aiman.ingat_lah.team.TeamRole;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,13 +38,19 @@ class TaskServiceImplTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private TeamMemberRepository memberRepository;
+
+    @Mock
+    private TeamRepository teamRepository;
+
     private TaskServiceImpl taskService;
 
     private User owner;
 
     @BeforeEach
     void setUp() {
-        taskService = new TaskServiceImpl(taskRepository, userRepository, new TaskMapperImpl());
+        taskService = new TaskServiceImpl(taskRepository, userRepository, teamRepository, memberRepository, new TaskMapperImpl());
         owner = user("Aiman");
     }
 
@@ -46,7 +59,7 @@ class TaskServiceImplTest {
         when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
         when(taskRepository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        TaskResponse response = taskService.create(new CreateTaskRequest("Buy milk", null, null, null), owner.getId());
+        TaskResponse response = taskService.create(new CreateTaskRequest("Buy milk", null, null, null, null), owner.getId());
 
         assertThat(response.title()).isEqualTo("Buy milk");
         assertThat(response.status()).isEqualTo(TaskStatus.TODO);
@@ -62,7 +75,7 @@ class TaskServiceImplTest {
         when(taskRepository.saveAndFlush(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         TaskResponse response = taskService.create(
-                new CreateTaskRequest("Pay rent", null, TaskPriority.HIGH, null), owner.getId());
+                new CreateTaskRequest("Pay rent", null, TaskPriority.HIGH, null, null), owner.getId());
 
         assertThat(response.priority()).isEqualTo(TaskPriority.HIGH);
     }
@@ -200,7 +213,7 @@ class TaskServiceImplTest {
     void anotherUsersTask_isNotFoundForEveryOperation() {
         UUID taskId = UUID.randomUUID();
         UUID otherUserId = user("Mallory").getId();
-        when(taskRepository.findByIdAndOwnerId(taskId, otherUserId)).thenReturn(Optional.empty());
+        when(taskRepository.findOne(anySpecification())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> taskService.get(taskId, otherUserId))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -215,8 +228,107 @@ class TaskServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void create_forATeamTheUserDoesNotBelongTo_isNotFound_andSavesNothing() {
+        UUID teamId = UUID.randomUUID();
+        when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
+        when(teamRepository.findByIdForUpdate(teamId)).thenReturn(Optional.of(new Team()));
+        when(memberRepository.findMembership(teamId, owner.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> taskService.create(new CreateTaskRequest("Sneaky", null, null, null, teamId), owner.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(taskRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void assign_aPersonalTaskToSomeoneElse_isABadRequest() {
+        Task task = existingTask();
+        givenAccessible(task);
+
+        assertThatThrownBy(() -> taskService.assign(task.getId(), UUID.randomUUID(), owner.getId()))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(task.getAssignee()).isSameAs(owner);
+    }
+
+    @Test
+    void assign_aTeamTaskToItsOwnerWhoLeftTheTeam_isABadRequest() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        task.setAssignee(null);
+        givenAccessible(task);
+        when(teamRepository.findByIdForUpdate(task.getTeamId())).thenReturn(Optional.of(new Team()));
+        when(memberRepository.findMembership(task.getTeamId(), owner.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> taskService.assign(task.getId(), owner.getId(), owner.getId()))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(task.getAssignee()).isNull();
+    }
+
+    @Test
+    void assign_aTeamTask_locksTheTeamBeforeCheckingTheMembership() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        givenAccessible(task);
+        User member = user("Member");
+        when(teamRepository.findByIdForUpdate(task.getTeamId())).thenReturn(Optional.of(new Team()));
+        when(memberRepository.findMembership(task.getTeamId(), member.getId()))
+                .thenReturn(Optional.of(TeamMember.of(new Team(), member, TeamRole.MEMBER)));
+
+        taskService.assign(task.getId(), member.getId(), owner.getId());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(teamRepository, memberRepository);
+        order.verify(teamRepository).findByIdForUpdate(task.getTeamId());
+        order.verify(memberRepository).findMembership(task.getTeamId(), member.getId());
+    }
+
+    @Test
+    void assign_aTeamTaskToANonMember_isABadRequest() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        givenAccessible(task);
+        UUID outsider = UUID.randomUUID();
+        when(teamRepository.findByIdForUpdate(task.getTeamId())).thenReturn(Optional.of(new Team()));
+        when(memberRepository.findMembership(task.getTeamId(), outsider)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> taskService.assign(task.getId(), outsider, owner.getId()))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(task.getAssignee()).isSameAs(owner);
+    }
+
+    @Test
+    void delete_ofATeamTaskByAMemberWhoIsNotTheOwnerOrLeader_isForbidden_andTheTaskStays() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        givenAccessible(task);
+        User other = user("Other");
+        TeamMember membership = TeamMember.of(new Team(), other, TeamRole.MEMBER);
+        when(memberRepository.findMembership(task.getTeamId(), other.getId())).thenReturn(Optional.of(membership));
+
+        assertThatThrownBy(() -> taskService.delete(task.getId(), other.getId())).isInstanceOf(ForbiddenException.class);
+        assertThat(task.getDeletedAt()).isNull();
+    }
+
+    @Test
+    void delete_ofATeamTaskByTheLeader_works() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        givenAccessible(task);
+        User leader = user("Leader");
+        when(memberRepository.findMembership(task.getTeamId(), leader.getId()))
+                .thenReturn(Optional.of(TeamMember.of(new Team(), leader, TeamRole.LEADER)));
+
+        taskService.delete(task.getId(), leader.getId());
+
+        assertThat(task.getDeletedAt()).isNotNull();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static org.springframework.data.jpa.domain.Specification<Task> anySpecification() {
+        return org.mockito.ArgumentMatchers.any(org.springframework.data.jpa.domain.Specification.class);
+    }
+
     private void givenAccessible(Task task) {
-        when(taskRepository.findByIdAndOwnerId(task.getId(), owner.getId())).thenReturn(Optional.of(task));
+        when(taskRepository.findOne(anySpecification())).thenReturn(Optional.of(task));
     }
 
     private Task existingTask() {

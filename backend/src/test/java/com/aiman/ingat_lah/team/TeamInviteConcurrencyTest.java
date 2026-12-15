@@ -46,11 +46,13 @@ class TeamInviteConcurrencyTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private UUID teamId;
+
     @AfterEach
     void cleanUp() {
-        jdbc.update("delete from team_invites");
-        jdbc.update("delete from team_members");
-        jdbc.update("delete from teams");
+        jdbc.update("delete from team_invites where team_id = ?", teamId);
+        jdbc.update("delete from team_members where team_id = ?", teamId);
+        jdbc.update("delete from teams where id = ?", teamId);
         jdbc.update("delete from users where email like '%@invite-concurrency.test'");
     }
 
@@ -58,7 +60,7 @@ class TeamInviteConcurrencyTest {
     void aJoinThatStartsWhileTheLinkIsBeingRevoked_waitsAndThenFindsItGone() throws Exception {
         User leader = user("Leader");
         User joiner = user("Joiner");
-        UUID teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
         String token = inviteService.create(teamId, leader.getId()).token();
 
         CountDownLatch revoked = new CountDownLatch(1);
