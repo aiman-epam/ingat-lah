@@ -110,6 +110,17 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.complete(id, currentUser.id())));
     }
 
+    @Operation(summary = "Set a task's status", description = "Start, finish or reopen a task without sending its other fields. Asking for the status it already has changes nothing.")
+    @ApiData(TaskResponse.class)
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ResponseUtil> changeStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateTaskStatusRequest request,
+            @AuthenticationPrincipal AuthUser currentUser
+    ) {
+        return ResponseEntity.ok(ResponseUtil.success(taskService.changeStatus(id, request.status(), currentUser.id())));
+    }
+
     @Operation(summary = "Delete a task", description = "A soft delete: the task disappears from every list and from the history.")
     @ApiData
     @DeleteMapping("/{id}")

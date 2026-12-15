@@ -88,17 +88,23 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional
-    public TaskResponse complete(UUID taskId, UUID userId) {
+    public TaskResponse changeStatus(UUID taskId, TaskStatus status, UUID userId) {
         Task task = findAccessibleTask(taskId, userId);
-        if (task.isCompleted()) {
+        if (task.getStatus() == status) {
             return taskMapper.toResponse(task);
         }
 
-        task.changeStatus(TaskStatus.DONE, Instant.now());
+        task.changeStatus(status, Instant.now());
         taskRepository.flush();
 
-        log.info("User {} completed task {}", userId, taskId);
+        log.info("User {} set task {} to {}", userId, taskId, status);
         return taskMapper.toResponse(task);
+    }
+
+    @Override
+    @Transactional
+    public TaskResponse complete(UUID taskId, UUID userId) {
+        return changeStatus(taskId, TaskStatus.DONE, userId);
     }
 
     @Override

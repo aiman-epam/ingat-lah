@@ -100,10 +100,6 @@ public class Task extends BaseEntity {
         this.completedAt = newStatus == TaskStatus.DONE ? now : null;
     }
 
-    public boolean isCompleted() {
-        return status == TaskStatus.DONE;
-    }
-
     public void markDeleted(Instant now) {
         this.deletedAt = now;
     }

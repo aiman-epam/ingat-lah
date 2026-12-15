@@ -29,6 +29,12 @@ public interface TaskService {
 
     TaskResponse update(UUID taskId, UpdateTaskRequest request, UUID userId);
 
+    /**
+     * Sets the status. DONE sets {@code completedAt} and leaving DONE clears it. Idempotent: asking for the status the
+     * task already has returns it unchanged.
+     */
+    TaskResponse changeStatus(UUID taskId, TaskStatus status, UUID userId);
+
     /** Idempotent: completing a task that is already DONE returns it unchanged. */
     TaskResponse complete(UUID taskId, UUID userId);
 
