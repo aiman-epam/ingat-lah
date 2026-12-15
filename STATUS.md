@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) are merged** (167 tests pass in CI on `main`).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) are merged**, and BE 2.3 (#59) is on its branch (167 tests pass in CI on `main`).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -22,7 +22,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete`, `PATCH /api/tasks/{id}/status` | Owner only, soft delete |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
 
-**Migrations:** V1 to V7 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`).
+**Migrations:** V1 to V7 on `main`, V8 on the BE 2.3 branch (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
 - Teams (#8)
@@ -40,7 +40,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** nothing. BE 2.2 (#58) is merged and CI on `main` passes. `PUT /api/tasks/{id}` needs `version` in the body, and every task response has it. The next task is #59 (BE 2.3).
+**In progress:** BE 2.3 (#59): `V8` adds a unique index on `lower(email)`, and the migration stops with the emails if existing rows collide. It waits for review and the owner's merge. After the merge, mark it done and set the next task to #8 (BE 7.0, design session first).
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -106,7 +106,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 The owner approved this order on 2026-12-15. The first open line is the next task. BE 2.1 (#13) is the tracker for 2.2 to 2.7, not a slice.
 
 1. #58 BE 2.2: Add optimistic locking to tasks (DONE, #66)
-2. #59 BE 2.3: Make email uniqueness case-insensitive (OPEN)
+2. #59 BE 2.3: Make email uniqueness case-insensitive (PR open, waits for review and merge)
 3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design session and ADR first)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
 5. #44 FE 2.0: Add app shell and API client (OPEN)
