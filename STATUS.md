@@ -1,16 +1,17 @@
 # Status
 
-Last updated: 2026-12-14 (`main` at `057b933`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `abeadec`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 5 and the credentials split (#26) are merged** (137 tests pass in CI on `main`; 148 on the open PR #37).
+**Backend: slices 1 to 6 and the credentials split (#26) are merged** (148 tests pass in CI on `main`).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
 - Task search: filter, sort, paginate (#4)
 - Task history: the finished-task list (#5)
+- Tests and API docs: the main-flow test, health and repository tests, Swagger with cookie login, and `docs/api.md` (#6)
 
 | Endpoint | Notes |
 |---|---|
@@ -23,7 +24,6 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **Migrations:** V1 to V6 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes).
 
 **Not built yet:**
-- Nothing left in slice 6 once #37 merges: part 1 (#35, #36) is in, and part 2 (Swagger and `docs/api.md`) is #37.
 - Teams (#8)
 
 **CI:** backend CI is a required check (#16, done). Dependabot alerts, security updates and version updates are on.
@@ -38,7 +38,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR) and `db-migration`.
 
-**Open PRs:** #37 (slice 6, part 2: Swagger and `docs/api.md`, closes #6) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #40 (the root README and the `docs/` index) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
 **Hardening backlog:** #13.
 
@@ -57,6 +57,7 @@ Full tables are in `docs/decisions.md`.
 | History is the list of `DONE` tasks. The `task_history` table is for team tasks only (ADR-0002) | Personal history is something to look at, not an audit log. Team leaders need the change record to see how their team performs |
 | Malaysia time for the response `timestamp` only. Data and the database stay UTC | Users are in Malaysia. An instant with a `Z` stays unambiguous |
 | Sort whitelist, own `PageResponse`, offset paging | No sorting by internal fields, a stable JSON contract, page numbers for the UI |
+| Swagger shows the real response through `@ApiData` and one customizer, and tests read `/v3/api-docs` | Every endpoint returns one envelope with `data` as `Object`, so Swagger cannot see the type. A test fails for an undocumented endpoint or a public endpoint that lost its opt-out |
 | Task queries use only the `owner_id` index; the `status`, `priority` and `deleted_at` indexes are dropped (V6) | Measured on 170,000 tasks: none of them is used for filtering or sorting, and one made a priority filter about 4 times slower |
 | CI runs `verify`, with no path filters and a pinned runner | `verify` also builds the jar that will be deployed. A skipped required check would block PRs, and `ubuntu-latest` changes without a commit |
 | Dependabot, not OWASP Dependency-Check | Built into GitHub, uses no CI time, fewer false alarms, and the fix arrives as a PR |
@@ -95,6 +96,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-Merge #37 (it closes #6). Then, in this order:
-1. Docs PR (root README, `docs/` index).
-2. Frontend CI (#17), then CD (#18), then teams (#8).
+Merge #40. Then, in this order:
+1. Frontend CI (#17). It also makes the frontend Dependabot PRs (#23) safe to merge.
+2. CD to DigitalOcean (#18).
+3. Teams (#8), after a design discussion.
