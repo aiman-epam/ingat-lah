@@ -1011,6 +1011,43 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 - Confirmed after the session: Malaysia time for "on time", a deleted task's timeline is a 404, and a personal task cannot move into a team in this slice.
 - Nothing is built. The issues for BE 7.0 to BE 7.3 are written after review of this PR.
 
+## Teams and members (BE 7.0, #8)
+
+### What we built
+- `V9__create_teams.sql`: `teams` (soft delete with `deleted_at`) and `team_members` (`role` `LEADER` or `MEMBER`). `uk_team_members_team_user` stops a double membership, and the partial unique index `uk_team_members_one_leader` allows one leader per team. A new table only, so the previous app version runs on the new schema.
+- Package `team`: `Team`, `TeamMember`, `TeamServiceImpl`, `TeamController`, a MapStruct mapper and the request and response records.
+- Endpoints under `/api/teams`: create (201, the creator is the leader), my teams, one team, its members, leave (`DELETE .../members/me`), remove a member, hand over the leadership (`PUT .../leader`) and delete the team.
+- `findMembership(teamId, userId)` is the only way to reach a team. A non-member, a removed member and a deleted team all get the same 404.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Not a member | 404, as for tasks | A 403 would confirm that a team id exists | 403 |
+| A member who is not the leader tries a leader action | 403 | The member already knows the team exists, and the message says what is missing | 404 |
+| The leader tries to leave | 409 | The request is fine, the team's state forbids it | 400 |
+| One leader | A partial unique index, and the service demotes the old leader and flushes before it promotes the new one | The database holds the rule, so two requests at once cannot make two leaders. A loser would hit the existing 409 for unique violations (the race itself is not tested) | Check in the service only |
+| `joined_at` | Not a column: `created_at` of the membership row | The row is created when the user joins, so a second column would say the same thing | A `joined_at` column |
+| Leaving or removal | The membership row is deleted | No membership history is asked for, and `task_history` (BE 7.3) records task changes | A `left_at` column |
+| Deleting a team | Soft delete, members stay in the table | Matches tasks, and BE 7.3 keeps `task_history` rows | Hard delete |
+| Lists | Paged, in one fixed order (`sort` is ignored) | The response contract says pages use `PageResponse`. Teams by name, members by join time, the id last | A plain list, or a sort whitelist |
+| Team name | 1 to 100 characters, not unique | Two groups may call themselves the same | A unique name |
+
+### Known limits
+- A leaver's tasks are not touched. Tasks do not know about teams until BE 7.2, which also unassigns a leaver's tasks.
+- A user in a team of 10,000 members is paged, but there is no search by name.
+- A deleted team cannot be restored through the API.
+- Two handovers at once are not tested. The index stops two leaders, and the loser would get a 409.
+
+### How it is tested
+- Service unit tests (Mockito, real mapper), controller tests with the real security chain, and repository and service tests on PostgreSQL through Testcontainers.
+- `TeamsMigrationTest` migrates a V8 database that has a user and a task to V9 and checks that both are unchanged.
+- Checked by breaking it on purpose:
+  - Promote the new leader before demoting the old one: the database test fails on the one-leader index, and the unit test fails on the call order.
+  - Remove the leader check in `removeMember`: `removeMember_asAMember_isForbidden` fails.
+  - Delete the `CREATE UNIQUE INDEX` line: `aSecondLeader_isRejectedByTheDatabase` fails.
+  - Remove `@SQLRestriction` from `Team`: three tests about a deleted team fail.
+- `OpenApiDocsTest` lists the new endpoints, so an undocumented one fails it.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

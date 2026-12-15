@@ -44,7 +44,9 @@ class OpenApiDocsTest {
             "GET /api/auth/csrf", "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout",
             "GET /api/users/me",
             "GET /api/tasks", "POST /api/tasks", "GET /api/tasks/history",
-            "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "PATCH /api/tasks/{id}/status", "DELETE /api/tasks/{id}");
+            "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "PATCH /api/tasks/{id}/status", "DELETE /api/tasks/{id}",
+            "POST /api/teams", "GET /api/teams", "GET /api/teams/{id}", "DELETE /api/teams/{id}", "GET /api/teams/{id}/members",
+            "DELETE /api/teams/{id}/members/me", "DELETE /api/teams/{id}/members/{userId}", "PUT /api/teams/{id}/leader");
 
     /** The endpoints a person can call without a login: the same ones {@code SecurityConfig} permits. */
     private static final Set<String> PUBLIC = Set.of(
@@ -52,10 +54,11 @@ class OpenApiDocsTest {
             "POST /api/auth/refresh", "POST /api/auth/logout");
 
     /** The endpoints that answer 201. Every other one answers 200, and a change must be made here and in {@code @ApiData}. */
-    private static final Set<String> CREATED = Set.of("POST /api/tasks", "POST /api/auth/register");
+    private static final Set<String> CREATED = Set.of("POST /api/tasks", "POST /api/auth/register", "POST /api/teams");
 
     /** Endpoints whose success response has nothing in {@code data}. */
-    private static final Set<String> NO_DATA = Set.of("GET /api/auth/csrf", "POST /api/auth/logout", "DELETE /api/tasks/{id}");
+    private static final Set<String> NO_DATA = Set.of("GET /api/auth/csrf", "POST /api/auth/logout", "DELETE /api/tasks/{id}",
+            "DELETE /api/teams/{id}", "DELETE /api/teams/{id}/members/me", "DELETE /api/teams/{id}/members/{userId}", "PUT /api/teams/{id}/leader");
 
     @Autowired
     private MockMvc mockMvc;
@@ -136,7 +139,7 @@ class OpenApiDocsTest {
         operations().forEach((name, operation) -> {
             String[] parts = name.split(" ", 2);
             try {
-                MvcResult result = nobody.send(request(HttpMethod.valueOf(parts[0]), parts[1].replace("{id}", UUID.randomUUID().toString()))
+                MvcResult result = nobody.send(request(HttpMethod.valueOf(parts[0]), parts[1].replace("{id}", UUID.randomUUID().toString()).replace("{userId}", UUID.randomUUID().toString()))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"));
                 boolean stoppedForNoLogin = result.getResponse().getStatus() == 401
                         && "Authentication required".equals(JsonPath.read(result.getResponse().getContentAsString(), "$.msg"));
