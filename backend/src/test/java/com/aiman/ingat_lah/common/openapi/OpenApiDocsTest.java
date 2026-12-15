@@ -44,7 +44,7 @@ class OpenApiDocsTest {
             "GET /api/auth/csrf", "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout",
             "GET /api/users/me",
             "GET /api/tasks", "POST /api/tasks", "GET /api/tasks/history",
-            "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "DELETE /api/tasks/{id}");
+            "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "PATCH /api/tasks/{id}/status", "DELETE /api/tasks/{id}");
 
     /** The endpoints a person can call without a login: the same ones {@code SecurityConfig} permits. */
     private static final Set<String> PUBLIC = Set.of(

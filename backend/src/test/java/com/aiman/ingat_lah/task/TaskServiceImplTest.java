@@ -122,6 +122,55 @@ class TaskServiceImplTest {
     }
 
     @Test
+    void changeStatus_movesThroughEveryStatus_andCompletedAtFollows() {
+        Task task = existingTask();
+        givenAccessible(task);
+
+        TaskResponse started = taskService.changeStatus(task.getId(), TaskStatus.IN_PROGRESS, owner.getId());
+        assertThat(started.status()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(started.completedAt()).isNull();
+
+        TaskResponse done = taskService.changeStatus(task.getId(), TaskStatus.DONE, owner.getId());
+        assertThat(done.status()).isEqualTo(TaskStatus.DONE);
+        assertThat(done.completedAt()).isNotNull();
+
+        TaskResponse reopened = taskService.changeStatus(task.getId(), TaskStatus.IN_PROGRESS, owner.getId());
+        assertThat(reopened.status()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(reopened.completedAt()).isNull();
+
+        TaskResponse backToTodo = taskService.changeStatus(task.getId(), TaskStatus.TODO, owner.getId());
+        assertThat(backToTodo.status()).isEqualTo(TaskStatus.TODO);
+    }
+
+    @Test
+    void changeStatus_toTheStatusItAlreadyHas_changesNothing() {
+        Task task = existingTask();
+        task.changeStatus(TaskStatus.IN_PROGRESS, Instant.parse("2026-12-01T10:00:00Z"));
+        givenAccessible(task);
+
+        TaskResponse response = taskService.changeStatus(task.getId(), TaskStatus.IN_PROGRESS, owner.getId());
+
+        assertThat(response.status()).isEqualTo(TaskStatus.IN_PROGRESS);
+        verify(taskRepository, never()).flush();
+    }
+
+    @Test
+    void changeStatus_leavesEveryOtherFieldAlone() {
+        Task task = existingTask();
+        task.setDescription("Keep this");
+        task.setPriority(TaskPriority.HIGH);
+        task.setDueDate(LocalDate.parse("2026-12-31"));
+        givenAccessible(task);
+
+        TaskResponse response = taskService.changeStatus(task.getId(), TaskStatus.DONE, owner.getId());
+
+        assertThat(response.title()).isEqualTo("Existing");
+        assertThat(response.description()).isEqualTo("Keep this");
+        assertThat(response.priority()).isEqualTo(TaskPriority.HIGH);
+        assertThat(response.dueDate()).isEqualTo(LocalDate.parse("2026-12-31"));
+    }
+
+    @Test
     void delete_softDeletesTheTask() {
         Task task = existingTask();
         givenAccessible(task);
@@ -142,6 +191,8 @@ class TaskServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Task not found");
         assertThatThrownBy(() -> taskService.update(taskId, update(TaskStatus.DONE), otherUserId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> taskService.changeStatus(taskId, TaskStatus.DONE, otherUserId))
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> taskService.complete(taskId, otherUserId))
                 .isInstanceOf(ResourceNotFoundException.class);

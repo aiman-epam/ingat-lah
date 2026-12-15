@@ -337,6 +337,64 @@ class TaskControllerTest {
     }
 
     @Test
+    void changeStatus_returns200WithTheTask() throws Exception {
+        when(taskService.changeStatus(taskId, TaskStatus.IN_PROGRESS, userId)).thenReturn(taskResponse(TaskStatus.IN_PROGRESS));
+
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "IN_PROGRESS"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value(true))
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
+    }
+
+    @Test
+    void changeStatus_withoutAStatus_returns400WithAFieldError() throws Exception {
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.data.status").value("must not be null"));
+        verify(taskService, never()).changeStatus(any(), any(), any());
+    }
+
+    @Test
+    void changeStatus_withAnUnknownStatus_returns400WithTheAllowedValues() throws Exception {
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "WRONG"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.status").value("must be one of [TODO, IN_PROGRESS, DONE]"));
+        verify(taskService, never()).changeStatus(any(), any(), any());
+    }
+
+    @Test
+    void changeStatus_withoutAToken_returns401() throws Exception {
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "DONE"}
+                                """))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void changeStatus_withoutTheCsrfHeader_returns403() throws Exception {
+        mockMvc.perform(patch("/api/tasks/{id}/status", taskId).cookie(accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status": "DONE"}
+                                """))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
     void delete_returns200WithoutData() throws Exception {
         mockMvc.perform(delete("/api/tasks/{id}", taskId).cookie(accessToken).with(csrf()))
                 .andExpect(status().isOk())
