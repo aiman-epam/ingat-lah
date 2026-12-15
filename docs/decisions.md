@@ -926,6 +926,43 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 - Two requests that change the same task's status at the same moment are last-write-wins. `@Version` on tasks (the next backend step) will detect that.
 - `PUT /api/tasks/{id}` can still change the status, and must get the same history hook when teams arrive.
 
+## Optimistic locking on tasks (BE 2.2, #58)
+
+### What we built
+- Migration V7: `tasks.version BIGINT NOT NULL DEFAULT 0`, and `@Version` on `Task`. Every change to a task adds 1.
+- `TaskResponse` now has `version`. `PUT /api/tasks/{id}` needs `version` in the body (a missing one is a 400). If it is not the task's current version, the answer is 409 and nothing is written.
+- If two requests still race past that check, Hibernate's own version check fails the later write, and `GlobalExceptionHandler` turns `ObjectOptimisticLockingFailureException` into the same 409.
+- `PATCH /status`, `PATCH /complete` and `DELETE` take no version. They are still protected against a truly concurrent write by `@Version`.
+- The 409 for a stale edit says "Reload it and try again". It never shows the entity or its id.
+- 9 new tests, 167 in total. Four existing tests changed because `PUT` now needs a `version`, and the "stale edit does not undelete" test now expects the edit to fail.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Does the client send the version? | Yes, on `PUT` only | The real risk is a stale screen: someone opens a task, a teammate edits it, and the first person saves the old copy over it. Only a version from the client catches that. A team board makes it likely | Server-only `@Version`: it catches only two requests that overlap in time, not a stale screen |
+| Body field or `If-Match` header | A `version` field in the body | The API already uses one JSON envelope, Swagger and Angular forms handle a body field easily, and the 409 keeps the same error shape | `ETag` and `If-Match` (412): more standard HTTP, but headers are harder to show in Swagger and to test |
+| Status, complete and delete | No version | They send one field, so there is no stale copy to overwrite. Requiring a version would make a Start click fail whenever the card changed elsewhere | A version on every write: safer on paper, worse for the user |
+| Explicit check plus `@Version` | Both | The explicit compare gives the stale-screen 409 with a clear message. `@Version` closes the gap between the compare and the commit | Setting the client's version on the entity and letting Hibernate compare: one fewer line, but the failure then only shows at flush time |
+| Delete versus edit | A delete bumps the version, so an edit loaded before it fails | `@DynamicUpdate` only stopped the edit from undeleting the task. Now the edit is rejected as well | None |
+
+### Review findings (medium)
+- **Fixed:** `@SQLDelete` had one placeholder, but a versioned entity binds the id and the version, so an accidental `repository.delete()` failed. The SQL now ends `WHERE id = ? AND version = ?` and adds 1 to `version`. Test: `anAccidentalRepositoryDelete_stillSoftDeletesAVersionedTask` (it failed with "column index is out of range" before the fix).
+- **Fixed:** the global 409 message said "The task", but other entities will get a `@Version` with teams. It now says "It was changed at the same time".
+
+### Known limits
+- `PUT` now requires `version`. That breaks any client that does not send it. No client exists yet (the frontend is not built).
+- A status change that races a `PUT` can fail with the generic 409 message, and the client must reload.
+- Rolling back: the previous app version can run on the V7 schema, because the column has a default. It would not bump `version`, so do not mix old and new instances.
+
+### How it is tested
+- Service: a stale version is rejected and changes nothing.
+- Controller: a missing version is a 400, and a conflict is a 409 in the `ResponseUtil` shape.
+- Exception handler: a lost lock race is a 409 and shows no entity details.
+- Real PostgreSQL: two edits from the same version (the second fails and the first survives), every change adds 1, and an edit saved after a delete now fails and the task stays deleted.
+- Main flow: edit with version 0 gives 200 and version 1, a second edit with version 0 gives 409, and the first edit is kept.
+- Migration: tasks that exist before V7 start at version 0 and keep their data.
+- **Checked by breaking each rule on purpose** (four breaks, all caught): no version compare in the service, no `@Version` on the entity, no handler for the lock failure, and the column without a default.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

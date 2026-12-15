@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `76ba6c8`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `ad45cb6`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6 and the credentials split (#26) are merged** (158 tests pass in CI on `main`).
+**Backend: slices 1 to 6 and the credentials split (#26) are merged** (158 tests pass in CI on `main`, 167 on the open PR #66 for BE 2.2).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -21,7 +21,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete`, `PATCH /api/tasks/{id}/status` | Owner only, soft delete |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
 
-**Migrations:** V1 to V6 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes).
+**Migrations:** V1 to V6 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes). V7 (`tasks.version`) is on the BE 2.2 branch.
 
 **Not built yet:**
 - Teams (#8)
@@ -37,9 +37,9 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard).
 
-**Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
+**Open PRs:** #66 (BE 2.2, optimistic locking, closes #58) and #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** nothing. No slice is half done. The next task is #58 (BE 2.2), the first line under "Remaining slices".
+**In progress:** BE 2.2 (#58) is built, reviewed (`medium`, both findings fixed, report posted on #66) and all four checks on #66 pass. It waits only for the owner to merge it. After the merge, mark it done here, set the `main` commit and the test count (167), and remove the branch. `PUT /api/tasks/{id}` now needs `version` in the body, and every task response has it. The next task is #59 (BE 2.3).
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -104,7 +104,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 The owner approved this order on 2026-12-15. The first open line is the next task. BE 2.1 (#13) is the tracker for 2.2 to 2.7, not a slice.
 
-1. #58 BE 2.2: Add optimistic locking to tasks (OPEN)
+1. #58 BE 2.2: Add optimistic locking to tasks (PR #66 open, reviewed, checks green, waits for merge)
 2. #59 BE 2.3: Make email uniqueness case-insensitive (OPEN)
 3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design session and ADR first)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)

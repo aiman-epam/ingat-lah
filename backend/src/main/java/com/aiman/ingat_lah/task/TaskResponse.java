@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public record TaskResponse(
         @Schema(example = "0198a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b") UUID id,
+        @Schema(description = "Changes by 1 on every edit. Send it back on PUT", example = "3") long version,
         @Schema(example = "Write the project report") String title,
         @Schema(example = "Cover slices 1 to 6 and the CI setup") String description,
         @Schema(example = "TODO") TaskStatus status,

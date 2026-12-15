@@ -312,10 +312,11 @@ class TaskSearchTest {
     void updatingATaskToDone_addsItToTheHistory_andMovingItBackTakesItOut() {
         Task open = task(me, "reopened", TaskStatus.TODO, TaskPriority.LOW, null);
 
-        taskService.update(open.getId(), new UpdateTaskRequest("reopened", null, TaskStatus.DONE, TaskPriority.LOW, null), me.getId());
+        TaskResponse done = taskService.update(open.getId(),
+                new UpdateTaskRequest(0L, "reopened", null, TaskStatus.DONE, TaskPriority.LOW, null), me.getId());
         assertThat(titles(history(PageRequest.of(0, 20)))).containsExactly("reopened");
 
-        taskService.update(open.getId(), new UpdateTaskRequest("reopened", null, TaskStatus.IN_PROGRESS, TaskPriority.LOW, null), me.getId());
+        taskService.update(open.getId(), new UpdateTaskRequest(done.version(), "reopened", null, TaskStatus.IN_PROGRESS, TaskPriority.LOW, null), me.getId());
         assertThat(history(PageRequest.of(0, 20)).content()).isEmpty();
     }
 

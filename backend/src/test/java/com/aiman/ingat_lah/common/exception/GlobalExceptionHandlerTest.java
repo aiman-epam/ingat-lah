@@ -9,6 +9,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.web.servlet.MockMvc;
@@ -51,6 +52,15 @@ class GlobalExceptionHandlerTest {
         expectError("conflict", 409, "Already exists");
         expectError("bad-request", 400, "Bad sort field");
         expectError("unauthorized", 401, "Invalid refresh token");
+    }
+
+    @Test
+    void aLostOptimisticLockRace_returns409_withoutTheEntityDetails() throws Exception {
+        mockMvc.perform(get("/test/optimistic-lock"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.msg").value("It was changed at the same time. Reload it and try again"))
+                .andExpect(content().string(not(containsString("secret-entity"))));
     }
 
     @Test
@@ -128,6 +138,7 @@ class GlobalExceptionHandlerTest {
                 case "bad-request" -> throw new BadRequestException("Bad sort field");
                 case "unauthorized" -> throw new UnauthorizedException("Invalid refresh token");
                 case "bad-credentials" -> throw new BadCredentialsException("bad");
+                case "optimistic-lock" -> throw new ObjectOptimisticLockingFailureException("secret-entity", 1L);
                 case "access-denied" -> throw new AccessDeniedException("denied");
                 case "unique-violation" -> throw new DataIntegrityViolationException("could not execute statement",
                         new SQLException("Key (email)=(alice@example.com) already exists.", "23505"));

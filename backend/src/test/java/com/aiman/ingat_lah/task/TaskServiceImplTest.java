@@ -1,5 +1,6 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.common.exception.ConflictException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
@@ -74,7 +75,7 @@ class TaskServiceImplTest {
         givenAccessible(task);
 
         TaskResponse response = taskService.update(task.getId(),
-                new UpdateTaskRequest("New title", null, TaskStatus.IN_PROGRESS, TaskPriority.LOW, null),
+                new UpdateTaskRequest(0L, "New title", null, TaskStatus.IN_PROGRESS, TaskPriority.LOW, null),
                 owner.getId());
 
         assertThat(response.title()).isEqualTo("New title");
@@ -82,6 +83,20 @@ class TaskServiceImplTest {
         assertThat(response.dueDate()).isNull();
         assertThat(response.status()).isEqualTo(TaskStatus.IN_PROGRESS);
         assertThat(response.priority()).isEqualTo(TaskPriority.LOW);
+    }
+
+    @Test
+    void update_fromAStaleVersion_isRejectedAndChangesNothing() {
+        Task task = existingTask();
+        givenAccessible(task);
+        UpdateTaskRequest stale = new UpdateTaskRequest(task.getVersion() - 1, "Overwrite", null,
+                TaskStatus.DONE, TaskPriority.HIGH, null);
+
+        assertThatThrownBy(() -> taskService.update(task.getId(), stale, owner.getId()))
+                .isInstanceOf(ConflictException.class);
+
+        assertThat(task.getTitle()).isNotEqualTo("Overwrite");
+        assertThat(task.getStatus()).isNotEqualTo(TaskStatus.DONE);
     }
 
     @Test
@@ -213,7 +228,7 @@ class TaskServiceImplTest {
     }
 
     private static UpdateTaskRequest update(TaskStatus status) {
-        return new UpdateTaskRequest("Title", null, status, TaskPriority.MEDIUM, null);
+        return new UpdateTaskRequest(0L, "Title", null, status, TaskPriority.MEDIUM, null);
     }
 
     private static User user(String name) {

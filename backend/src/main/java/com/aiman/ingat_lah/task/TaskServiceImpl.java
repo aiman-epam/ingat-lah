@@ -2,6 +2,7 @@ package com.aiman.ingat_lah.task;
 
 import com.aiman.ingat_lah.common.PageResponse;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
+import com.aiman.ingat_lah.common.exception.ConflictException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.user.User;
@@ -77,6 +78,9 @@ public class TaskServiceImpl implements TaskService {
     @Transactional
     public TaskResponse update(UUID taskId, UpdateTaskRequest request, UUID userId) {
         Task task = findAccessibleTask(taskId, userId);
+        if (request.version() != task.getVersion()) {
+            throw new ConflictException("The task was changed since you loaded it. Reload it and try again");
+        }
 
         taskMapper.applyUpdate(request, task);
         task.changeStatus(request.status(), Instant.now());

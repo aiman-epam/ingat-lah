@@ -9,8 +9,10 @@ import java.time.LocalDate;
 
 /**
  * Full replacement of the editable fields (PUT): a missing {@code description} or {@code dueDate} clears it.
+ * {@code version} must be the one the client last saw, or the update is rejected with 409.
  */
 public record UpdateTaskRequest(
+        @Schema(description = "The version from the last response. A different one means the task changed since (409)", example = "3") @NotNull Long version,
         @Schema(example = "Write the final project report") @NotBlank @Size(max = 200) String title,
         @Schema(description = "Leave it out to clear it", example = "Cover slices 1 to 6 and the CI setup") @Size(max = 2000) String description,
         @Schema(example = "IN_PROGRESS") @NotNull TaskStatus status,
