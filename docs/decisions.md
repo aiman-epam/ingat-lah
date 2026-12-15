@@ -942,4 +942,4 @@ Decisions made in conversation that no slice entry covers. The order of work is 
 | `backend`, `frontend` and `SonarCloud Code Analysis` are required checks. A PR opened before a check was required must merge `main` first | GitHub waits for a check that never ran on that branch (see `docs/issues-faced.md`) |
 | `STATUS.md` is the only progress file, and `CLAUDE.md` holds only what stays true | Each session starts with no memory, so there must be one place to read the state |
 | `docs/issue-backup/` stays on the owner's machine | It holds the old issue bodies, and the issues on GitHub are the source of truth |
-
+| The slice order in `STATUS.md` is the owner's decision. It is never reordered, and a slice that looks blocked or misplaced is raised, not moved | The owner picked the order for reasons a new session cannot see |

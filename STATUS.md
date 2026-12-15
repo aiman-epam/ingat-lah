@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `8e76258`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `76ba6c8`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -39,7 +39,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** nothing is being built. The next task is #58 (BE 2.2), the first line under "Remaining slices".
+**In progress:** nothing. No slice is half done. The next task is #58 (BE 2.2), the first line under "Remaining slices".
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
