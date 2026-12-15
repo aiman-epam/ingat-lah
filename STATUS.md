@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `b340871`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `db51137`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state

@@ -116,9 +116,9 @@ Process
   `docs/decisions/`. Everything else stays in `decisions.md`.
 - Every bug fix comes with a test that fails without it. Check by breaking the fix on purpose and watching it fail.
 - Docs and PR text: short, plain sentences, no marketing tone. Say what is not covered.
-- Before the owner merges a slice PR, run an independent `/code-review` on it. Fix the findings or record why not.
-  Use `/code-review low` by default. Use `medium` only for sensitive or critical PRs: auth and tokens, concurrency,
-  migrations that move data, and anything that touches security. Skip it for docs-only PRs.
+- Before the owner merges a PR that changes code, tests or behaviour, run an independent `/code-review` and fix the findings
+  or record why not. Default `low`; `medium` for auth and tokens, concurrency, data-moving migrations and security. Skip it
+  for docs, CI config, templates and skills when checks cover them, unless a CI change touches permissions, secrets or actions.
 - GitHub settings (rulesets, repo options, branch settings) are changed by the owner by hand. Propose the change
   and the exact steps. Never apply it through the API.
 - If something is unclear, ask before guessing. At the end, list what was built and the decisions to review.
