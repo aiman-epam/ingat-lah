@@ -101,10 +101,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       # Installs exactly what package-lock.json says, and fails if it and package.json disagree.
-      # npm warns that four packages have install scripts it did not run. The build, the tests and the dev server
-      # work without them, so they stay blocked (see docs/decisions.md).
+      # --ignore-scripts: a package's install script is code from the npm registry that would run on this machine.
+      # The four packages that have one are not needed (see docs/decisions.md). npm blocks them by default today,
+      # and the flag keeps it that way whatever npm version setup-node installs.
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Check formatting
         run: npm run format:check
