@@ -386,6 +386,20 @@ Why this one. Pull requests can read `main`'s cache but cannot write to it, so t
 
 Lessons. A cache hit says nothing about what is inside; the line `Cache Size: ~7 MB` was the clue. Two jobs must not share a key unless they put the same things in it. The key only changes when `pom.xml` changes, so a bad entry stays until someone deletes it.
 
+### A new required check blocked every PR opened before it existed
+
+What happened. The `frontend` job merged in #53, and the owner added it to the ruleset as a required check. After that, #55 stayed `BLOCKED` with every check it had shown green. GitHub was waiting for a check called `frontend`. Dependabot's #23 was in the same state.
+
+Why. A pull request runs the workflow file from its own branch, merged with the base. #55 was opened before #53 merged, so its branch had no `frontend` job. The check never ran, so it never reported, and GitHub treats a required check that never reports as one that has not finished.
+
+Fix. Merge `main` into the branch with a normal merge commit (no force-push). That brings the job in and runs the checks again. For #55 it took one merge and a 23 second run, and the PR was mergeable. For a Dependabot PR, comment `@dependabot rebase`.
+
+Why this one. It is the same thing as GitHub's "Update branch" button, and it needs no change to the ruleset.
+
+Other options. Take `frontend` out of the required checks until the old PRs are gone (weakens the gate). Merge with an admin bypass (skips the check we just added).
+
+Lesson. When a new job becomes a required check, every PR opened before it has to pick up `main` first. Merge or update the open ones, or expect them to be blocked.
+
 ## Dependencies and Dependabot
 
 ### JJWT's Jackson module does not fit Spring Boot 4
@@ -453,6 +467,8 @@ Fix. We closed the issue by hand with an explanation. A merged PR also reports `
 What happened. GitHub deletes the head branch after a squash merge. A later push of ours created `chore/backend-ci` again.
 
 Fix. We deleted it and delivered the rename in PR #19. Never push to a branch after its PR has merged.
+
+It happened again on 2026-12-15, on #56. A command chain printed `MERGED` for the PR and carried on to `git push`, which recreated `feat/task-status-endpoint` with a commit that was not on `main`. We deleted the branch and redid the change on a new one. The guard is now in the `finish-slice` skill: check that the PR is still open in the same command as the push, so a merged PR stops the chain.
 
 ### `mvnw.cmd` showed as modified on every fresh checkout
 

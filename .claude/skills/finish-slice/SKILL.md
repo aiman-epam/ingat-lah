@@ -56,7 +56,8 @@ After the parent PR is squash-merged:
 3. If main has an edit your branch does not (someone changed a file in between), resolve that file by hand. A blanket `-X ours` would erase their edit.
 4. After resolving, `git diff --stat origin/main HEAD` should list only this slice's files.
 
-Never push to a branch whose PR has merged: GitHub deletes the head branch, and a push brings it back.
+Never push to a branch whose PR has merged: GitHub deletes the head branch, and a push brings it back. Check in the same command as the push, so a merged PR stops it:
+`[ "$(gh pr view <n> --json state --jq .state)" = OPEN ] && git push origin <branch>`
 
 ## 9. Report, then stop
 Tell the user: the branch, the commits, the PR link, which decisions to review, what was left on purpose, and what the tests do not cover. The owner merges. Never merge into `main` yourself.
