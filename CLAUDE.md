@@ -125,6 +125,8 @@ Tests
 - No tests for plain getters or mappers.
 
 Process
+- The slice order in `STATUS.md` is a decision made by the owner. Never reorder it. If a slice looks blocked or wrongly placed,
+  say so and ask.
 - Work in slices, one GitHub issue per slice, written with the `github-issues` skill. Finish one slice, then stop for review.
 - Each slice adds an entry to `docs/decisions.md` with what was built, why, and the alternatives considered.
 - A decision that spans slices or is hard to undo (data model, security, branch policy) also gets an ADR in

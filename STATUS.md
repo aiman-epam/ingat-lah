@@ -100,14 +100,32 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **CodeQL:** not decided.
 - **Teams (#8):** needs a design discussion before any code.
 
-## Next step
+## Remaining slices (in build order)
 
-The order the owner approved on 2026-12-15 (the first two steps are done):
-1. BE 2.2 and BE 2.3 (#58, #59): `@Version` on tasks and a `lower(email)` unique index. Teams need both.
-2. BE 7.0, teams (#8): a design session and an ADR first. Draft split: BE 7.0 teams and members, BE 7.1 invite links,
-   BE 7.2 assignment and `task_history`, BE 7.3 the shared board. The issues are written after the design session.
-3. FE 1.0 to FE 8.0 (#42, #44 to #50), built against the final API. The board is a kanban like Jira: cards in status
-   columns, dragged to change status, sorted by priority or due date (no stored order inside a column). Assigning a card is
-   FE 8.0 and needs teams. FE 4.0 and FE 5.0 are reworded for the board when they are taken up.
-4. BE 2.4, 2.6 and 2.7 (#60, #62, #63), before anything is public. BE 2.5 (#61) goes with whichever slice first deletes users.
-5. CD 1.0, deployment to DigitalOcean (#18), last.
+The owner approved this order on 2026-12-15. The first open line is the next task. BE 2.1 (#13) is the tracker for 2.2 to 2.7, not a slice.
+
+1. #58 BE 2.2: Add optimistic locking to tasks (OPEN)
+2. #59 BE 2.3: Make email uniqueness case-insensitive (OPEN)
+3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design session and ADR first)
+4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
+5. #44 FE 2.0: Add app shell and API client (OPEN)
+6. #45 FE 3.0: Add register, login and logout pages (OPEN)
+7. #46 FE 4.0: Add the task list with filters, sort and paging (OPEN)
+8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
+9. #48 FE 6.0: Add the history page (OPEN)
+10. #49 FE 7.0: Add responsive polish and end-to-end tests (OPEN)
+11. #50 FE 8.0: Add the teams screens (OPEN, blocked by #8)
+12. #60 BE 2.4: Add rate limiting to login and register (OPEN)
+13. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
+14. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
+15. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
+
+Not placed: #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It goes with whichever slice first deletes users.
+Not settled by the owner: the order inside the frontend block (it follows the issue numbers), and the order of lines 12 to 14.
+
+Notes:
+- **BE 7.0 draft split** (the issues are written after the design session): BE 7.0 teams and members, BE 7.1 invite links,
+  BE 7.2 assignment and `task_history`, BE 7.3 the shared board.
+- **The board** is a kanban like Jira: cards in status columns, dragged to change status, sorted by priority or due date
+  (no stored order inside a column). Assigning a card is FE 8.0 and needs teams. FE 4.0 and FE 5.0 are reworded for the board
+  when they are taken up.
