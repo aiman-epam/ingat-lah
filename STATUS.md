@@ -39,7 +39,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #66 (BE 2.2, optimistic locking, closes #58) and #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** BE 2.2 (#58) is built and waits for review and merge. `PUT /api/tasks/{id}` now needs `version` in the body, and every task response has it. The next task is #59 (BE 2.3).
+**In progress:** BE 2.2 (#58) is built, reviewed (`medium`, both findings fixed, report posted on #66) and all four checks on #66 pass. It waits only for the owner to merge it. After the merge, mark it done here, set the `main` commit and the test count (167), and remove the branch. `PUT /api/tasks/{id}` now needs `version` in the body, and every task response has it. The next task is #59 (BE 2.3).
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -104,7 +104,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 The owner approved this order on 2026-12-15. The first open line is the next task. BE 2.1 (#13) is the tracker for 2.2 to 2.7, not a slice.
 
-1. #58 BE 2.2: Add optimistic locking to tasks (PR open, waits for review)
+1. #58 BE 2.2: Add optimistic locking to tasks (PR #66 open, reviewed, checks green, waits for merge)
 2. #59 BE 2.3: Make email uniqueness case-insensitive (OPEN)
 3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design session and ADR first)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
