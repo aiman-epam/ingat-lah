@@ -21,6 +21,7 @@ import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Soft-deleted: {@link SQLRestriction} hides rows with {@code deleted_at} set from every query, including
@@ -74,9 +75,17 @@ public class Task extends BaseEntity {
     @JoinColumn(name = "owner_id", nullable = false, updatable = false)
     private User owner;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "assignee_id", nullable = false)
+    /** Null when the assignee left the team. A personal task always has its owner here. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assignee_id")
     private User assignee;
+
+    /**
+     * The team that shares this task, or null for a personal task. Set when the task is created and never changed.
+     * A plain id and not a relation: the foreign key is in the database, and membership is checked by the service.
+     */
+    @Column(name = "team_id", updatable = false)
+    private UUID teamId;
 
     /**
      * Read-only sort keys. The enums are stored as text, so sorting by the column gives HIGH, LOW, MEDIUM

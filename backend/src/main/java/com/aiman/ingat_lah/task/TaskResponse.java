@@ -15,8 +15,9 @@ public record TaskResponse(
         @Schema(example = "TODO") TaskStatus status,
         @Schema(example = "HIGH") TaskPriority priority,
         @Schema(description = "A date, no time", example = "2026-12-31") LocalDate dueDate,
+        @Schema(description = "The team that shares this task. Empty for a personal task", example = "0198a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b") UUID teamId,
         UserSummary owner,
-        @Schema(description = "Always the owner, until teams exist") UserSummary assignee,
+        @Schema(description = "The owner for a personal task. In a team task: a member, or empty after the assignee left the team") UserSummary assignee,
         @Schema(description = "Set when the status becomes DONE, empty otherwise", example = "2026-12-14T08:30:00Z") Instant completedAt,
         @Schema(example = "2026-12-10T02:15:00Z") Instant createdAt,
         @Schema(example = "2026-12-14T08:30:00Z") Instant updatedAt

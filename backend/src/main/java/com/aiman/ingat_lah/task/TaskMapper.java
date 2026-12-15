@@ -28,5 +28,6 @@ public interface TaskMapper {
     /** Nulls are copied: PUT replaces the fields, so a missing description or due date clears it. */
     @Mapping(target = "owner", ignore = true)
     @Mapping(target = "assignee", ignore = true)
+    @Mapping(target = "teamId", ignore = true)
     void applyUpdate(UpdateTaskRequest request, @MappingTarget Task task);
 }

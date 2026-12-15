@@ -381,7 +381,7 @@ class TaskSearchTest {
     }
 
     private PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, Pageable pageable) {
-        return taskService.search(status, priority, pageable, me.getId());
+        return taskService.search(status, priority, null, pageable, me.getId());
     }
 
     private static Pageable sorted(String field, Sort.Direction direction) {

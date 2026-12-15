@@ -26,8 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** The owner is always the authenticated user, never a value from the request. */
-@Tag(name = "Tasks", description = "My tasks. Only the owner can see or change a task.")
+/** The owner and the current user are always the authenticated user, never a value from the request. */
+@Tag(name = "Tasks", description = "My personal tasks and the tasks of my teams. A personal task is for its owner only. A team task is for every member of the team.")
 @RestController
 @RequestMapping("/api/tasks")
 @RequiredArgsConstructor
@@ -41,24 +41,25 @@ public class TaskController {
      * Examples: {@code ?status=TODO&priority=HIGH&page=0&size=20&sort=dueDate,asc}. Pages count from 0, the default
      * is 20 tasks (newest first, decided in {@code TaskSortPolicy}), and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
      */
-    @Operation(summary = "List my tasks", description = "Filter by status and priority, sort, and page. Newest first unless `sort` says otherwise.")
+    @Operation(summary = "List my tasks", description = "My personal tasks and the tasks of my teams. Filter by status, priority and team (`teamId`, a team that is not mine gives an empty page), sort, and page. Newest first unless `sort` says otherwise.")
     @ApiData(value = TaskResponse.class, page = true)
     @GetMapping
     public ResponseEntity<ResponseUtil> search(
             @RequestParam(required = false) TaskStatus status,
             @RequestParam(required = false) TaskPriority priority,
+            @RequestParam(required = false) UUID teamId,
             @ParameterObject @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
             @AuthenticationPrincipal AuthUser currentUser
     ) {
         return ResponseEntity.ok(ResponseUtil.success(
-                taskService.search(status, priority, pageable, currentUser.id())));
+                taskService.search(status, priority, teamId, pageable, currentUser.id())));
     }
 
     /**
      * The finished tasks, most recently finished first. Paging and {@code sort} work as on the list, for example
      * {@code ?sort=title,asc&page=0&size=20}. A literal path, so it is never read as a task id.
      */
-    @Operation(summary = "List my finished tasks", description = "Tasks with status DONE, last finished first. Same paging and sorting as the list.")
+    @Operation(summary = "List my finished tasks", description = "My personal tasks with status DONE, last finished first. Team tasks are followed on the team board. Same paging and sorting as the list.")
     @ApiData(value = TaskResponse.class, page = true)
     @GetMapping("/history")
     public ResponseEntity<ResponseUtil> history(
@@ -121,7 +122,18 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.changeStatus(id, request.status(), currentUser.id())));
     }
 
-    @Operation(summary = "Delete a task", description = "A soft delete: the task disappears from every list and from the history.")
+    @Operation(summary = "Assign a task", description = "A team task: to its owner or any current member of the team (400 otherwise). A personal task: only to its owner. Assigning the current assignee changes nothing.")
+    @ApiData(TaskResponse.class)
+    @PutMapping("/{id}/assignee")
+    public ResponseEntity<ResponseUtil> assign(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateAssigneeRequest request,
+            @AuthenticationPrincipal AuthUser currentUser
+    ) {
+        return ResponseEntity.ok(ResponseUtil.success(taskService.assign(id, request.assigneeId(), currentUser.id())));
+    }
+
+    @Operation(summary = "Delete a task", description = "A soft delete: the task disappears from every list and from the history. A team task can only be deleted by its owner or the team leader (403 for other members).")
     @ApiData
     @DeleteMapping("/{id}")
     public ResponseEntity<ResponseUtil> delete(

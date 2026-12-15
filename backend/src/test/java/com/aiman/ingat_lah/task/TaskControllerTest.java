@@ -3,6 +3,7 @@ package com.aiman.ingat_lah.task;
 import com.aiman.ingat_lah.common.PageResponse;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
 import com.aiman.ingat_lah.security.WebMvcSecurityTestConfig;
@@ -29,6 +30,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -69,7 +71,7 @@ class TaskControllerTest {
 
     @Test
     void search_returnsAPageInTheResponseUtilShape() throws Exception {
-        when(taskService.search(any(), any(), any(), eq(userId)))
+        when(taskService.search(any(), any(), any(), any(), eq(userId)))
                 .thenReturn(new PageResponse<>(List.of(taskResponse(TaskStatus.TODO)), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/tasks").cookie(accessToken))
@@ -84,12 +86,12 @@ class TaskControllerTest {
 
     @Test
     void search_withoutParameters_asksForTheFirstTwenty_andLeavesTheDefaultSortToTheService() throws Exception {
-        when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+        when(taskService.search(any(), any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/tasks").cookie(accessToken)).andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(taskService).search(eq(null), eq(null), pageable.capture(), eq(userId));
+        verify(taskService).search(eq(null), eq(null), eq(null), pageable.capture(), eq(userId));
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
         assertThat(pageable.getValue().getSort().isUnsorted()).isTrue();
@@ -97,7 +99,7 @@ class TaskControllerTest {
 
     @Test
     void search_passesTheFiltersPageAndSortToTheService() throws Exception {
-        when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 2, 5, 0, 0));
+        when(taskService.search(any(), any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 2, 5, 0, 0));
 
         mockMvc.perform(get("/api/tasks").cookie(accessToken)
                         .param("status", "TODO").param("priority", "HIGH")
@@ -105,7 +107,7 @@ class TaskControllerTest {
                 .andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(taskService).search(eq(TaskStatus.TODO), eq(TaskPriority.HIGH), pageable.capture(), eq(userId));
+        verify(taskService).search(eq(TaskStatus.TODO), eq(TaskPriority.HIGH), eq(null), pageable.capture(), eq(userId));
         assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
         assertThat(pageable.getValue().getPageSize()).isEqualTo(5);
         assertThat(pageable.getValue().getSort()).containsExactly(Sort.Order.asc("dueDate"));
@@ -113,12 +115,12 @@ class TaskControllerTest {
 
     @Test
     void search_capsThePageSizeAt100() throws Exception {
-        when(taskService.search(any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 100, 0, 0));
+        when(taskService.search(any(), any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 100, 0, 0));
 
         mockMvc.perform(get("/api/tasks").cookie(accessToken).param("size", "100000")).andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(taskService).search(any(), any(), pageable.capture(), eq(userId));
+        verify(taskService).search(any(), any(), eq(null), pageable.capture(), eq(userId));
         assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
     }
 
@@ -134,7 +136,7 @@ class TaskControllerTest {
 
     @Test
     void search_withASortFieldThatIsNotAllowed_returns400() throws Exception {
-        when(taskService.search(any(), any(), any(), eq(userId)))
+        when(taskService.search(any(), any(), any(), any(), eq(userId)))
                 .thenThrow(new BadRequestException("Cannot sort by 'password'. Allowed: [createdAt, dueDate]"));
 
         mockMvc.perform(get("/api/tasks").cookie(accessToken).param("sort", "password,asc"))
@@ -449,10 +451,72 @@ class TaskControllerTest {
         verifyNoInteractions(taskService);
     }
 
+    @Test
+    void assign_returnsTheTask() throws Exception {
+        UUID assignee = UUID.randomUUID();
+        when(taskService.assign(taskId, assignee, userId)).thenReturn(taskResponse(TaskStatus.TODO));
+
+        mockMvc.perform(put("/api/tasks/{id}/assignee", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assigneeId\": \"" + assignee + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(taskId.toString()));
+    }
+
+    @Test
+    void assign_withoutAnAssignee_returns400() throws Exception {
+        mockMvc.perform(put("/api/tasks/{id}/assignee", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.assigneeId").exists());
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void assign_toSomeoneOutsideTheTeam_returns400() throws Exception {
+        UUID outsider = UUID.randomUUID();
+        when(taskService.assign(taskId, outsider, userId)).thenThrow(new BadRequestException("The assignee must be a member of the team"));
+
+        mockMvc.perform(put("/api/tasks/{id}/assignee", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assigneeId\": \"" + outsider + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.msg").value("The assignee must be a member of the team"));
+    }
+
+    @Test
+    void delete_ofATeamTaskByAMemberWhoIsNotTheOwnerOrLeader_returns403() throws Exception {
+        doThrow(new ForbiddenException("Only the task owner or the team leader can delete a team task"))
+                .when(taskService).delete(taskId, userId);
+
+        mockMvc.perform(delete("/api/tasks/{id}", taskId).cookie(accessToken).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.result").value(false));
+    }
+
+    @Test
+    void search_passesTheTeamIdToTheService() throws Exception {
+        UUID teamId = UUID.randomUUID();
+        when(taskService.search(any(), any(), any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/tasks").cookie(accessToken).param("teamId", teamId.toString()))
+                .andExpect(status().isOk());
+
+        verify(taskService).search(eq(null), eq(null), eq(teamId), any(Pageable.class), eq(userId));
+    }
+
+    @Test
+    void assign_withoutAToken_returns401() throws Exception {
+        mockMvc.perform(put("/api/tasks/{id}/assignee", taskId).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assigneeId\": \"" + UUID.randomUUID() + "\"}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(taskService);
+    }
+
     private TaskResponse taskResponse(TaskStatus status) {
         UserSummary me = new UserSummary(userId, "Aiman");
         Instant now = Instant.now();
-        return new TaskResponse(taskId, 0L, "Buy milk", null, status, TaskPriority.MEDIUM, null,
+        return new TaskResponse(taskId, 0L, "Buy milk", null, status, TaskPriority.MEDIUM, null, null,
                 me, me, status == TaskStatus.DONE ? now : null, now, now);
     }
 }

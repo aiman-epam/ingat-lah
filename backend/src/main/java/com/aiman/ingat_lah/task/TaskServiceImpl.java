@@ -3,8 +3,11 @@ package com.aiman.ingat_lah.task;
 import com.aiman.ingat_lah.common.PageResponse;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
+import com.aiman.ingat_lah.team.TeamMember;
+import com.aiman.ingat_lah.team.TeamMemberRepository;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,9 +29,11 @@ import java.util.function.UnaryOperator;
 public class TaskServiceImpl implements TaskService {
 
     private static final String TASK_NOT_FOUND_MSG = "Task not found";
+    private static final String TEAM_NOT_FOUND_MSG = "Team not found";
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
+    private final TeamMemberRepository memberRepository;
     private final TaskMapper taskMapper;
 
     @Override
@@ -36,6 +41,11 @@ public class TaskServiceImpl implements TaskService {
     public TaskResponse create(CreateTaskRequest request, UUID userId) {
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new UnauthorizedException("User no longer exists"));
+
+        if (request.teamId() != null) {
+            memberRepository.findMembership(request.teamId(), userId)
+                    .orElseThrow(() -> new ResourceNotFoundException(TEAM_NOT_FOUND_MSG));
+        }
 
         Task task = new Task();
         taskMapper.applyCreate(request, task);
@@ -50,9 +60,10 @@ public class TaskServiceImpl implements TaskService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> search(
-            TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId
+            TaskStatus status, TaskPriority priority, UUID teamId, Pageable pageable, UUID userId
     ) {
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
+                .and(TaskSpecifications.inTeam(teamId))
                 .and(TaskSpecifications.hasStatus(status))
                 .and(TaskSpecifications.hasPriority(priority));
 
@@ -63,6 +74,7 @@ public class TaskServiceImpl implements TaskService {
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> history(Pageable pageable, UUID userId) {
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
+                .and(TaskSpecifications.isPersonal())
                 .and(TaskSpecifications.hasStatus(TaskStatus.DONE));
 
         return page(specification, pageable, TaskSortPolicy::toHistoryEntitySort);
@@ -107,6 +119,22 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional
+    public TaskResponse assign(UUID taskId, UUID assigneeId, UUID userId) {
+        Task task = findAccessibleTask(taskId, userId);
+        if (task.getAssignee() != null && task.getAssignee().getId().equals(assigneeId)) {
+            return taskMapper.toResponse(task);
+        }
+
+        User assignee = findAssignee(task, assigneeId);
+        task.setAssignee(assignee);
+        taskRepository.flush();
+
+        log.info("User {} assigned task {} to {}", userId, taskId, assigneeId);
+        return taskMapper.toResponse(task);
+    }
+
+    @Override
+    @Transactional
     public TaskResponse complete(UUID taskId, UUID userId) {
         return changeStatus(taskId, TaskStatus.DONE, userId);
     }
@@ -115,6 +143,7 @@ public class TaskServiceImpl implements TaskService {
     @Transactional
     public void delete(UUID taskId, UUID userId) {
         Task task = findAccessibleTask(taskId, userId);
+        requireMayDelete(task, userId);
 
         task.markDeleted(Instant.now());
 
@@ -135,13 +164,40 @@ public class TaskServiceImpl implements TaskService {
     }
 
     /**
-     * The single access check for tasks. Personal mode: only the owner. When teams arrive, this is the one
-     * place that changes (e.g. "owner, or member of the task's team").
+     * The single access check for tasks: the same rule as the list ({@link TaskSpecifications#visibleTo}). A personal task is
+     * for its owner, a team task for every current member of its team.
      * <p>
      * Not found, not yours, and deleted all give the same 404, so callers cannot probe which task ids exist.
      */
     private Task findAccessibleTask(UUID taskId, UUID userId) {
-        return taskRepository.findByIdAndOwnerId(taskId, userId)
+        return taskRepository.findOne(TaskSpecifications.visibleTo(userId).and(TaskSpecifications.hasId(taskId)))
                 .orElseThrow(() -> new ResourceNotFoundException(TASK_NOT_FOUND_MSG));
+    }
+
+    /**
+     * Any member can change a team task, but only its owner or the team leader can delete it. This is a 403 and not a 404,
+     * because the member can already see the task.
+     */
+    private void requireMayDelete(Task task, UUID userId) {
+        if (task.getTeamId() == null || task.getOwner().getId().equals(userId)) {
+            return;
+        }
+        boolean leader = memberRepository.findMembership(task.getTeamId(), userId).map(TeamMember::isLeader).orElse(false);
+        if (!leader) {
+            throw new ForbiddenException("Only the task owner or the team leader can delete a team task");
+        }
+    }
+
+    /** A team task: its owner or a current member. A personal task: its owner. Anything else is a 400. */
+    private User findAssignee(Task task, UUID assigneeId) {
+        if (assigneeId.equals(task.getOwner().getId())) {
+            return task.getOwner();
+        }
+        if (task.getTeamId() == null) {
+            throw new BadRequestException("A personal task is always assigned to its owner");
+        }
+        return memberRepository.findMembership(task.getTeamId(), assigneeId)
+                .map(TeamMember::getUser)
+                .orElseThrow(() -> new BadRequestException("The assignee must be a member of the team"));
     }
 }

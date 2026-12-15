@@ -44,7 +44,7 @@ class OpenApiDocsTest {
             "GET /api/auth/csrf", "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/refresh", "POST /api/auth/logout",
             "GET /api/users/me",
             "GET /api/tasks", "POST /api/tasks", "GET /api/tasks/history",
-            "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "PATCH /api/tasks/{id}/status", "DELETE /api/tasks/{id}",
+            "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "PATCH /api/tasks/{id}/status", "PUT /api/tasks/{id}/assignee", "DELETE /api/tasks/{id}",
             "POST /api/teams", "GET /api/teams", "GET /api/teams/{id}", "DELETE /api/teams/{id}", "GET /api/teams/{id}/members",
             "DELETE /api/teams/{id}/members/me", "DELETE /api/teams/{id}/members/{userId}", "PUT /api/teams/{id}/leader",
             "POST /api/teams/{id}/invite", "DELETE /api/teams/{id}/invite", "POST /api/teams/join");

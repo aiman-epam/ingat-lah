@@ -14,14 +14,15 @@ public interface TaskService {
     TaskResponse create(CreateTaskRequest request, UUID userId);
 
     /**
-     * The user's tasks, filtered, sorted and paged. A null filter means "any". Sorting is limited to the fields in
+     * The tasks the user can see (their personal tasks and the tasks of their teams), filtered, sorted and paged. A null
+     * filter means "any". A team the user does not belong to gives an empty page. Sorting is limited to the fields in
      * {@link TaskSortPolicy}; anything else is a {@link com.aiman.ingat_lah.common.exception.BadRequestException}.
      */
-    PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, Pageable pageable, UUID userId);
+    PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, UUID teamId, Pageable pageable, UUID userId);
 
     /**
-     * The user's finished tasks (status DONE), most recently finished first unless the client sorts. Same paging and sort
-     * rules as {@link #search}. A task that is reopened or deleted is not in it.
+     * The user's finished personal tasks (status DONE), most recently finished first unless the client sorts. Same paging
+     * and sort rules as {@link #search}. A task that is reopened or deleted is not in it, and neither is a team task.
      */
     PageResponse<TaskResponse> history(Pageable pageable, UUID userId);
 
@@ -34,6 +35,12 @@ public interface TaskService {
      * task already has returns it unchanged.
      */
     TaskResponse changeStatus(UUID taskId, TaskStatus status, UUID userId);
+
+    /**
+     * Sets the assignee. A team task: the owner or a current member of its team, otherwise a
+     * {@link com.aiman.ingat_lah.common.exception.BadRequestException}. A personal task: only its owner. Idempotent.
+     */
+    TaskResponse assign(UUID taskId, UUID assigneeId, UUID userId);
 
     /** Idempotent: completing a task that is already DONE returns it unchanged. */
     TaskResponse complete(UUID taskId, UUID userId);

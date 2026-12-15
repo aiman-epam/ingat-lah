@@ -46,14 +46,15 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `POST /api/auth/refresh` | no (needs the refresh cookie) | 200 | `{user, expiresIn}` |
 | `POST /api/auth/logout` | no | 200 | none |
 | `GET /api/users/me` | yes | 200 | the user |
-| `GET /api/tasks` | yes | 200 | a page of tasks |
-| `POST /api/tasks` | yes | 201 | the task |
+| `GET /api/tasks` | yes | 200 | a page of tasks: your personal tasks and the tasks of your teams. `?teamId=` shows one team's board |
+| `POST /api/tasks` | yes | 201 | the task. An optional `teamId` puts it on a team board (you must be a member) |
 | `GET /api/tasks/{id}` | yes | 200 | the task |
 | `PUT /api/tasks/{id}` | yes | 200 | the task. The body needs the `version` from the last response |
 | `PATCH /api/tasks/{id}/complete` | yes | 200 | the task |
 | `PATCH /api/tasks/{id}/status` | yes | 200 | the task |
-| `DELETE /api/tasks/{id}` | yes | 200 | none |
-| `GET /api/tasks/history` | yes | 200 | a page of finished tasks |
+| `PUT /api/tasks/{id}/assignee` | yes | 200 | the task. The body is `{assigneeId}`: the owner or a team member, else 400 |
+| `DELETE /api/tasks/{id}` | yes | 200 | none. A team task: owner or team leader only, other members get 403 |
+| `GET /api/tasks/history` | yes | 200 | a page of your finished personal tasks (team tasks are not in it) |
 | `POST /api/teams` | yes | 201 | the team. You become its leader |
 | `GET /api/teams` | yes | 200 | a page of your teams, by name. `sort` is a 400 |
 | `GET /api/teams/{id}` | yes | 200 | the team, with your role. A non-member gets 404 |

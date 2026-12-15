@@ -6,7 +6,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,12 +24,20 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     @EntityGraph(attributePaths = {"owner", "assignee"})
     Page<Task> findAll(Specification<Task> specification, Pageable pageable);
 
+    /**
+     * One task. {@code TaskServiceImpl#findAccessibleTask} calls it with {@link TaskSpecifications#visibleTo} and
+     * {@link TaskSpecifications#hasId}, so a single task and a list follow the same rule. Deleted tasks are excluded by
+     * {@code @SQLRestriction} on {@link Task}.
+     */
+    @Override
+    @EntityGraph(attributePaths = {"owner", "assignee"})
+    Optional<Task> findOne(Specification<Task> specification);
 
     /**
-     * The access rule as a query: personal mode means "tasks I own". Only {@code TaskServiceImpl#findAccessibleTask}
-     * calls this; team mode will replace it with a query that also allows team members.
-     * Deleted tasks are excluded by {@code @SQLRestriction} on {@link Task}.
+     * A member leaves or is removed: their tasks in that team become unassigned. One statement, so it skips Hibernate's
+     * own version bump, which is done here by hand. The persistence context is cleared so no stale task is read afterwards.
      */
-    @EntityGraph(attributePaths = {"owner", "assignee"})
-    Optional<Task> findByIdAndOwnerId(UUID id, UUID ownerId);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Task t set t.assignee = null, t.version = t.version + 1, t.updatedAt = :now where t.teamId = :teamId and t.assignee.id = :userId")
+    int unassignInTeam(UUID teamId, UUID userId, Instant now);
 }

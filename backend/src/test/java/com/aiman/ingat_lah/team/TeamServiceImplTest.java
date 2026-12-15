@@ -4,6 +4,7 @@ import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
 import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
+import com.aiman.ingat_lah.task.TaskRepository;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,9 @@ class TeamServiceImplTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private TaskRepository taskRepository;
+
     private TeamServiceImpl teamService;
 
     private Team team;
@@ -50,7 +54,7 @@ class TeamServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        teamService = new TeamServiceImpl(teamRepository, memberRepository, userRepository,
+        teamService = new TeamServiceImpl(teamRepository, memberRepository, userRepository, taskRepository,
                 new TeamAccess(teamRepository, memberRepository), new TeamMapperImpl());
         team = new Team();
         team.setName("Kancil");

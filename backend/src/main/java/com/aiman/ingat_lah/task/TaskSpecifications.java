@@ -1,5 +1,11 @@
 package com.aiman.ingat_lah.task;
 
+import com.aiman.ingat_lah.team.Team;
+import com.aiman.ingat_lah.team.TeamMember;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.UUID;
@@ -14,12 +20,40 @@ final class TaskSpecifications {
     }
 
     /**
-     * The one place that says which tasks a user can see in a list: in personal mode, the tasks they own.
-     * Team mode (#8) will extend this method, so no other code may compare {@code owner} with the user.
-     * (Single-task access has the same rule in {@code TaskServiceImpl#findAccessibleTask}.)
+     * The one place that says which tasks a user can see, in a list and for a single task: a personal task they own, or
+     * any task of a team they belong to. A deleted team has no members as far as this is concerned (the join to
+     * {@code Team} applies its {@code @SQLRestriction}), so its tasks are hidden. An owner who left the team no longer sees
+     * its task. No other code may compare {@code owner} with the user.
      */
     static Specification<Task> visibleTo(UUID userId) {
-        return (root, query, builder) -> builder.equal(root.get("owner").get("id"), userId);
+        return (root, query, builder) -> {
+            Subquery<UUID> myTeams = query.subquery(UUID.class);
+            Root<TeamMember> membership = myTeams.from(TeamMember.class);
+            Join<TeamMember, Team> team = membership.join("team");
+            myTeams.select(team.get("id")).where(builder.equal(membership.get("user").get("id"), userId));
+
+            Predicate myPersonalTask = builder.and(
+                    builder.isNull(root.get("teamId")),
+                    builder.equal(root.get("owner").get("id"), userId));
+            return builder.or(myPersonalTask, root.get("teamId").in(myTeams));
+        };
+    }
+
+    static Specification<Task> hasId(UUID taskId) {
+        return (root, query, builder) -> builder.equal(root.get("id"), taskId);
+    }
+
+    /** A null team means "no filter". */
+    static Specification<Task> inTeam(UUID teamId) {
+        if (teamId == null) {
+            return Specification.unrestricted();
+        }
+        return (root, query, builder) -> builder.equal(root.get("teamId"), teamId);
+    }
+
+    /** Personal tasks only. The finished-task list uses it, because team tasks are followed on the board. */
+    static Specification<Task> isPersonal() {
+        return (root, query, builder) -> builder.isNull(root.get("teamId"));
     }
 
     /** A null status means "no filter". */
