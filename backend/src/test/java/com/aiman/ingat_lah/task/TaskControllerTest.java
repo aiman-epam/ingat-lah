@@ -2,6 +2,7 @@ package com.aiman.ingat_lah.task;
 
 import com.aiman.ingat_lah.common.PageResponse;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
+import com.aiman.ingat_lah.common.exception.ConflictException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
 import com.aiman.ingat_lah.security.WebMvcSecurityTestConfig;
@@ -299,10 +300,37 @@ class TaskControllerTest {
         mockMvc.perform(put("/api/tasks/{id}", taskId).cookie(accessToken).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"title": "Buy milk", "status": "IN_PROGRESS", "priority": "MEDIUM"}
+                                {"version": 0, "title": "Buy milk", "status": "IN_PROGRESS", "priority": "MEDIUM"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
+    }
+
+    @Test
+    void update_withoutVersion_returns400WithFieldError() throws Exception {
+        mockMvc.perform(put("/api/tasks/{id}", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Buy milk", "status": "IN_PROGRESS", "priority": "MEDIUM"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.version").value("must not be null"));
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void update_fromAStaleVersion_returns409InResponseUtilShape() throws Exception {
+        when(taskService.update(eq(taskId), any(UpdateTaskRequest.class), eq(userId)))
+                .thenThrow(new ConflictException("The task was changed since you loaded it"));
+
+        mockMvc.perform(put("/api/tasks/{id}", taskId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version": 0, "title": "Buy milk", "status": "IN_PROGRESS", "priority": "MEDIUM"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @Test
@@ -424,7 +452,7 @@ class TaskControllerTest {
     private TaskResponse taskResponse(TaskStatus status) {
         UserSummary me = new UserSummary(userId, "Aiman");
         Instant now = Instant.now();
-        return new TaskResponse(taskId, "Buy milk", null, status, TaskPriority.MEDIUM, null,
+        return new TaskResponse(taskId, 0L, "Buy milk", null, status, TaskPriority.MEDIUM, null,
                 me, me, status == TaskStatus.DONE ? now : null, now, now);
     }
 }

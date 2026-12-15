@@ -10,6 +10,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
@@ -28,8 +29,11 @@ import java.time.LocalDate;
  * <p>
  * {@link DynamicUpdate}: an UPDATE only writes the columns that changed. Without it, Hibernate writes every column, so a
  * request that loaded the task before a delete and saved after it would write {@code deleted_at = NULL} and bring the
- * task back. (Two edits of the same field still end as last-write-wins. Add a version column if conflicts must be
- * detected.)
+ * task back.
+ * <p>
+ * {@link Version}: every change adds 1. A write that started from an older version fails, so two edits of the same
+ * task are never last-write-wins. {@code PUT} also compares the version the client sends (see
+ * {@code TaskServiceImpl.update}), which catches an edit made from a stale screen.
  * <p>
  * Status, completion and deletion have no setters: they change only through the methods below,
  * so {@code status} and {@code completedAt} can't get out of sync.
@@ -42,6 +46,11 @@ import java.time.LocalDate;
 @SQLRestriction("deleted_at IS NULL")
 @SQLDelete(sql = "UPDATE tasks SET deleted_at = now() WHERE id = ?")
 public class Task extends BaseEntity {
+
+    @Setter(AccessLevel.NONE)
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     @Column(name = "title", nullable = false, length = 200)
     private String title;

@@ -191,7 +191,7 @@ class MainFlowIntegrationTest {
         for (MvcResult attempt : new MvcResult[]{
                 budi.send(get("/api/tasks/" + taskId)),
                 budi.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
-                        .content(json("title", "Taken over", "status", "TODO", "priority", "LOW"))),
+                        .content("{\"version\":0,\"title\":\"Taken over\",\"status\":\"TODO\",\"priority\":\"LOW\"}")),
                 budi.send(patch("/api/tasks/" + taskId + "/complete")),
                 setStatus(budi, taskId, "TODO"),
                 budi.send(delete("/api/tasks/" + taskId))}) {
@@ -205,6 +205,27 @@ class MainFlowIntegrationTest {
         assertThat(status(untouched)).as("Budi's attempts changed nothing").isEqualTo(200);
         assertThat(read(untouched, "$.data.title")).isEqualTo("Aiman's private task");
         assertThat(read(untouched, "$.data.status")).isEqualTo("DONE");
+    }
+
+    @Test
+    void anEditFromAStaleScreen_getsA409_andKeepsTheOtherEdit() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
+        MvcResult created = aiman.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Shared card")));
+        String taskId = text(created, "$.data.id");
+        assertThat(read(created, "$.data.version").toString()).isEqualTo("0");
+
+        MvcResult first = aiman.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"title\":\"First edit\",\"status\":\"TODO\",\"priority\":\"LOW\"}"));
+        assertThat(status(first)).isEqualTo(200);
+        assertThat(read(first, "$.data.version").toString()).isEqualTo("1");
+
+        MvcResult stale = aiman.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0,\"title\":\"Stale edit\",\"status\":\"TODO\",\"priority\":\"LOW\"}"));
+        assertThat(status(stale)).isEqualTo(409);
+
+        MvcResult kept = aiman.send(get("/api/tasks/" + taskId));
+        assertThat(read(kept, "$.data.title")).isEqualTo("First edit");
     }
 
     private BrowserSession registeredAndLoggedIn(String fullName) throws Exception {

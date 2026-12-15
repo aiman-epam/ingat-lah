@@ -89,7 +89,7 @@ class PasswordHashAccessTest {
         assertThat(browser.send(get("/api/tasks?status=TODO&sort=priority,desc")).getResponse().getStatus()).isEqualTo(200);
         assertThat(browser.send(get("/api/tasks/" + taskId)).getResponse().getStatus()).isEqualTo(200);
         assertThat(browser.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
-                .content(BrowserSession.json("title", "Write the final report", "status", "IN_PROGRESS", "priority", "HIGH")))
+                .content("{\"version\":0,\"title\":\"Write the final report\",\"status\":\"IN_PROGRESS\",\"priority\":\"HIGH\"}"))
                 .getResponse().getStatus()).isEqualTo(200);
         assertThat(browser.send(patch("/api/tasks/" + taskId + "/complete")).getResponse().getStatus()).isEqualTo(200);
         assertThat(browser.send(delete("/api/tasks/" + taskId)).getResponse().getStatus()).isEqualTo(200);

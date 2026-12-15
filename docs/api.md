@@ -49,7 +49,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `GET /api/tasks` | yes | 200 | a page of tasks |
 | `POST /api/tasks` | yes | 201 | the task |
 | `GET /api/tasks/{id}` | yes | 200 | the task |
-| `PUT /api/tasks/{id}` | yes | 200 | the task |
+| `PUT /api/tasks/{id}` | yes | 200 | the task. The body needs the `version` from the last response |
 | `PATCH /api/tasks/{id}/complete` | yes | 200 | the task |
 | `PATCH /api/tasks/{id}/status` | yes | 200 | the task |
 | `DELETE /api/tasks/{id}` | yes | 200 | none |
@@ -76,7 +76,7 @@ A page comes back as `{content, page, size, totalElements, totalPages}`.
 | 401 | No login, or the access token has expired | nothing |
 | 403 | The `X-XSRF-TOKEN` header is missing or wrong | nothing |
 | 404 | No such task. A task that belongs to someone else, or was deleted, gives the same 404 | nothing |
-| 409 | The email is already registered | nothing |
+| 409 | The email is already registered, or a task was changed since you loaded it (`PUT` with an old `version`). Reload the task and try again | nothing |
 | 500 | Our bug. The message is always generic, and the details stay in the server log | nothing |
 | 503 | `GET /api/health` when the database is down | `{status, database}` |
 

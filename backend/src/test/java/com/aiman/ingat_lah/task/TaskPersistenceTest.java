@@ -5,6 +5,7 @@ import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.StaleStateException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Runs against a real PostgreSQL. Two persistence contexts stand in for two browser tabs (or two requests).
@@ -44,10 +46,41 @@ class TaskPersistenceTest {
         inTransaction(tabB -> tabB.find(Task.class, taskId).markDeleted(Instant.now()));   // the other tab deletes it
 
         staleCopy.setTitle("edited in the first tab");
-        tabA.getTransaction().commit();                   // ...then the first tab saves its edit
+        assertThatThrownBy(() -> tabA.getTransaction().commit())   // ...then the first tab saves its edit
+                .hasRootCauseInstanceOf(StaleStateException.class);
         tabA.close();
 
         assertThat(deletedAt(taskId)).as("the delete must survive the later edit").isNotNull();
+    }
+
+    @Test
+    void twoEditsFromTheSameVersion_secondOneFailsAndTheFirstSurvives() {
+        UUID taskId = createTask();
+
+        EntityManager tabA = entityManagerFactory.createEntityManager();
+        tabA.getTransaction().begin();
+        Task copyA = tabA.find(Task.class, taskId);
+        copyA.setTitle("second edit");
+
+        inTransaction(tabB -> tabB.find(Task.class, taskId).setTitle("first edit"));
+
+        assertThatThrownBy(() -> tabA.getTransaction().commit())
+                .hasRootCauseInstanceOf(StaleStateException.class);
+        tabA.close();
+
+        assertThat(jdbc.queryForObject("select title from tasks where id = ?", String.class, taskId))
+                .isEqualTo("first edit");
+    }
+
+    @Test
+    void everyChangeAddsOneToTheVersion() {
+        UUID taskId = createTask();
+        assertThat(version(taskId)).isZero();
+
+        inTransaction(em -> em.find(Task.class, taskId).setTitle("edited"));
+        inTransaction(em -> em.find(Task.class, taskId).changeStatus(TaskStatus.DONE, Instant.now()));
+
+        assertThat(version(taskId)).isEqualTo(2);
     }
 
     @Test
@@ -92,6 +125,10 @@ class TaskPersistenceTest {
         } finally {
             em.close();
         }
+    }
+
+    private long version(UUID taskId) {
+        return jdbc.queryForObject("select version from tasks where id = ?", Long.class, taskId);
     }
 
     private Object deletedAt(UUID taskId) {
