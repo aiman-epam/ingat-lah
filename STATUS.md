@@ -25,14 +25,14 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **Migrations:** V1 to V8 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
-- Teams (#8)
+- Teams (#8, #71 to #73)
 
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the Angular 22 scaffold only, and a plan.
 - 2 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. No API calls and no dev-server proxy to `/api`
-- The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, blocked by #8). The backend needs one small endpoint first (#43)
+- The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, blocked by #8 to #73). The backend needs one small endpoint first (#43)
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
@@ -40,7 +40,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** the teams design (#8). The design session is done and ADR-0003 holds the rules (docs only, no code). The next step is the owner's review, then the BE 7.0 to BE 7.3 issues are written. BE 2.3 (#59) is merged and CI on `main` passes.
+**In progress:** nothing. The teams design is merged (ADR-0003, #70) and #8 is split into BE 7.0 to BE 7.3 (#8, #71 to #73). The next task is #8 (BE 7.0). BE 2.3 (#59) is merged and CI on `main` passes.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -99,7 +99,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
-- **Teams (#8):** designed in ADR-0003. The time zone (Malaysia), the deleted-task timeline (404) and moving a personal task into a team (not allowed yet) are settled there too.
+- **Teams (#8):** designed in ADR-0003 and split into four issues. The time zone (Malaysia), the deleted-task timeline (404) and moving a personal task into a team (not allowed yet) are settled there too.
 
 ## Remaining slices (in build order)
 
@@ -107,7 +107,10 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 
 1. #58 BE 2.2: Add optimistic locking to tasks (DONE, #66)
 2. #59 BE 2.3: Make email uniqueness case-insensitive (DONE, #68)
-3. #8 BE 7.0: Add teams with invite links and a shared board (OPEN, design and ADR-0003 done, issues to be split from it)
+3. #8 BE 7.0: Add teams and members (OPEN, design in ADR-0003)
+   - #71 BE 7.1: Add team invite links (OPEN)
+   - #72 BE 7.2: Add team tasks, assignment and the board list (OPEN)
+   - #73 BE 7.3: Add the team task timeline (OPEN)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
 5. #44 FE 2.0: Add app shell and API client (OPEN)
 6. #45 FE 3.0: Add register, login and logout pages (OPEN)
@@ -115,7 +118,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
 9. #48 FE 6.0: Add the history page (OPEN)
 10. #49 FE 7.0: Add responsive polish and end-to-end tests (OPEN)
-11. #50 FE 8.0: Add the teams screens (OPEN, blocked by #8)
+11. #50 FE 8.0: Add the teams screens (OPEN, blocked by #8 to #73)
 12. #60 BE 2.4: Add rate limiting to login and register (OPEN)
 13. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
 14. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
@@ -125,8 +128,8 @@ Not placed: #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It g
 Not settled by the owner: the order inside the frontend block (it follows the issue numbers), and the order of lines 12 to 14.
 
 Notes:
-- **BE 7.0 draft split** (the issues are written after the design session): BE 7.0 teams and members, BE 7.1 invite links,
-  BE 7.2 assignment and `task_history`, BE 7.3 the shared board.
+- **BE 7.x split:** the session moved the board list into BE 7.2, because unassigning a leaver's tasks needs `tasks.team_id`, and made
+  `task_history` its own slice (BE 7.3). Line 3 above stands for four issues taken in order, so the order of the list is unchanged.
 - **The board** is a kanban like Jira: cards in status columns, dragged to change status, sorted by priority or due date
   (no stored order inside a column). Assigning a card is FE 8.0 and needs teams. FE 4.0 and FE 5.0 are reworded for the board
   when they are taken up.
