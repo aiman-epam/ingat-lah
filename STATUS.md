@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `ca862fb`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `2e08514`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6 and the credentials split (#26) are merged** (148 tests pass in CI on `main`; 158 on the open PR #56).
+**Backend: slices 1 to 6 and the credentials split (#26) are merged** (158 tests pass in CI on `main`).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -37,7 +37,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard).
 
-**Open PRs:** #56 (BE 3.2, the task status endpoint, closes #43), #55 (the narrower code review rule) and #23 (Dependabot, frontend minor and patch updates: it needs a rebase so the `frontend` check runs on it).
+**Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
 **Hardening backlog:** #13.
 
@@ -88,6 +88,8 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 **Frontend and GitHub**
 - **TypeScript 7 with Angular 22:** the compiler accepts `>=6.0 <6.1` only. Dependabot now ignores TypeScript minor and
   major updates.
+- **A PR opened before a check became required:** it stays `BLOCKED` until `main` is merged into it. See `docs/issues-faced.md`.
+- **Pushing after a merge:** check the PR state in the same command as the push (`finish-slice` has the line).
 - **Reading `mergeable: UNKNOWN` on a PR as "still computing":** it can mean the PR is already merged. Check `state`.
 
 ## Open questions
@@ -100,9 +102,8 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 ## Next step
 
 The order the owner approved on 2026-12-15:
-1. BE 3.2, the task status endpoint (#43): PR #56. Teams hook into it.
-2. BE 2.x, the part of #13 that teams needs first: `@Version` on tasks and a `lower(email)` unique index.
-3. BE 7.0, teams (#8): a design session and an ADR first, then split into several issues.
-4. FE 1.0 to FE 8.0 (#42, #44 to #50), built against the final API.
-5. The rest of BE 2.x (login rate limiting and the other hardening, #13), before anything is public.
-6. CD 1.0, deployment to DigitalOcean (#18), last.
+1. BE 2.x, the part of #13 that teams needs first: `@Version` on tasks and a `lower(email)` unique index.
+2. BE 7.0, teams (#8): a design session and an ADR first, then split into several issues.
+3. FE 1.0 to FE 8.0 (#42, #44 to #50), built against the final API.
+4. The rest of BE 2.x (login rate limiting and the other hardening, #13), before anything is public.
+5. CD 1.0, deployment to DigitalOcean (#18), last.
