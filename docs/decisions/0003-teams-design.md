@@ -4,7 +4,7 @@
 - **Date:** 2026-12-15
 - **Author:** Aiman Razak
 - **Issues:** #8 (BE 7.0 and its split), builds on ADR-0002
-- **Implementation:** not built yet
+- **Implementation:** BE 7.0 to BE 7.3 are built (#8, #71, #72, #73)
 
 ## Context
 

@@ -52,6 +52,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `PUT /api/tasks/{id}` | yes | 200 | the task. The body needs the `version` from the last response |
 | `PATCH /api/tasks/{id}/complete` | yes | 200 | the task |
 | `PATCH /api/tasks/{id}/status` | yes | 200 | the task |
+| `GET /api/tasks/{id}/history` | yes | 200 | the timeline of a team task: `{entries, durations}`. A personal task is 404 |
 | `PUT /api/tasks/{id}/assignee` | yes | 200 | the task. The body is `{assigneeId}`: a team member, else 400. A personal task: its owner |
 | `DELETE /api/tasks/{id}` | yes | 200 | none. A team task: owner or team leader only, other members get 403 |
 | `GET /api/tasks/history` | yes | 200 | a page of your finished personal tasks (team tasks are not in it) |

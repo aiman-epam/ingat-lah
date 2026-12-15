@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,10 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     @Override
     @EntityGraph(attributePaths = {"owner", "assignee"})
     Optional<Task> findOne(Specification<Task> specification);
+
+    /** The tasks of a team that are assigned to one user. Deleted tasks are not in it ({@code @SQLRestriction}). */
+    @Query("select t.id from Task t where t.teamId = :teamId and t.assignee.id = :userId")
+    List<UUID> findIdsAssignedTo(UUID teamId, UUID userId);
 
     /**
      * A member leaves or is removed: their tasks in that team become unassigned. One statement, so it skips Hibernate's

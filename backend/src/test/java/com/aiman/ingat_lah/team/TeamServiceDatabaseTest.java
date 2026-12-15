@@ -2,6 +2,8 @@ package com.aiman.ingat_lah.team;
 
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
+import com.aiman.ingat_lah.task.TaskHistoryRecorder;
+import com.aiman.ingat_lah.task.TeamTaskUnassigner;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -18,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The team rules against a real PostgreSQL, with the real one-leader index. Each test rolls back. */
 @DataJpaTest
-@Import({TestcontainersConfiguration.class, TeamServiceImpl.class, TeamAccess.class, TeamMapperImpl.class})
+@Import({TestcontainersConfiguration.class, TeamServiceImpl.class, TeamAccess.class, TeamTaskUnassigner.class, TaskHistoryRecorder.class, TeamMapperImpl.class})
 class TeamServiceDatabaseTest {
 
     @Autowired

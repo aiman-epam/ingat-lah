@@ -271,6 +271,15 @@ class MainFlowIntegrationTest {
         setStatus(bella, sharedId, "DONE");
         assertThat(totalOf(ali, "/api/tasks/history")).as("a team task is not in the personal history").isZero();
 
+        MvcResult timeline = carl.send(get("/api/tasks/" + sharedId + "/history"));
+        assertThat(status(timeline)).as("an outsider cannot read the timeline").isEqualTo(404);
+        timeline = bella.send(get("/api/tasks/" + sharedId + "/history"));
+        assertThat(status(timeline)).isEqualTo(200);
+        assertThat(read(timeline, "$.data.entries[*].action")).isEqualTo(java.util.List.of("CREATED", "STATUS_CHANGED", "ASSIGNED", "COMPLETED"));
+        assertThat(read(timeline, "$.data.durations.heldByUserId")).isEqualTo(bellaId);
+        assertThat(read(timeline, "$.data.durations.leadTimeSeconds")).isNotNull();
+        assertThat(statusOf(ali, get("/api/tasks/" + personalId + "/history"))).as("a personal task has no history").isEqualTo(404);
+
         assertThat(statusOf(bella, delete("/api/tasks/" + sharedId))).as("a member who is not the owner or leader").isEqualTo(403);
         assertThat(statusOf(bella, delete("/api/teams/" + teamId + "/members/me"))).isEqualTo(200);
         assertThat(statusOf(bella, get("/api/tasks/" + sharedId))).as("a leaver no longer sees the board").isEqualTo(404);

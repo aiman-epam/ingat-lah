@@ -4,6 +4,8 @@ import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.aiman.ingat_lah.common.OpaqueTokens;
 import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
+import com.aiman.ingat_lah.task.TaskHistoryRecorder;
+import com.aiman.ingat_lah.task.TeamTaskUnassigner;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -24,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Invite links against a real PostgreSQL: the whole flow, with the real indexes. Each test rolls back. */
 @DataJpaTest
-@Import({TestcontainersConfiguration.class, TeamServiceImpl.class, TeamInviteServiceImpl.class, TeamAccess.class, TeamMapperImpl.class})
+@Import({TestcontainersConfiguration.class, TeamServiceImpl.class, TeamTaskUnassigner.class, TaskHistoryRecorder.class, TeamInviteServiceImpl.class, TeamAccess.class, TeamMapperImpl.class})
 @EnableConfigurationProperties(TeamInviteProperties.class)
 class TeamInviteServiceDatabaseTest {
 

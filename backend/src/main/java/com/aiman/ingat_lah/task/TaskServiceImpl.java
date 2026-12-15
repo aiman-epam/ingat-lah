@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
@@ -36,6 +37,8 @@ public class TaskServiceImpl implements TaskService {
     private final UserRepository userRepository;
     private final TeamRepository teamRepository;
     private final TeamMemberRepository memberRepository;
+    private final TaskHistoryRecorder historyRecorder;
+    private final TaskHistoryRepository historyRepository;
     private final TaskMapper taskMapper;
 
     @Override
@@ -55,6 +58,7 @@ public class TaskServiceImpl implements TaskService {
         task.setOwner(owner);
         task.setAssignee(owner);
         Task saved = taskRepository.saveAndFlush(task);
+        historyRecorder.created(saved, userId, Instant.now());
 
         log.info("User {} created task {}", userId, saved.getId());
         return taskMapper.toResponse(saved);
@@ -97,8 +101,14 @@ public class TaskServiceImpl implements TaskService {
             throw new ConflictException("The task was changed since you loaded it. Reload it and try again");
         }
 
+        TaskHistoryRecorder.Snapshot before = historyRecorder.snapshot(task);
+        TaskStatus oldStatus = task.getStatus();
+        Instant now = Instant.now();
+
         taskMapper.applyUpdate(request, task);
-        task.changeStatus(request.status(), Instant.now());
+        task.changeStatus(request.status(), now);
+        historyRecorder.updated(task, before, userId, now);
+        historyRecorder.statusChanged(task, oldStatus, task.getStatus(), userId, now);
         taskRepository.flush();
 
         log.info("User {} updated task {}", userId, taskId);
@@ -113,7 +123,10 @@ public class TaskServiceImpl implements TaskService {
             return taskMapper.toResponse(task);
         }
 
-        task.changeStatus(status, Instant.now());
+        TaskStatus oldStatus = task.getStatus();
+        Instant now = Instant.now();
+        task.changeStatus(status, now);
+        historyRecorder.statusChanged(task, oldStatus, status, userId, now);
         taskRepository.flush();
 
         log.info("User {} set task {} to {}", userId, taskId, status);
@@ -132,11 +145,26 @@ public class TaskServiceImpl implements TaskService {
             lockTeam(task.getTeamId(), TASK_NOT_FOUND_MSG);
         }
         User assignee = findAssignee(task, assigneeId);
+        UUID previousAssignee = task.getAssignee() == null ? null : task.getAssignee().getId();
         task.setAssignee(assignee);
+        historyRecorder.assigned(task, previousAssignee, assigneeId, userId, Instant.now());
         taskRepository.flush();
 
         log.info("User {} assigned task {} to {}", userId, taskId, assigneeId);
         return taskMapper.toResponse(task);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TaskTimelineResponse timeline(UUID taskId, UUID userId) {
+        Task task = findAccessibleTask(taskId, userId);
+        if (task.getTeamId() == null) {
+            throw new ResourceNotFoundException(TASK_NOT_FOUND_MSG);
+        }
+        List<TaskHistory> rows = historyRepository.findTimeline(taskId);
+        return new TaskTimelineResponse(
+                rows.stream().map(taskMapper::toEntry).toList(),
+                TimelineCalculator.calculate(rows, task.getDueDate()));
     }
 
     @Override
@@ -151,7 +179,9 @@ public class TaskServiceImpl implements TaskService {
         Task task = findAccessibleTask(taskId, userId);
         requireMayDelete(task, userId);
 
-        task.markDeleted(Instant.now());
+        Instant now = Instant.now();
+        task.markDeleted(now);
+        historyRecorder.deleted(task, userId, now);
 
         log.info("User {} deleted task {}", userId, taskId);
     }

@@ -19,6 +19,8 @@ public interface TaskMapper {
 
     UserSummary toSummary(User user);
 
+    TimelineEntry toEntry(TaskHistory row);
+
     /** IGNORE nulls so an omitted priority keeps the entity default (MEDIUM). */
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "owner", ignore = true)
