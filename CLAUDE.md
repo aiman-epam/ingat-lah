@@ -128,8 +128,9 @@ Process
 
 ## CI and GitHub
 
-- `.github/workflows/ci.yml` has two jobs:
+- `.github/workflows/ci.yml` has three jobs:
   - `backend` runs `./mvnw -B -ntp verify`
+  - `frontend` runs `npm ci`, a Prettier check, the build and the tests (Node from `frontend/.nvmrc`)
   - `dependency-review` runs on pull requests only
 - `.github/workflows/dependency-graph.yml` sends the resolved Maven tree to GitHub's dependency graph. It runs on
   pushes to `main`, weekly and by hand.
@@ -139,8 +140,7 @@ Process
 - No path filters: a skipped required check never reports, so the PR could not merge. The runner is pinned to `ubuntu-24.04`.
 - Actions: GitHub's own actions stay on major tags. Any other publisher's action is pinned to a full commit hash,
   or SonarCloud rule S7637 fails the PR.
-- A workflow can't be started by hand until it is on `main`. The frontend has no CI yet (#17), so a green check on a
-  frontend PR means nothing: don't merge frontend Dependabot PRs.
+- A workflow can't be started by hand until it is on `main`.
 
 ## Gotchas
 
