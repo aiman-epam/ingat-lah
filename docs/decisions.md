@@ -860,3 +860,36 @@ Fixed in the same PR:
 Left as it is:
 - **The docs tests start the whole application with a PostgreSQL container**, although they only read JSON. The context is the same one `MainFlowIntegrationTest` uses, so Spring reuses it and there is no extra startup. A slimmer test would need springdoc set up by hand in a web-layer test.
 
+---
+
+## Frontend CI (CI 2.0, #17)
+
+### What we built
+- A `frontend` job in `.github/workflows/ci.yml`, next to `backend`. On every pull request and every push to `main` it runs, in `frontend/`: `npm ci`, `npm run format:check`, `npm run build` and `npm test -- --watch=false`. It runs at the same time as `backend`, on `ubuntu-24.04`, with a 10 minute limit.
+- `frontend/.nvmrc` with `24`. The job reads it through `actions/setup-node@v7` (`node-version-file`), and the npm cache is keyed on `package-lock.json`.
+- Two npm scripts, `format` (rewrites files) and `format:check` (the check CI runs).
+- One formatting commit: the check failed on 10 scaffold files, so Prettier rewrote them once (64 lines added, 71 removed, formatting only, mostly the default welcome page).
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Node version | `24`, the major version, in `frontend/.nvmrc` | One place that developers (`nvm use`) and CI both read. A major version still gets security patches, and `package-lock.json` pins every package | An exact `24.19.0` (more repeatable, but someone must bump it on purpose). An `engines` field (npm only warns about it) |
+| Lint | `prettier --check` | Prettier is already configured (`.prettierrc`) and costs nothing to add. There is no real code to lint yet | `angular-eslint` and `ng lint`: worth adding when the first real components exist (FE 2.0 onward). A bigger setup for an empty scaffold |
+| Install | `npm ci` | Installs exactly what the lock file says, and fails if `package.json` and the lock file disagree | `npm install` (can change the lock file) |
+| Install scripts | Leave npm's blocked scripts blocked | See "What we found" | Approving them with `npm approve-scripts` |
+| Dependabot for npm | No change | It has been configured since #21 | |
+| Required check | The owner adds `frontend` by hand after its first run | A required check only appears in the list after it has run once, and repository settings are the owner's to change | Doing it through the API |
+
+### What we found
+- **Install scripts.** `npm ci` (npm 11.17) warns that four packages have install scripts it did not run: `@parcel/watcher` (builds from source), `esbuild` (postinstall), `lmdb` and `msgpackr-extract` (both look for a prebuilt binary). The lock file lists a fifth, `fsevents`, which is macOS only. With none of them run, the build passes, the 2 tests pass, and `ng serve` starts and answers 200. So nothing here needs them, and approving `@parcel/watcher` would only add a native compile step. The warning stays in the log. If a package ever really needs a script, the build will fail loudly, and approving that one package is the fix.
+- **Formatting.** Before this change `prettier --check .` failed on 10 files, because the scaffold was not formatted with the project's own `.prettierrc`.
+- **The frontend Dependabot PR (#23)** was green only because nothing built the frontend. From now on its checks mean something, and a TypeScript version that Angular cannot build with fails the `Build` step.
+
+### How it becomes a gate (for the owner)
+The job alone does not block a merge. In the repository, open Settings, Rules, Rulesets, `protect-main`, Edit. Under "Require status checks to pass", choose "Add checks", pick `frontend`, and save. Leave "Require branches to be up to date" off, as for `backend`. The check shows in the list once it has run on a pull request.
+
+### Known limits
+- Only Prettier checks style. There is no ESLint, so mistakes that a linter would catch are not caught yet.
+- CI does not start the dev server or open a browser. Real browser tests are a later decision (FE 7.0).
+- The `24` pin takes the latest 24.x each run. A bad Node patch release could break the job with no change in this repository.
+

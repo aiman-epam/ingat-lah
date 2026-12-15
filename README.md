@@ -53,6 +53,7 @@ cd frontend
 npm ci
 npm start        # http://localhost:4200, no calls to the API yet
 npm test -- --watch=false
+npm run format:check   # the Prettier check that CI runs
 ```
 
 ## Tests
@@ -98,4 +99,4 @@ The full tables, with the alternatives we looked at, are in `docs/decisions.md`.
 - Every change goes through a pull request, and `main` is protected. The PR needs two passing checks, `backend` (the full build and tests) and `SonarCloud Code Analysis`. It is squash-merged.
 - Each slice adds an entry to `docs/decisions.md`: what was built, why, and what else was considered.
 - A code review runs on each PR before it is merged, and its report is posted on the PR.
-- Dependabot opens weekly update PRs for Maven, npm and GitHub Actions. Do not merge the frontend ones until the frontend has CI (#17).
+- Dependabot opens weekly update PRs for Maven, npm and GitHub Actions. The frontend ones are checked by the `frontend` job (formatting, build and tests).
