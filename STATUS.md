@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) are merged** (169 tests pass in CI on `main`). Teams and members (BE 7.0, #8) are built on `feat/teams` and wait for review (206 tests pass locally).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) are merged** (169 tests pass in CI on `main`). Teams and members (BE 7.0, #8) are built on `feat/teams` and wait for review (210 tests pass locally).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)

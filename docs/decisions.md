@@ -1029,14 +1029,15 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 | `joined_at` | Not a column: `created_at` of the membership row | The row is created when the user joins, so a second column would say the same thing | A `joined_at` column |
 | Leaving or removal | The membership row is deleted | No membership history is asked for, and `task_history` (BE 7.3) records task changes | A `left_at` column |
 | Deleting a team | Soft delete, members stay in the table | Matches tasks, and BE 7.3 keeps `task_history` rows | Hard delete |
-| Lists | Paged, in one fixed order (`sort` is ignored) | The response contract says pages use `PageResponse`. Teams by name, members by join time, the id last | A plain list, or a sort whitelist |
+| Lists | Paged, in one fixed order. A `sort` parameter is a 400 | The response contract says pages use `PageResponse`. Teams by name, members by join time, the id last | A plain list, or a sort whitelist |
+| Two changes at once | Every change to the members locks the team row first (`PESSIMISTIC_WRITE`), then reads the role | A leader who just handed over must not act as the leader on a stale read. The lock makes the second request wait and read the new role | `@Version` on `TeamMember` (a 409 and a retry for the client) |
 | Team name | 1 to 100 characters, not unique | Two groups may call themselves the same | A unique name |
 
 ### Known limits
 - A leaver's tasks are not touched. Tasks do not know about teams until BE 7.2, which also unassigns a leaver's tasks.
 - A user in a team of 10,000 members is paged, but there is no search by name.
 - A deleted team cannot be restored through the API.
-- Two handovers at once are not tested. The index stops two leaders, and the loser would get a 409.
+- Changes to one team's members run one at a time, which is fine for the size of a team. Reads take no lock.
 
 ### How it is tested
 - Service unit tests (Mockito, real mapper), controller tests with the real security chain, and repository and service tests on PostgreSQL through Testcontainers.
@@ -1046,6 +1047,14 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
   - Remove the leader check in `removeMember`: `removeMember_asAMember_isForbidden` fails.
   - Delete the `CREATE UNIQUE INDEX` line: `aSecondLeader_isRejectedByTheDatabase` fails.
   - Remove `@SQLRestriction` from `Team`: three tests about a deleted team fail.
+  - Remove the team lock: `TeamConcurrencyTest` fails (a delete after a hand-over went through, or it did not wait) and two unit tests fail.
+  - Remove the `sort` check: `listMine_withASortParameter_isABadRequest` fails.
+
+### Review findings (`/code-review medium`, PR #75)
+| Finding | Verdict | What we did |
+|---|---|---|
+| A leader's role was read without a lock, so a leader who handed over could still delete the team | Real, medium | Fixed with the team lock above and `TeamConcurrencyTest`, which holds a hand-over open while a delete starts |
+| `sort` was silently ignored, unlike the task lists | Fair, low | A `sort` parameter is now a 400 |
 - `OpenApiDocsTest` lists the new endpoints, so an undocumented one fails it.
 
 ## Working agreements (2026-12-15)

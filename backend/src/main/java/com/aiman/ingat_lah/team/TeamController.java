@@ -32,7 +32,7 @@ import java.util.UUID;
 public class TeamController {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
-    private static final String FIXED_ORDER = " Pages have one fixed order, so `sort` is ignored.";
+    private static final String FIXED_ORDER = " Pages have one fixed order, so `sort` is a 400.";
 
     private final TeamService teamService;
 
