@@ -963,6 +963,29 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 - Migration: tasks that exist before V7 start at version 0 and keep their data.
 - **Checked by breaking each rule on purpose** (four breaks, all caught): no version compare in the service, no `@Version` on the entity, no handler for the lock failure, and the column without a default.
 
+## Case-insensitive email uniqueness (BE 2.3, #59)
+
+### What we built
+- `V8__unique_lower_email.sql`: a unique index `uk_users_email_lower` on `lower(email)`. The migration first looks for emails that already collide after lowercasing and stops with their names, so no row is changed or dropped silently.
+- No Java change. `User.normalizeEmail` already lowercases, and a duplicate register is still a 409 (the existing check and the unique-violation handler).
+
+### Why these choices
+| Decision | Reason |
+|---|---|
+| Unique index on `lower(email)` | The rule lives in the database, so a row written by hand or by another client cannot break it. Teams (#8) will look users up by email |
+| Keep `uk_users_email` | Dropping it saves one index but would make the old app version run without its constraint. It can go in a later slice |
+| Stop on duplicates, do not merge them | Choosing which account survives is the owner's call, and the app never produced such rows |
+| Not `citext` | It needs an extension, changes the column type and the entity, and the index does the same job |
+
+### Known limits
+- The previous app version runs on the new schema (the index only adds a stricter check). Rolling back needs no migration.
+- The index is not tied to a query plan. It exists as a constraint, so it is not measured.
+
+### How it is tested
+- A V7 database with users is migrated to V8. Then `a@x.com` is inserted and `A@x.com` is refused by `uk_users_email_lower`.
+- A V7 database with `Dup@` and `dup@` stops the migration and names the email.
+- Checked by breaking it on purpose: with the `CREATE UNIQUE INDEX` line replaced, the first test fails.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").
