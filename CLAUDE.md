@@ -110,7 +110,7 @@ Tests
 - No tests for plain getters or mappers.
 
 Process
-- Work in slices, one GitHub issue per slice. Finish one slice, then stop for review.
+- Work in slices, one GitHub issue per slice, written with the `github-issues` skill. Finish one slice, then stop for review.
 - Each slice adds an entry to `docs/decisions.md` with what was built, why, and the alternatives considered.
 - A decision that spans slices or is hard to undo (data model, security, branch policy) also gets an ADR in
   `docs/decisions/`. Everything else stays in `decisions.md`.

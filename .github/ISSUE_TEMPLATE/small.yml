@@ -1,0 +1,26 @@
+name: Small issue
+description: A typo or a one-line fix. Goal and Done when only.
+title: "BE N.0: Fix "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Title:** `<PREFIX> <N.x>: <Verb> <what>`. The prefix is the layer only: CI, CD, BE or FE. Use the digit zero,
+        and replace `N.0` with the next number for your prefix.
+
+        After you save, add labels: one layer, one type, and a domain if one fits.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: One checkbox per testable behavior.
+      value: "- [ ] "
+    validations:
+      required: true

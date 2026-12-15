@@ -1,0 +1,55 @@
+name: Feature or task
+description: One piece of work that a single pull request can finish. Write it before you code.
+title: "BE N.0: Add "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Title:** `<PREFIX> <N.x>: <Verb> <what>`, for example `BE 2.0: Add task status endpoint`.
+        The prefix is the layer only: CI, CD, BE or FE. Use the digit zero. Replace `N.0` with the next number for your prefix
+        (each prefix has its own counter). A follow-up keeps its parent's number and bumps the decimal: BE 2.1.
+
+        **After you save**, add labels: one layer (backend, frontend, ci, cd), one domain if one fits (auth, tasks, teams, history),
+        and one type (feature, bug, test, refactor, docs, chore).
+
+        One issue should be one pull request that can be reviewed in under an hour. If it is bigger, split it.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: One or two sentences that stay true forever. No status, no test counts.
+      placeholder: Let a user ...
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: One line per feature, describing what. Keep a constraint only if it stops a wrong guess.
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: One checkbox per testable behavior.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this issue deliberately does not cover.
+  - type: textarea
+    id: technical-notes
+    attributes:
+      label: Technical notes
+      description: Optional. Link docs/decisions.md instead of copying it.
+  - type: textarea
+    id: related
+    attributes:
+      label: Related
+      description: The branch name, the `Closes #N` reminder for the pull request, and any parent, follow-up or blocked-by issues.
+      placeholder: |
+        - Branch: `feat/short-name`
+        - PR: `Closes #<this issue>`
+        - Parent / follow-up / blocked by: #
