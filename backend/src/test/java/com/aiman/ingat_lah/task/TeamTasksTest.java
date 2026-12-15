@@ -122,6 +122,15 @@ class TeamTasksTest {
     }
 
     @Test
+    void assign_toTheOwnerWhoLeftTheTeam_isABadRequest() {
+        UUID id = taskService.create(teamTask("Member's"), member.getId()).id();
+        teamService.leave(teamId, member.getId());
+
+        assertThatThrownBy(() -> taskService.assign(id, member.getId(), leader.getId())).isInstanceOf(BadRequestException.class);
+        assertThat(taskService.get(id, leader.getId()).assignee()).isNull();
+    }
+
+    @Test
     void aPersonalTask_canOnlyBeAssignedToItsOwner() {
         UUID id = taskService.create(personal("Mine"), leader.getId()).id();
 

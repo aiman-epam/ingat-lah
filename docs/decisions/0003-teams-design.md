@@ -36,7 +36,7 @@ The user who creates a team is its leader. Everyone else is a member.
 | Team task | Visible to every current member of its team. Not to the owner after they leave |
 | Not allowed | Still 404, never 403 |
 | Where | `TaskServiceImpl.findAccessibleTask` and `TaskSpecifications.visibleTo` only, as CLAUDE.md requires. Teams change these two places |
-| Assignee of a team task | The owner or any current member. Anyone else is a 400 |
+| Assignee of a team task | A current member (an owner who left is not one). Anyone else is a 400 |
 | Search | Personal tasks plus tasks of the user's teams |
 | Personal history list (#5) | Personal tasks only (`team_id IS NULL`), as ADR-0002 says. Finished team tasks show on the board and in the timeline |
 

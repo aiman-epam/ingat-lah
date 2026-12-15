@@ -8,6 +8,7 @@ import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.team.TeamMember;
 import com.aiman.ingat_lah.team.TeamMemberRepository;
+import com.aiman.ingat_lah.team.TeamRepository;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class TaskServiceImpl implements TaskService {
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
+    private final TeamRepository teamRepository;
     private final TeamMemberRepository memberRepository;
     private final TaskMapper taskMapper;
 
@@ -43,6 +45,7 @@ public class TaskServiceImpl implements TaskService {
                 .orElseThrow(() -> new UnauthorizedException("User no longer exists"));
 
         if (request.teamId() != null) {
+            lockTeam(request.teamId(), TEAM_NOT_FOUND_MSG);
             memberRepository.findMembership(request.teamId(), userId)
                     .orElseThrow(() -> new ResourceNotFoundException(TEAM_NOT_FOUND_MSG));
         }
@@ -125,6 +128,9 @@ public class TaskServiceImpl implements TaskService {
             return taskMapper.toResponse(task);
         }
 
+        if (task.getTeamId() != null) {
+            lockTeam(task.getTeamId(), TASK_NOT_FOUND_MSG);
+        }
         User assignee = findAssignee(task, assigneeId);
         task.setAssignee(assignee);
         taskRepository.flush();
@@ -188,13 +194,21 @@ public class TaskServiceImpl implements TaskService {
         }
     }
 
-    /** A team task: its owner or a current member. A personal task: its owner. Anything else is a 400. */
+    /**
+     * Whoever adds to a team's board or assigns its tasks locks the team row first, like every change to its members. A
+     * member who is being removed holds the same lock, so this waits for the removal and then sees that they are gone.
+     */
+    private void lockTeam(UUID teamId, String notFoundMessage) {
+        teamRepository.findByIdForUpdate(teamId).orElseThrow(() -> new ResourceNotFoundException(notFoundMessage));
+    }
+
+    /** A team task: a current member, even if it is the owner who left. A personal task: its owner. Anything else is a 400. */
     private User findAssignee(Task task, UUID assigneeId) {
-        if (assigneeId.equals(task.getOwner().getId())) {
-            return task.getOwner();
-        }
         if (task.getTeamId() == null) {
-            throw new BadRequestException("A personal task is always assigned to its owner");
+            if (!assigneeId.equals(task.getOwner().getId())) {
+                throw new BadRequestException("A personal task is always assigned to its owner");
+            }
+            return task.getOwner();
         }
         return memberRepository.findMembership(task.getTeamId(), assigneeId)
                 .map(TeamMember::getUser)

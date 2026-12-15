@@ -37,7 +37,7 @@ public interface TaskService {
     TaskResponse changeStatus(UUID taskId, TaskStatus status, UUID userId);
 
     /**
-     * Sets the assignee. A team task: the owner or a current member of its team, otherwise a
+     * Sets the assignee. A team task: a current member of its team, otherwise a
      * {@link com.aiman.ingat_lah.common.exception.BadRequestException}. A personal task: only its owner. Idempotent.
      */
     TaskResponse assign(UUID taskId, UUID assigneeId, UUID userId);

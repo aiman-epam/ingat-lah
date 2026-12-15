@@ -7,6 +7,7 @@ import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.team.Team;
 import com.aiman.ingat_lah.team.TeamMember;
 import com.aiman.ingat_lah.team.TeamMemberRepository;
+import com.aiman.ingat_lah.team.TeamRepository;
 import com.aiman.ingat_lah.team.TeamRole;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
@@ -40,13 +41,16 @@ class TaskServiceImplTest {
     @Mock
     private TeamMemberRepository memberRepository;
 
+    @Mock
+    private TeamRepository teamRepository;
+
     private TaskServiceImpl taskService;
 
     private User owner;
 
     @BeforeEach
     void setUp() {
-        taskService = new TaskServiceImpl(taskRepository, userRepository, memberRepository, new TaskMapperImpl());
+        taskService = new TaskServiceImpl(taskRepository, userRepository, teamRepository, memberRepository, new TaskMapperImpl());
         owner = user("Aiman");
     }
 
@@ -228,6 +232,7 @@ class TaskServiceImplTest {
     void create_forATeamTheUserDoesNotBelongTo_isNotFound_andSavesNothing() {
         UUID teamId = UUID.randomUUID();
         when(userRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
+        when(teamRepository.findByIdForUpdate(teamId)).thenReturn(Optional.of(new Team()));
         when(memberRepository.findMembership(teamId, owner.getId())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> taskService.create(new CreateTaskRequest("Sneaky", null, null, null, teamId), owner.getId()))
@@ -246,11 +251,43 @@ class TaskServiceImplTest {
     }
 
     @Test
+    void assign_aTeamTaskToItsOwnerWhoLeftTheTeam_isABadRequest() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        task.setAssignee(null);
+        givenAccessible(task);
+        when(teamRepository.findByIdForUpdate(task.getTeamId())).thenReturn(Optional.of(new Team()));
+        when(memberRepository.findMembership(task.getTeamId(), owner.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> taskService.assign(task.getId(), owner.getId(), owner.getId()))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(task.getAssignee()).isNull();
+    }
+
+    @Test
+    void assign_aTeamTask_locksTheTeamBeforeCheckingTheMembership() {
+        Task task = existingTask();
+        task.setTeamId(UUID.randomUUID());
+        givenAccessible(task);
+        User member = user("Member");
+        when(teamRepository.findByIdForUpdate(task.getTeamId())).thenReturn(Optional.of(new Team()));
+        when(memberRepository.findMembership(task.getTeamId(), member.getId()))
+                .thenReturn(Optional.of(TeamMember.of(new Team(), member, TeamRole.MEMBER)));
+
+        taskService.assign(task.getId(), member.getId(), owner.getId());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(teamRepository, memberRepository);
+        order.verify(teamRepository).findByIdForUpdate(task.getTeamId());
+        order.verify(memberRepository).findMembership(task.getTeamId(), member.getId());
+    }
+
+    @Test
     void assign_aTeamTaskToANonMember_isABadRequest() {
         Task task = existingTask();
         task.setTeamId(UUID.randomUUID());
         givenAccessible(task);
         UUID outsider = UUID.randomUUID();
+        when(teamRepository.findByIdForUpdate(task.getTeamId())).thenReturn(Optional.of(new Team()));
         when(memberRepository.findMembership(task.getTeamId(), outsider)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> taskService.assign(task.getId(), outsider, owner.getId()))

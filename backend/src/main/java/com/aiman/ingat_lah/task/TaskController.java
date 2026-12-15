@@ -122,7 +122,7 @@ public class TaskController {
         return ResponseEntity.ok(ResponseUtil.success(taskService.changeStatus(id, request.status(), currentUser.id())));
     }
 
-    @Operation(summary = "Assign a task", description = "A team task: to its owner or any current member of the team (400 otherwise). A personal task: only to its owner. Assigning the current assignee changes nothing.")
+    @Operation(summary = "Assign a task", description = "A team task: to a current member of the team (400 otherwise). A personal task: only to its owner. Assigning the current assignee changes nothing.")
     @ApiData(TaskResponse.class)
     @PutMapping("/{id}/assignee")
     public ResponseEntity<ResponseUtil> assign(
