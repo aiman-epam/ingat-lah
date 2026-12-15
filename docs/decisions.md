@@ -885,6 +885,11 @@ Left as it is:
 - **Formatting.** Before this change `prettier --check .` failed on 10 files, because the scaffold was not formatted with the project's own `.prettierrc`.
 - **The frontend Dependabot PR (#23)** was green only because nothing built the frontend. From now on its checks mean something, and a TypeScript version that Angular cannot build with fails the `Build` step.
 
+### Verified (2026-12-15)
+- **Timings on `ubuntu-24.04`:** the first run of the job took 27 s, and the run with `--ignore-scripts` and a warm npm cache took 19 s. `backend` takes about a minute, so the frontend never sets the pace.
+- **Each step fails the check.** A throwaway draft PR (#54, closed without merging) broke three things in turn, and the `frontend` job failed at the matching step each time: a wrong test expectation failed `Test`, a TypeScript error failed `Build`, and an unformatted file failed `Check formatting`.
+- **It does not block a merge yet.** While the check was failing, GitHub showed the PR as `UNSTABLE`, not `BLOCKED`, because `frontend` is not a required check. It blocks only after the owner adds it, as described below.
+
 ### How it becomes a gate (for the owner)
 The job alone does not block a merge. In the repository, open Settings, Rules, Rulesets, `protect-main`, Edit. Under "Require status checks to pass", choose "Add checks", pick `frontend`, and save. Leave "Require branches to be up to date" off, as for `backend`. The check shows in the list once it has run on a pull request.
 
