@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `c9fc001`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-16 (`main` at `bbaf004`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links and team tasks (BE 7.0 to 7.2, #8, #71, #72) are merged**. The team task timeline (BE 7.3, #73) is built on `feat/team-timeline` and waits for review (309 tests pass locally).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (309 tests pass in CI on `main`). The teams backend is done.
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -16,7 +16,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 - Teams and members: create, list, leave, remove, hand over, delete (BE 7.0, #8)
 - Team invite links: make, revoke, join with a token (BE 7.1, #71)
 - Team tasks: a task on a team board, assignment, the `teamId` filter, unassign on leave (BE 7.2, #72)
-- Team task timeline: `task_history` rows for every change, and the durations (BE 7.3, #73, in review)
+- Team task timeline: `task_history` rows for every change, and the durations (BE 7.3, #73)
 
 | Endpoint | Notes |
 |---|---|
@@ -25,22 +25,22 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET /api/users/me` | The logged-in user |
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete`, `PATCH /api/tasks/{id}/status` | A personal task: owner only. A team task: every member, and only its owner or the leader can delete it. Soft delete |
 | `PUT /api/tasks/{id}/assignee` | Assign a team task to a member |
-| `GET /api/tasks/{id}/history` | The timeline of a team task, for every member. In review (BE 7.3) |
+| `GET /api/tasks/{id}/history` | The timeline of a team task, for every member |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
 | `/api/teams` (8 endpoints, see `docs/api.md`) | Members only, leader-only actions, soft delete |
 | `POST/DELETE /api/teams/{id}/invite`, `POST /api/teams/join` | Invite link: the leader makes and revokes it, anyone logged in joins with the token |
 
-**Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) in review (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
+**Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
-- Teams (#8, #71 to #73)
+- Nothing is open on the teams backend. The frontend has no screens yet, and there is no deployment
 
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the Angular 22 scaffold only, and a plan.
 - 2 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. No API calls and no dev-server proxy to `/api`
-- The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, blocked by #8 to #73). The backend needs one small endpoint first (#43)
+- The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
@@ -48,7 +48,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** BE 7.3 (#73), the team task timeline, branch `feat/team-timeline`. The PR is open for review. After it merges, the backend for teams is done and the next task is #42 (FE 1.0). The design is ADR-0003, and #8 is split into BE 7.0 to BE 7.3 (#8, #71 to #73). BE 2.3 (#59) is merged and CI on `main` passes.
+**In progress:** nothing. BE 7.3 (#73) is merged (#78) and CI on `main` passes, so the teams backend is done. The next step is the first open line of the list below, #42 (FE 1.0), which is an overview and not a slice: see the open question. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -75,6 +75,10 @@ Full tables are in `docs/decisions.md`.
 | Frontend (#42): signal forms, hand-written API types, create and edit in a dialog over the list, playful tone for empty states and successes | Signals and zoneless match the scaffold, and eight types do not need a generator. A route-based dialog keeps the URL shareable with no component library. Errors and validation stay plain so nobody has to guess |
 | Issues follow one standard: titles like `BE 2.1: Add ...` (a prefix for the layer, a counter for each prefix, a decimal for follow-ups), labels for layer, domain and type, and fixed body headings. Forms in `.github/ISSUE_TEMPLATE/`, rules in the `github-issues` skill | Issues are found, ordered and reviewed the same way, and a body is a contract written before the code. All 22 existing issues were retrofitted (closed ones: title and labels only) |
 | Frontend CI (#17): Node 24 from `frontend/.nvmrc`, `prettier --check` as the lint check, npm's blocked install scripts stay blocked | One pinned Node for developers and CI. ESLint can wait until there is real code to lint. The build, tests and dev server work without the four install scripts, and approving them would run a native build step |
+| Teams: a personal task is for its owner, a team task for every current member. One visibility spec (`visibleTo`) serves the list and a single task. A task you cannot see is 404, a member who may not delete gets 403 (ADR-0003) | The rule is written once, and a 403 is only for something the user can already see |
+| Team changes lock the team row first (`TeamAccess`), including adding a task or assigning one | A leader who just handed over, or a member who was just removed, must not act on a stale read. Tests hold a transaction open to prove it |
+| Invite link: one per team, 7 days, hash stored, token in the request body, the same 404 for every bad token | A leaked database holds no usable link, the token stays out of access logs, and valid tokens cannot be probed |
+| Team task history: rows written by one recorder in the same transaction, never updated or deleted in code, every member reads the timeline (ADR-0002, ADR-0003) | A rollback leaves no row, and tracking is open to the team. The database does not stop a direct update (known limit) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -84,6 +88,8 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 **Tests**
 - **`csrf()` from spring-security-test in tests that check cookies:** it leaks into later tests in the same context.
 - **A logout-race test that starts two threads at once:** it passed without the fix. Hold a transaction open instead.
+
+- **A concurrency test that cleans up with `delete from <table>` for the whole table:** the test database is shared by every test class, so it breaks (or is broken by) other tests' rows. Delete only the rows the test made, in foreign-key order.
 
 **CI and the dependency graph**
 - **One Maven cache shared by `backend` and the graph job:** `depgraph-maven-plugin` was never cached.
@@ -107,7 +113,9 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
-- **Teams (#8):** designed in ADR-0003 and split into four issues. The time zone (Malaysia), the deleted-task timeline (404) and moving a personal task into a team (not allowed yet) are settled there too.
+- **Is #42 (FE 1.0) a slice?** It is the overview of the frontend plan, like the #13 tracker, so the first real slice looks like #44 (FE 2.0, app shell and API client). The owner decides before any frontend code.
+- **Board wording:** FE 4.0, FE 5.0 and FE 8.0 are to be reworded for the kanban board when they are taken up. The backend for it exists now: `GET /api/tasks?teamId=`, `PATCH /api/tasks/{id}/status`, `PUT /api/tasks/{id}/assignee` and `GET /api/tasks/{id}/history`.
+- **List speed:** the main list (personal plus team tasks) is a sequential scan, about 13.5 ms on 150,000 tasks. A faster form (1.1 ms) is described in `docs/decisions.md`, "Team tasks and the board list", and waits until the list is slow in practice.
 
 ## Remaining slices (in build order)
 
@@ -118,7 +126,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 3. #8 BE 7.0: Add teams and members (DONE, #75)
    - #71 BE 7.1: Add team invite links (DONE, #76)
    - #72 BE 7.2: Add team tasks, assignment and the board list (DONE, #77)
-   - #73 BE 7.3: Add the team task timeline (IN REVIEW)
+   - #73 BE 7.3: Add the team task timeline (DONE, #78)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
 5. #44 FE 2.0: Add app shell and API client (OPEN)
 6. #45 FE 3.0: Add register, login and logout pages (OPEN)
@@ -126,7 +134,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
 9. #48 FE 6.0: Add the history page (OPEN)
 10. #49 FE 7.0: Add responsive polish and end-to-end tests (OPEN)
-11. #50 FE 8.0: Add the teams screens (OPEN, blocked by #8 to #73)
+11. #50 FE 8.0: Add the teams screens (OPEN)
 12. #60 BE 2.4: Add rate limiting to login and register (OPEN)
 13. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
 14. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
