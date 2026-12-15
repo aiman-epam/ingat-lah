@@ -986,6 +986,31 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 - A V7 database with `Dup@` and `dup@` stops the migration and names the email.
 - Checked by breaking it on purpose: with the `CREATE UNIQUE INDEX` line replaced, the first test fails.
 
+## Teams design session (BE 7.0, #8)
+
+Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-design.md).
+
+### What was decided
+- Teams have a leader (the creator) and members. A task has an optional `team_id`, set at creation. A personal task stays owner-only.
+- Access: a team task is visible to every current member, and it still goes only through `findAccessibleTask` and `visibleTo`. Others get 404.
+- Every member can change any field of a team task. The owner or the leader can delete it.
+- One invite link per team, hashed in the database, many uses, 7 days, revocable. Joining is a `POST`.
+- A leaver's tasks stay and their assignments become unassigned. The leader can remove members and hand over. Deleting a team is a soft delete.
+- Every member sees the whole timeline and its durations, through an info icon on each board card.
+
+### Why these choices
+| Choice | Why | Alternatives |
+|---|---|---|
+| Open timeline for all members | The board shows an icon on every card, and hidden tracking feels like surveillance | Leader-only view |
+| Any member edits any field | A kanban board is changed all day, and the timeline shows who did what | Owner and assignee only |
+| One reusable link, hashed | No email sending, and a leaked database holds no usable links | One invite per person |
+| Unassigned when a member leaves | It shows the gap and does not pile work on one person | Reassign to the leader, delete the tasks |
+| Soft delete of a team | Matches tasks, and keeps the log intact | Hard delete |
+
+### Known limits
+- Confirmed after the session: Malaysia time for "on time", a deleted task's timeline is a 404, and a personal task cannot move into a team in this slice.
+- Nothing is built. The issues for BE 7.0 to BE 7.3 are written after review of this PR.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

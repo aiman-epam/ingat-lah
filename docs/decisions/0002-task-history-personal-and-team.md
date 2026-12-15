@@ -154,7 +154,12 @@ Time to start 1 h 30 min, time to finish 29 h, lead time 30 h 30 min, finished b
 
 ## Open questions
 
-These are in issue #8 and should be settled before the teams slice is coded:
+Most of these were settled on 2026-12-15 in [ADR-0003](0003-teams-design.md): members see the whole timeline, the
+measures belong to whoever held the task at the last `COMPLETED`, only the last `COMPLETED` is scored, the personal list
+excludes team tasks, and the per-member summary is later. The time zone, a deleted task's timeline and moving a personal
+task into a team were settled there too.
+
+Original list:
 
 - Can a **member** read the timeline of their own team tasks, or only the leader? (Letting them makes the
   tracking transparent.)
