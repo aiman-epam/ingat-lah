@@ -1,11 +1,15 @@
 # Ingat-lah
 
-A task manager, built as a training project. You register, log in, and keep your own tasks: create, edit, complete, delete, filter, sort, and look back at what you finished. Teams are planned (#8), not built.
+*Ingat-lah* is Malay for "please remember!"
+
+It is also what its creator needs to be told, because the creator's brain has about 2 MB of memory and rarely holds on to a task. So this app does the remembering. It started as a training project, and it was built mainly to rescue one forgetful person from their own to-do list.
+
+It has since been forged with enough features to rescue anyone else with the same 2 MB problem. You register, log in, and keep your own tasks: create, edit, complete, delete, filter, sort, and look back at everything you finished, so you can see you did do things. Teams are planned (#8), for the day two 2 MB brains need to share one list.
 
 - `backend/` is a Spring Boot 4.2 API (Java 21, Maven, PostgreSQL 17, Flyway). It is finished through slice 6.
-- `frontend/` is an Angular 22 scaffold. It has no features yet.
+- `frontend/` is an Angular 22 scaffold. It has no features yet, so for now the app remembers things only through the API.
 
-`STATUS.md` says where the work stands and what comes next.
+`STATUS.md` says where the work stands and what comes next, so nobody has to remember that either.
 
 ## What the API does today
 
