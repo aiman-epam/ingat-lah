@@ -46,6 +46,9 @@ app:
     # A just-rotated token is still accepted this long, so parallel refreshes (two tabs) don't look like theft.
     reuse-grace: PT10S
     purge-cron: "0 0 3 * * *"
+  team-invite:
+    # How long a new team invite link works.
+    ttl: P7D
   cookie:
     # Auth + CSRF cookies are HTTPS-only. Browsers treat http://localhost as secure, so true works locally too.
     secure: ${COOKIE_SECURE:true}
