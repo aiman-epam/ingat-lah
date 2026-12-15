@@ -73,6 +73,15 @@ class TaskPersistenceTest {
     }
 
     @Test
+    void anAccidentalRepositoryDelete_stillSoftDeletesAVersionedTask() {
+        UUID taskId = createTask();
+
+        inTransaction(em -> em.remove(em.find(Task.class, taskId)));
+
+        assertThat(deletedAt(taskId)).as("the row is kept and marked deleted").isNotNull();
+    }
+
+    @Test
     void everyChangeAddsOneToTheVersion() {
         UUID taskId = createTask();
         assertThat(version(taskId)).isZero();

@@ -44,7 +44,7 @@ import java.time.LocalDate;
 @Table(name = "tasks")
 @DynamicUpdate
 @SQLRestriction("deleted_at IS NULL")
-@SQLDelete(sql = "UPDATE tasks SET deleted_at = now() WHERE id = ?")
+@SQLDelete(sql = "UPDATE tasks SET deleted_at = now(), version = version + 1 WHERE id = ? AND version = ?")
 public class Task extends BaseEntity {
 
     @Setter(AccessLevel.NONE)

@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6 and the credentials split (#26) are merged** (158 tests pass in CI on `main`, 166 on the open PR for BE 2.2).
+**Backend: slices 1 to 6 and the credentials split (#26) are merged** (158 tests pass in CI on `main`, 167 on the open PR #66 for BE 2.2).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -37,7 +37,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard).
 
-**Open PRs:** BE 2.2 (optimistic locking, closes #58) and #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
+**Open PRs:** #66 (BE 2.2, optimistic locking, closes #58) and #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
 **In progress:** BE 2.2 (#58) is built and waits for review and merge. `PUT /api/tasks/{id}` now needs `version` in the body, and every task response has it. The next task is #59 (BE 2.3).
 

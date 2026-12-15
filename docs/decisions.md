@@ -934,7 +934,7 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 - If two requests still race past that check, Hibernate's own version check fails the later write, and `GlobalExceptionHandler` turns `ObjectOptimisticLockingFailureException` into the same 409.
 - `PATCH /status`, `PATCH /complete` and `DELETE` take no version. They are still protected against a truly concurrent write by `@Version`.
 - The 409 for a stale edit says "Reload it and try again". It never shows the entity or its id.
-- 8 new tests, 166 in total. Four existing tests changed because `PUT` now needs a `version`, and the "stale edit does not undelete" test now expects the edit to fail.
+- 9 new tests, 167 in total. Four existing tests changed because `PUT` now needs a `version`, and the "stale edit does not undelete" test now expects the edit to fail.
 
 ### Why these choices
 | Topic | Choice | Why | Alternatives considered |
@@ -944,6 +944,10 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 | Status, complete and delete | No version | They send one field, so there is no stale copy to overwrite. Requiring a version would make a Start click fail whenever the card changed elsewhere | A version on every write: safer on paper, worse for the user |
 | Explicit check plus `@Version` | Both | The explicit compare gives the stale-screen 409 with a clear message. `@Version` closes the gap between the compare and the commit | Setting the client's version on the entity and letting Hibernate compare: one fewer line, but the failure then only shows at flush time |
 | Delete versus edit | A delete bumps the version, so an edit loaded before it fails | `@DynamicUpdate` only stopped the edit from undeleting the task. Now the edit is rejected as well | None |
+
+### Review findings (medium)
+- **Fixed:** `@SQLDelete` had one placeholder, but a versioned entity binds the id and the version, so an accidental `repository.delete()` failed. The SQL now ends `WHERE id = ? AND version = ?` and adds 1 to `version`. Test: `anAccidentalRepositoryDelete_stillSoftDeletesAVersionedTask` (it failed with "column index is out of range" before the fix).
+- **Fixed:** the global 409 message said "The task", but other entities will get a `@Version` with teams. It now says "It was changed at the same time".
 
 ### Known limits
 - `PUT` now requires `version`. That breaks any client that does not send it. No client exists yet (the frontend is not built).

@@ -75,7 +75,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** Two writes to one row from the same version: the later one lost the race. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ResponseUtil> handleOptimisticLock() {
-        return error(HttpStatus.CONFLICT, "The task was changed at the same time. Reload it and try again");
+        return error(HttpStatus.CONFLICT, "It was changed at the same time. Reload it and try again");
     }
 
     @ExceptionHandler(BadRequestException.class)

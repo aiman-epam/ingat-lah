@@ -59,7 +59,7 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test/optimistic-lock"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.result").value(false))
-                .andExpect(jsonPath("$.msg").value("The task was changed at the same time. Reload it and try again"))
+                .andExpect(jsonPath("$.msg").value("It was changed at the same time. Reload it and try again"))
                 .andExpect(content().string(not(containsString("secret-entity"))));
     }
 
