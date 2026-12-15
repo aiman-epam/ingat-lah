@@ -51,6 +51,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `GET /api/tasks/{id}` | yes | 200 | the task |
 | `PUT /api/tasks/{id}` | yes | 200 | the task |
 | `PATCH /api/tasks/{id}/complete` | yes | 200 | the task |
+| `PATCH /api/tasks/{id}/status` | yes | 200 | the task |
 | `DELETE /api/tasks/{id}` | yes | 200 | none |
 | `GET /api/tasks/history` | yes | 200 | a page of finished tasks |
 

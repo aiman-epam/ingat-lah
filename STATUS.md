@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `db51137`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `ca862fb`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6 and the credentials split (#26) are merged** (148 tests pass in CI on `main`).
+**Backend: slices 1 to 6 and the credentials split (#26) are merged** (148 tests pass in CI on `main`; 158 on the open PR #56).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -30,14 +30,14 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the Angular 22 scaffold only, and a plan.
-- 2 tests. The `frontend` CI job (CI 2.0, #17) runs `npm ci`, a Prettier check, the build and the tests. No API calls and no dev-server proxy to `/api`
+- 2 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. No API calls and no dev-server proxy to `/api`
 - The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, blocked by #8). The backend needs one small endpoint first (#43)
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard).
 
-**Open PRs:** #53 (frontend CI, CI 2.0, closes #17) and #23 (Dependabot, frontend minor and patch updates: it can be merged once the `frontend` check passes on it).
+**Open PRs:** #56 (BE 3.2, the task status endpoint, closes #43), #55 (the narrower code review rule) and #23 (Dependabot, frontend minor and patch updates: it needs a rebase so the `frontend` check runs on it).
 
 **Hardening backlog:** #13.
 
@@ -95,16 +95,14 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
 - **Teams (#8):** needs a design discussion before any code.
-- **The `frontend` required check:** the owner adds it to the `protect-main` ruleset after its first run (steps in `docs/decisions.md`, "Frontend CI").
 - **Splitting #13 (BE 2.1):** it is a grab-bag, bigger than one PR. Split it into separate issues now, or when each part is taken up?
 
 ## Next step
 
 The order the owner approved on 2026-12-15:
-1. CI 2.0, frontend CI (#17): this PR (#53).
-2. BE 3.2, the task status endpoint (#43). Teams hook into it.
-3. BE 2.x, the part of #13 that teams needs first: `@Version` on tasks and a `lower(email)` unique index.
-4. BE 7.0, teams (#8): a design session and an ADR first, then split into several issues.
-5. FE 1.0 to FE 8.0 (#42, #44 to #50), built against the final API.
-6. The rest of BE 2.x (login rate limiting and the other hardening, #13), before anything is public.
-7. CD 1.0, deployment to DigitalOcean (#18), last.
+1. BE 3.2, the task status endpoint (#43): PR #56. Teams hook into it.
+2. BE 2.x, the part of #13 that teams needs first: `@Version` on tasks and a `lower(email)` unique index.
+3. BE 7.0, teams (#8): a design session and an ADR first, then split into several issues.
+4. FE 1.0 to FE 8.0 (#42, #44 to #50), built against the final API.
+5. The rest of BE 2.x (login rate limiting and the other hardening, #13), before anything is public.
+6. CD 1.0, deployment to DigitalOcean (#18), last.

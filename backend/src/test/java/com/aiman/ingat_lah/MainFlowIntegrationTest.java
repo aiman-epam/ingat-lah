@@ -93,6 +93,52 @@ class MainFlowIntegrationTest {
     }
 
     @Test
+    void aTask_canBeStarted_finished_andReopened_withoutTouchingItsOtherFields_andTheHistoryFollows() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
+        MvcResult created = aiman.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Write the report", "description", "Cover slices 1 to 6",
+                        "priority", "HIGH", "dueDate", "2026-12-31")));
+        String taskId = text(created, "$.data.id");
+
+        MvcResult started = setStatus(aiman, taskId, "IN_PROGRESS");
+        assertThat(status(started)).isEqualTo(200);
+        assertThat(read(started, "$.data.status")).isEqualTo("IN_PROGRESS");
+        assertThat(read(started, "$.data.completedAt")).isNull();
+        assertThat(totalOf(aiman, "/api/tasks/history")).as("in progress is not history").isZero();
+
+        MvcResult done = setStatus(aiman, taskId, "DONE");
+        assertThat(read(done, "$.data.completedAt")).isNotNull();
+        assertThat(totalOf(aiman, "/api/tasks/history")).as("done shows in the history").isEqualTo(1);
+
+        MvcResult reopened = setStatus(aiman, taskId, "TODO");
+        assertThat(read(reopened, "$.data.status")).isEqualTo("TODO");
+        assertThat(read(reopened, "$.data.completedAt")).isNull();
+        assertThat(totalOf(aiman, "/api/tasks/history")).as("a reopened task leaves the history").isZero();
+
+        assertThat(read(reopened, "$.data.title")).isEqualTo("Write the report");
+        assertThat(read(reopened, "$.data.description")).isEqualTo("Cover slices 1 to 6");
+        assertThat(read(reopened, "$.data.priority")).isEqualTo("HIGH");
+        assertThat(read(reopened, "$.data.dueDate")).isEqualTo("2026-12-31");
+    }
+
+    @Test
+    void aBadStatus_isA400_andChangesNothing() throws Exception {
+        BrowserSession aiman = registeredAndLoggedIn("Aiman");
+        String taskId = text(aiman.send(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
+                .content(json("title", "Stay as I am"))), "$.data.id");
+
+        MvcResult wrong = setStatus(aiman, taskId, "WRONG");
+        assertThat(status(wrong)).isEqualTo(400);
+        assertThat(read(wrong, "$.data.status")).isEqualTo("must be one of [TODO, IN_PROGRESS, DONE]");
+
+        MvcResult missing = aiman.send(patch("/api/tasks/" + taskId + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content("{}"));
+        assertThat(status(missing)).isEqualTo(400);
+
+        assertThat(read(aiman.send(get("/api/tasks/" + taskId)), "$.data.status")).isEqualTo("TODO");
+    }
+
+    @Test
     void aWriteWithoutTheCsrfHeader_isRejected_andChangesNothing() throws Exception {
         BrowserSession aiman = registeredAndLoggedIn("Aiman");
         MvcResult forged = aiman.sendWithoutCsrfHeader(post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
@@ -147,6 +193,7 @@ class MainFlowIntegrationTest {
                 budi.send(put("/api/tasks/" + taskId).contentType(MediaType.APPLICATION_JSON)
                         .content(json("title", "Taken over", "status", "TODO", "priority", "LOW"))),
                 budi.send(patch("/api/tasks/" + taskId + "/complete")),
+                setStatus(budi, taskId, "TODO"),
                 budi.send(delete("/api/tasks/" + taskId))}) {
             assertThat(status(attempt)).isEqualTo(404);
             assertThat(read(attempt, "$.msg")).isEqualTo("Task not found");
@@ -169,6 +216,11 @@ class MainFlowIntegrationTest {
         assertThat(status(browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD))))).isEqualTo(200);
         return browser;
+    }
+
+    private static MvcResult setStatus(BrowserSession browser, String taskId, String status) throws Exception {
+        return browser.send(patch("/api/tasks/" + taskId + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content(json("status", status)));
     }
 
     private int statusOf(BrowserSession browser, MockHttpServletRequestBuilder request) throws Exception {
