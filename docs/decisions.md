@@ -898,3 +898,31 @@ The job alone does not block a merge. In the repository, open Settings, Rules, R
 - CI does not start the dev server or open a browser. Real browser tests are a later decision (FE 7.0).
 - The `24` pin takes the latest 24.x each run. A bad Node patch release could break the job with no change in this repository.
 
+---
+
+## The task status endpoint (BE 3.2, #43)
+
+### What we built
+- `PATCH /api/tasks/{id}/status` with the body `{"status": "IN_PROGRESS"}`. It returns the task. Only the owner can use it (anyone else, and a deleted task, get the same 404), it needs the CSRF header, and a missing or unknown status is a 400 with a field error (`"must not be null"`, or `"must be one of [TODO, IN_PROGRESS, DONE]"`).
+- `TaskService.changeStatus` does the work, through `findAccessibleTask` and `Task.changeStatus`, so `completedAt` is set when a task becomes DONE and cleared when it leaves DONE. Asking for the status the task already has writes nothing and returns it.
+- `PATCH /api/tasks/{id}/complete` stays, and now calls `changeStatus(DONE)`, so its behaviour is the same. `Task.isCompleted()` had no other user and is gone.
+- 10 new tests, 158 in total.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| A separate endpoint | `PATCH /{id}/status` with only the status | `PUT` replaces every field, so a Start button using it must send the whole task, and a stale copy then erases a description or due date the user changed somewhere else. `/complete` only reaches DONE | `PATCH /{id}` with any subset of fields (needs a way to tell "absent" from "null", for example `JsonNullable`). One endpoint per action (`/start`, `/reopen`): more endpoints for the same thing |
+| The same status twice | No write, the task is returned unchanged | The same rule `complete` already had. No extra `UPDATE` and no change to `updatedAt` | Treating it as an error (409): a double click should not fail |
+| `/complete` | Kept, and it calls the new method | No second client exists, but removing it now would change tests and docs for no gain. The frontend (FE 5.0) will use `/status` for everything, and then we can decide | Removing it in this PR |
+| Where teams hook in | `changeStatus` is the one place a status changes | In team mode (#8) every status change must write a `task_history` row, in the same transaction. One method means one place to add it. `PUT` can still change the status too, and will need the same hook | Writing history rows from the controller |
+
+### How it is tested
+- Service: each transition, `completedAt` set and cleared, the same status writes nothing (no flush), every other field is untouched, and another user's task is a 404.
+- Controller: 200, the 400 for a missing and for an unknown status (neither reaches the service), 401, and 403 without the CSRF header.
+- Main flow on a real PostgreSQL: start, finish and reopen a task, the history follows (finished shows, reopened leaves), and the title, description, priority and due date are exactly as created. A bad status is a 400 and changes nothing. Another user gets a 404.
+- **Checked by breaking each rule on purpose** (six breaks, all caught): the endpoint doing nothing, the same status still writing, the body not validated, `completedAt` not cleared when leaving DONE, anyone able to change any task's status, and the endpoint left out of the API description.
+
+### Known limits
+- Two requests that change the same task's status at the same moment are last-write-wins. `@Version` on tasks (the next backend step) will detect that.
+- `PUT /api/tasks/{id}` can still change the status, and must get the same history hook when teams arrive.
+
