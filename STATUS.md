@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `1ab611c`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `b340871`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -35,7 +35,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
-**Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR) and `db-migration`.
+**Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard).
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
@@ -62,6 +62,7 @@ Full tables are in `docs/decisions.md`.
 | Dependabot, not OWASP Dependency-Check | Built into GitHub, uses no CI time, fewer false alarms, and the fix arrives as a PR |
 | Graph submission in its own workflow, with its own cache | It needs write access, and a Maven Central hiccup there no longer turns CI red |
 | Frontend (#42): signal forms, hand-written API types, create and edit in a dialog over the list, playful tone for empty states and successes | Signals and zoneless match the scaffold, and eight types do not need a generator. A route-based dialog keeps the URL shareable with no component library. Errors and validation stay plain so nobody has to guess |
+| Issues follow one standard: titles like `BE 2.1: Add ...` (a prefix for the layer, a counter for each prefix, a decimal for follow-ups), labels for layer, domain and type, and fixed body headings. Forms in `.github/ISSUE_TEMPLATE/`, rules in the `github-issues` skill | Issues are found, ordered and reviewed the same way, and a body is a contract written before the code. All 22 existing issues were retrofitted (closed ones: title and labels only) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
