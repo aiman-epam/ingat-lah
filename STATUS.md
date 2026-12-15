@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-15 (`main` at `abeadec`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-15 (`main` at `1ab611c`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -29,16 +29,15 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **CI:** backend CI is a required check (#16, done). Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the Angular 22 scaffold only.
-- 2 tests
-- No CI (#17)
-- No API calls and no dev-server proxy to `/api`
+**Frontend:** the Angular 22 scaffold only, and a plan.
+- 2 tests, no CI (#17), no API calls and no dev-server proxy to `/api`
+- The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, blocked by #8). The backend needs one small endpoint first (#43)
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR) and `db-migration`.
 
-**Open PRs:** #40 (the root README and the `docs/` index) and #23 (Dependabot, frontend minor and patch updates, on hold until #17).
+**Open PRs:** #23 (Dependabot, frontend minor and patch updates, on hold until #17).
 
 **Hardening backlog:** #13.
 
@@ -62,6 +61,7 @@ Full tables are in `docs/decisions.md`.
 | CI runs `verify`, with no path filters and a pinned runner | `verify` also builds the jar that will be deployed. A skipped required check would block PRs, and `ubuntu-latest` changes without a commit |
 | Dependabot, not OWASP Dependency-Check | Built into GitHub, uses no CI time, fewer false alarms, and the fix arrives as a PR |
 | Graph submission in its own workflow, with its own cache | It needs write access, and a Maven Central hiccup there no longer turns CI red |
+| Frontend (#42): signal forms, hand-written API types, create and edit in a dialog over the list, playful tone for empty states and successes | Signals and zoneless match the scaffold, and eight types do not need a generator. A route-based dialog keeps the URL shareable with no component library. Errors and validation stay plain so nobody has to guess |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -96,7 +96,9 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Next step
 
-Merge #40. Then, in this order:
-1. Frontend CI (#17). It also makes the frontend Dependabot PRs (#23) safe to merge.
-2. CD to DigitalOcean (#18).
-3. Teams (#8), after a design discussion.
+In this order:
+1. Frontend CI (#17). It also makes the frontend Dependabot PR (#23) safe to merge.
+2. The task status endpoint (#43), a small backend PR that the frontend's quick actions need.
+3. The frontend slices F1 to F5 (#44 to #48), then the optional polish (#49). The overview is #42.
+4. CD to DigitalOcean (#18). Hardening (#13) before anything is reachable from the internet.
+5. Teams (#8), after a design discussion. The screens it needs are listed in #50.
