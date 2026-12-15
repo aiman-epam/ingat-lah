@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) are merged** (169 tests pass in CI on `main`).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) are merged** (169 tests pass in CI on `main`). Teams and members (BE 7.0, #8) are built on `feat/teams` and wait for review (210 tests pass locally).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -13,6 +13,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 - Task history: the finished-task list (#5)
 - Tests and API docs: the main-flow test, health and repository tests, Swagger with cookie login, and `docs/api.md` (#6)
 - Optimistic locking: `version` on tasks, and `PUT` needs it back, a stale one is a 409 (#58)
+- Teams and members: create, list, leave, remove, hand over, delete (BE 7.0, #8, in review)
 
 | Endpoint | Notes |
 |---|---|
@@ -21,8 +22,9 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `GET /api/users/me` | The logged-in user |
 | `GET/POST /api/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PATCH /api/tasks/{id}/complete`, `PATCH /api/tasks/{id}/status` | Owner only, soft delete |
 | `GET /api/tasks/history` | The user's `DONE` tasks, last finished first |
+| `/api/teams` (8 endpoints, see `docs/api.md`) | Members only, leader-only actions, soft delete. In review (BE 7.0) |
 
-**Migrations:** V1 to V8 on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
+**Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) in review (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
 - Teams (#8, #71 to #73)
@@ -40,7 +42,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** nothing. The teams design is merged (ADR-0003, #70) and #8 is split into BE 7.0 to BE 7.3 (#8, #71 to #73). The next task is #8 (BE 7.0). BE 2.3 (#59) is merged and CI on `main` passes.
+**In progress:** BE 7.0 (#8), teams and members, branch `feat/teams`. The PR is open for review, and the next task is #71 (BE 7.1) after it merges. The design is ADR-0003, and #8 is split into BE 7.0 to BE 7.3 (#8, #71 to #73). BE 2.3 (#59) is merged and CI on `main` passes.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -107,7 +109,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 
 1. #58 BE 2.2: Add optimistic locking to tasks (DONE, #66)
 2. #59 BE 2.3: Make email uniqueness case-insensitive (DONE, #68)
-3. #8 BE 7.0: Add teams and members (OPEN, design in ADR-0003)
+3. #8 BE 7.0: Add teams and members (IN REVIEW, design in ADR-0003)
    - #71 BE 7.1: Add team invite links (OPEN)
    - #72 BE 7.2: Add team tasks, assignment and the board list (OPEN)
    - #73 BE 7.3: Add the team task timeline (OPEN)

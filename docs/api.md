@@ -54,6 +54,14 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `PATCH /api/tasks/{id}/status` | yes | 200 | the task |
 | `DELETE /api/tasks/{id}` | yes | 200 | none |
 | `GET /api/tasks/history` | yes | 200 | a page of finished tasks |
+| `POST /api/teams` | yes | 201 | the team. You become its leader |
+| `GET /api/teams` | yes | 200 | a page of your teams, by name. `sort` is a 400 |
+| `GET /api/teams/{id}` | yes | 200 | the team, with your role. A non-member gets 404 |
+| `GET /api/teams/{id}/members` | yes | 200 | a page of members, in the order they joined |
+| `DELETE /api/teams/{id}/members/me` | yes | 200 | none. The leader gets 409 |
+| `DELETE /api/teams/{id}/members/{userId}` | yes | 200 | none. Leader only, other members get 403 |
+| `PUT /api/teams/{id}/leader` | yes | 200 | none. Leader only. The body is `{userId}` of a member |
+| `DELETE /api/teams/{id}` | yes | 200 | none. Leader only |
 
 Fields, limits and examples are in Swagger UI.
 
