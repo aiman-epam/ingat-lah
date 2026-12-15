@@ -62,6 +62,9 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `DELETE /api/teams/{id}/members/{userId}` | yes | 200 | none. Leader only, other members get 403 |
 | `PUT /api/teams/{id}/leader` | yes | 200 | none. Leader only. The body is `{userId}` of a member |
 | `DELETE /api/teams/{id}` | yes | 200 | none. Leader only |
+| `POST /api/teams/{id}/invite` | yes | 201 | `{token, expiresAt}`. Leader only. Shown once, and a new link kills the old one |
+| `DELETE /api/teams/{id}/invite` | yes | 200 | none. Leader only |
+| `POST /api/teams/join` | yes | 200 | the team. The body is `{token}`. Joining twice changes nothing. A bad token is 404 |
 
 Fields, limits and examples are in Swagger UI.
 

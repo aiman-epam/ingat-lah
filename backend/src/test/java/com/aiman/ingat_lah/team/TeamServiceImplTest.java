@@ -50,7 +50,8 @@ class TeamServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        teamService = new TeamServiceImpl(teamRepository, memberRepository, userRepository, new TeamMapperImpl());
+        teamService = new TeamServiceImpl(teamRepository, memberRepository, userRepository,
+                new TeamAccess(teamRepository, memberRepository), new TeamMapperImpl());
         team = new Team();
         team.setName("Kancil");
         leaderUser = user("Leader");

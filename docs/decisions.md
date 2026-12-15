@@ -1057,6 +1057,43 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 | `sort` was silently ignored, unlike the task lists | Fair, low | A `sort` parameter is now a 400 |
 - `OpenApiDocsTest` lists the new endpoints, so an undocumented one fails it.
 
+## Team invite links (BE 7.1, #71)
+
+### What we built
+- `V10__create_team_invites.sql`: `team_invites` with the token's SHA-256 hash (unique), `expires_at`, `revoked_at` and `created_by`. The partial unique index `uk_team_invites_one_active` allows one link that is not revoked per team. A new table only, so the previous app version runs on the new schema.
+- `POST /api/teams/{id}/invite` makes a link (leader only, 201 with `{token, expiresAt}`). The old link is revoked and flushed first. `DELETE /api/teams/{id}/invite` revokes it. `POST /api/teams/join` takes `{token}` and returns the team.
+- `app.team-invite.ttl` is `P7D`. Many people can use one link until it expires or is revoked.
+- Join is a no-op for someone who is already a member, so the second call returns the same team and keeps their role (a leader who opens their own link stays the leader).
+- `OpaqueTokens` (random 256 bits, SHA-256 hash) is now shared by refresh tokens and invites. `TeamAccess` holds the team access rules (member, locked member, leader) that `TeamServiceImpl` used to keep to itself.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Where the token goes | In the join request body | A token in a URL ends up in access logs and browser history. The client builds the link, for example `/join/<token>`, because the backend does not know the frontend address | A path variable such as `POST /api/teams/join/{token}` |
+| Bad tokens | Unknown, expired, revoked and deleted-team tokens all give the same 404 | A valid token cannot be probed | 410 for an expired token |
+| One active link | A partial unique index, and the service revokes the old one first | The database holds the rule, like the one-leader rule | Check in the service only |
+| Join and revoke at once | Join finds the team, locks it, then checks the token again. Revoke holds the same lock | A leader who revoked a moment ago must not see a join go through. The check returns an id, so the second look reads the database and not a cached row | Check once |
+| Token helper | One shared class for refresh and invite tokens | The same 12 lines would exist twice, and one place decides how a secret is made and hashed | Copy it into the invite service |
+| No "is there a link" endpoint | Only make and revoke | #71 does not ask for it. It can come with the frontend screen | A `GET` that shows the expiry |
+| TTL | A property with a default of 7 days | The leader cannot choose it yet, and tests can set it | A constant |
+
+### Known limits
+- The link is a bearer secret: anyone who has it can join until it expires or is revoked.
+- The token is shown once. If the leader loses it, they make a new link, which kills the old one.
+- Two requests for a new link run one after another under the team lock, and the later link wins.
+- There is no cap on how many people use a link, and no rate limit on join (see #60 for login and register).
+- An expired link stays in the table as a row. A purge job like the one for refresh tokens is not built.
+
+### How it is tested
+- Service unit tests, controller tests, and repository and service tests on PostgreSQL through Testcontainers. `TeamInvitesMigrationTest` migrates a V9 database that has a team and a member to V10 and checks they are unchanged. `TeamInviteConcurrencyTest` holds a revoke open while a join starts.
+- The refresh token tests pass unchanged after the move to `OpaqueTokens`.
+- Checked by breaking it on purpose:
+  - Skip the second token check after the lock: the concurrency test and a unit test fail.
+  - Join without the team lock: the concurrency test fails, because the join no longer waits.
+  - Leave the old link unrevoked: the regenerate test fails on the one-active index.
+  - Store the raw token: the hash test fails.
+  - Ignore `expires_at`: the repository and service tests for expired links fail.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

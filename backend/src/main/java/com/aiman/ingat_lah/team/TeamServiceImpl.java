@@ -3,7 +3,6 @@ package com.aiman.ingat_lah.team;
 import com.aiman.ingat_lah.common.PageResponse;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
-import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.user.User;
@@ -24,12 +23,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TeamServiceImpl implements TeamService {
 
-    private static final String TEAM_NOT_FOUND_MSG = "Team not found";
-    private static final String LEADER_ONLY_MSG = "Only the team leader can do this";
-
     private final TeamRepository teamRepository;
     private final TeamMemberRepository memberRepository;
     private final UserRepository userRepository;
+    private final TeamAccess access;
     private final TeamMapper teamMapper;
 
     @Override
@@ -57,13 +54,13 @@ public class TeamServiceImpl implements TeamService {
     @Override
     @Transactional(readOnly = true)
     public TeamResponse get(UUID teamId, UUID userId) {
-        return teamMapper.toResponse(findMembership(teamId, userId));
+        return teamMapper.toResponse(access.member(teamId, userId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<TeamMemberResponse> listMembers(UUID teamId, Pageable pageable, UUID userId) {
-        findMembership(teamId, userId);
+        access.member(teamId, userId);
         Pageable sorted = fixedOrder(pageable, Sort.by("createdAt", "id"));
         return PageResponse.of(memberRepository.findByTeamId(teamId, sorted).map(teamMapper::toMemberResponse));
     }
@@ -71,7 +68,7 @@ public class TeamServiceImpl implements TeamService {
     @Override
     @Transactional
     public void leave(UUID teamId, UUID userId) {
-        TeamMember membership = findMembershipForUpdate(teamId, userId);
+        TeamMember membership = access.memberForUpdate(teamId, userId);
         if (membership.isLeader()) {
             throw new ConflictException("The leader cannot leave. Hand over the leadership or delete the team");
         }
@@ -82,7 +79,7 @@ public class TeamServiceImpl implements TeamService {
     @Override
     @Transactional
     public void removeMember(UUID teamId, UUID memberUserId, UUID userId) {
-        requireLeader(findMembershipForUpdate(teamId, userId));
+        access.leaderForUpdate(teamId, userId);
         if (memberUserId.equals(userId)) {
             throw new BadRequestException("The leader cannot remove themselves. Hand over the leadership or delete the team");
         }
@@ -95,8 +92,7 @@ public class TeamServiceImpl implements TeamService {
     @Override
     @Transactional
     public void handOverLeadership(UUID teamId, UUID newLeaderId, UUID userId) {
-        TeamMember current = findMembershipForUpdate(teamId, userId);
-        requireLeader(current);
+        TeamMember current = access.leaderForUpdate(teamId, userId);
         if (newLeaderId.equals(userId)) {
             throw new BadRequestException("You are already the leader");
         }
@@ -114,33 +110,10 @@ public class TeamServiceImpl implements TeamService {
     @Override
     @Transactional
     public void delete(UUID teamId, UUID userId) {
-        TeamMember membership = findMembershipForUpdate(teamId, userId);
-        requireLeader(membership);
+        TeamMember membership = access.leaderForUpdate(teamId, userId);
         membership.getTeam().markDeleted(Instant.now());
         teamRepository.save(membership.getTeam());
         log.info("User {} deleted team {}", userId, teamId);
-    }
-
-    /** The only way to reach a team: you are a member of it and it is not deleted. Anyone else gets the same 404. */
-    private TeamMember findMembership(UUID teamId, UUID userId) {
-        return memberRepository.findMembership(teamId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException(TEAM_NOT_FOUND_MSG));
-    }
-
-    /**
-     * For every change to a team's members: the team row is locked first, then the membership is read. A request that
-     * waits for the lock reads the role after the other one has committed, so a leader who just handed over cannot
-     * still act as the leader. Reads the role after the lock, never before.
-     */
-    private TeamMember findMembershipForUpdate(UUID teamId, UUID userId) {
-        teamRepository.findByIdForUpdate(teamId).orElseThrow(() -> new ResourceNotFoundException(TEAM_NOT_FOUND_MSG));
-        return findMembership(teamId, userId);
-    }
-
-    private static void requireLeader(TeamMember membership) {
-        if (!membership.isLeader()) {
-            throw new ForbiddenException(LEADER_ONLY_MSG);
-        }
     }
 
     /** Lists have one fixed order, so a {@code sort} parameter is a 400. The id last keeps pages stable. */
