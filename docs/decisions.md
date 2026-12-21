@@ -1330,6 +1330,48 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 |---|---|---|---|
 | 1 | Minor | A login that failed right after a good register was shown as a register error. Pressing Sign up again gave "email taken" for the address just registered | Fixed: `LoginAfterRegisterError`, and a message to log in. Test broken on purpose: it fails without the fix |
 
+## The task list (FE 4.0, #46)
+
+### What we built
+- `features/tasks/task-list.ts` (`TaskList`) replaces the placeholder. Rows show the title, a priority badge, the status, the due date, and the owner and assignee only when they are not the logged-in user.
+- `features/tasks/task-query.ts`: reads the URL values into a `TaskQuery` (`parseQuery`), writes one back (`toUrlParams`) and makes the API params (`toApiParams`).
+- Status and priority filters, a sort select (11 choices from the six allowed fields) and Previous/Next. The default is newest first, 20 per page.
+- `core/testing/api-fixtures.ts` has `aTask` and `aPage`.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Loading the list | `rxResource` over `ApiClient`. A spike test (`rx-resource.spec.ts`) showed that a change of params cancels the open request, and that the error is still the `ApiError` | It is the shortest code that cancels stale requests. `ApiClient` keeps unwrapping the envelope, so the page never sees it | `httpResource` (rejected in FE 2.0: it bypasses the client). A plain signal with `switchMap` (more code for the same result) |
+| State in the URL | The URL query is the only state. Router input binding fills four inputs (`status`, `priority`, `sort`, `page`), and a change calls `router.navigate([], {queryParams})` | A refresh, the back button and a shared link all work, and there is no second copy of the state to keep in step | A signal that is synced to the URL |
+| Bad URL values | `parseQuery` drops an unknown status or priority, a sort that is not on the whitelist, and a page that is not a whole number. The page then shows the default | A hand-edited link must not become a 400 and an error page | Send it and show the 400 |
+| Clean URLs | The defaults (`sort=createdAt,desc`, page 0) are left out of the URL | `/tasks` stays `/tasks`. A shared link has only what the person chose | Always write every param |
+| Page reset | A change of filter or sort goes to page 0. Next and Previous keep the filters | A filter can leave fewer pages than the page you were on | Keep the page and let the API answer 400 |
+| Due date | `DatePipe` with `mediumDate` on the plain `yyyy-MM-dd` string. "Overdue" compares that string with today's local date, and a `DONE` task is never overdue | Angular reads a date-only string as a local date, so it is never shifted. Comparing strings avoids a time zone in the comparison | Parse it into a `Date` |
+| Owner and assignee | Shown only when their id is not the logged-in user's | Personal tasks stay quiet and teams need no redesign (as the issue asks) | Always show them |
+| Empty states | Two texts: "No tasks yet" and "No tasks match these filters" with a button that clears the filters. Both start with "Nothing here. Suspicious." | A person with a filter on needs a way out, a new person needs no button | One text |
+
+### Known limits
+- Not run in a browser, and not run against the real backend in this slice. The requests follow `docs/api.md`.
+- There is no create, edit, status or delete button yet (FE 5.0, #47). The team filter and the board come with the teams screens.
+- "Today" is the browser's date. A task due today is not overdue.
+
+### How it is tested
+- 100 Vitest tests (17 new): the query string into the request and back, the filter and sort writing the URL, the page reset, paging, loading, the error with retry, both empty states, the overdue highlight, `2026-12-31` staying 31 Dec, and the owner and assignee rule. The spike test is kept.
+- Checked by breaking it on purpose, each time with a test that failed:
+  - No page reset on a filter change: the reset test fails (and tests after it, because the open request is never answered).
+  - Overdue ignores `DONE`: one test fails.
+  - Owner always shown: one test fails.
+  - No sort whitelist: the bad-values test fails (and later ones, for the same reason).
+  - Shift the due date by a time zone: one test fails.
+- A failing test leaves an open request, so `verify()` in `afterEach` fails the tests after it. Read the first failure only.
+
+### Review findings (`/code-review low`, PR #87)
+| # | Severity | Finding | Verdict |
+|---|---|---|---|
+| 1 | Minor | A `?page=` past the last page gave an empty list, which said "No tasks yet" and had no pager, so there was no way back | Fixed: when the page is empty but `totalElements` is above 0, the page says so and offers "Back to the first page". The test fails without the fix |
+
+## Working agreements (2026-12-15)
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").
