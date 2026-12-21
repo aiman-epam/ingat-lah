@@ -196,6 +196,23 @@ describe('TaskList', () => {
       expect(el.querySelector('[data-testid="clear"]')).toBeNull();
     });
 
+    it('offers the first page when the page is past the end', async () => {
+      const { harness, http, el, router } = await setup('/tasks?page=9');
+      listRequest(http, { ...DEFAULTS, page: '9' }).flush(
+        success(aPage([], { page: 9, totalPages: 1, totalElements: 3 })),
+      );
+      await settle(harness);
+
+      const text = el.querySelector('[data-testid="empty"]')!.textContent!;
+      expect(text).not.toContain('No tasks yet');
+
+      el.querySelector<HTMLButtonElement>('[data-testid="first-page"]')!.click();
+      await settle(harness);
+      expect(router.url).toBe('/tasks');
+      listRequest(http, DEFAULTS).flush(success(aPage([aTask()])));
+      await settle(harness);
+    });
+
     it('says nothing matches when a filter is on, and clears it', async () => {
       const { harness, http, el, router } = await setup('/tasks?status=DONE');
       listRequest(http, { ...DEFAULTS, status: 'DONE' }).flush(success(aPage([])));

@@ -1356,7 +1356,7 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 - "Today" is the browser's date. A task due today is not overdue.
 
 ### How it is tested
-- 99 Vitest tests (16 new): the query string into the request and back, the filter and sort writing the URL, the page reset, paging, loading, the error with retry, both empty states, the overdue highlight, `2026-12-31` staying 31 Dec, and the owner and assignee rule. The spike test is kept.
+- 100 Vitest tests (17 new): the query string into the request and back, the filter and sort writing the URL, the page reset, paging, loading, the error with retry, both empty states, the overdue highlight, `2026-12-31` staying 31 Dec, and the owner and assignee rule. The spike test is kept.
 - Checked by breaking it on purpose, each time with a test that failed:
   - No page reset on a filter change: the reset test fails (and tests after it, because the open request is never answered).
   - Overdue ignores `DONE`: one test fails.
@@ -1364,6 +1364,13 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
   - No sort whitelist: the bad-values test fails (and later ones, for the same reason).
   - Shift the due date by a time zone: one test fails.
 - A failing test leaves an open request, so `verify()` in `afterEach` fails the tests after it. Read the first failure only.
+
+### Review findings (`/code-review low`, PR #87)
+| # | Severity | Finding | Verdict |
+|---|---|---|---|
+| 1 | Minor | A `?page=` past the last page gave an empty list, which said "No tasks yet" and had no pager, so there was no way back | Fixed: when the page is empty but `totalElements` is above 0, the page says so and offers "Back to the first page". The test fails without the fix |
+
+## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)
 

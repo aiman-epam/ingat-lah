@@ -121,7 +121,17 @@ function today(): string {
         @if (page.content.length === 0) {
           <section class="py-12 text-center" data-testid="empty">
             <p class="text-xl font-semibold text-slate-900">Nothing here. Suspicious.</p>
-            @if (filtered()) {
+            @if (page.totalElements > 0) {
+              <p class="mt-2 text-slate-600">This page is past the end of the list.</p>
+              <button
+                type="button"
+                class="mt-4 font-medium text-blue-700 underline"
+                data-testid="first-page"
+                (click)="goTo(0)"
+              >
+                Back to the first page
+              </button>
+            } @else if (filtered()) {
               <p class="mt-2 text-slate-600">No tasks match these filters.</p>
               <button
                 type="button"
