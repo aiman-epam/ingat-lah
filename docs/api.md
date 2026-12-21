@@ -76,7 +76,7 @@ Fields, limits and examples are in Swagger UI.
 
 - `page` starts at 0, and `size` defaults to 20. A larger `size` is capped to 100.
 - `sort=field,asc` or `sort=field,desc`, repeated for more than one field. The allowed fields are `completedAt`, `createdAt`, `dueDate`, `priority`, `status` and `title`. Any other field is a 400. Priority and status sort in their natural order (a descending priority puts HIGH first), and tasks without a due date or completion time come last in both directions.
-- The list also takes `status` and `priority` to filter. The history does not: it is always the finished tasks.
+- The list also takes `status`, `priority` and `teamId` to filter. The history does not: it is always the finished tasks.
 - The list is newest first, and the history is the last finished first.
 
 A page comes back as `{content, page, size, totalElements, totalPages}`.
@@ -85,11 +85,11 @@ A page comes back as `{content, page, size, totalElements, totalPages}`.
 
 | Status | When | What `data` holds |
 |---|---|---|
-| 400 | A wrong field, a bad enum value, a bad date or id, a sort field that is not allowed, or a page number that is too large | For field problems, each field and its message, for example `{"title": "must not be blank"}` |
-| 401 | No login, or the access token has expired | nothing |
-| 403 | The `X-XSRF-TOKEN` header is missing or wrong | nothing |
-| 404 | No such task. A task that belongs to someone else, or was deleted, gives the same 404 | nothing |
-| 409 | The email is already registered, or a task was changed since you loaded it (`PUT` with an old `version`). Reload the task and try again | nothing |
+| 400 | A wrong field, a bad enum value, a bad date or id, a sort field that is not allowed (or any `sort` on a team list), a page number that is too large, or a rule such as an assignee who is not a team member | For field problems, each field and its message, for example `{"title": "must not be blank"}` |
+| 401 | No login, the access token has expired, or a wrong email or password at login | nothing |
+| 403 | The `X-XSRF-TOKEN` header is missing or wrong. Also an action you may not do on something you can see: deleting a team task that is not yours (and you are not the leader), or a leader-only team action | nothing |
+| 404 | No such task, team, member or invite. A task or team that belongs to someone else, or was deleted, gives the same 404, and so does a bad invite token | nothing |
+| 409 | The email is already registered, a task was changed since you loaded it (`PUT` with an old `version`), or the team leader tries to leave. Reload the task and try again | nothing |
 | 500 | Our bug. The message is always generic, and the details stay in the server log | nothing |
 | 503 | `GET /api/health` when the database is down | `{status, database}` |
 
