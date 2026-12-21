@@ -1228,8 +1228,8 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 | API types | One file, `core/api/api-types.ts` | Features share them (`UserSummary`, `Task`), and one file is checked against `docs/api.md` | One `*.model.ts` per feature, the Angular skill's default |
 | The envelope | Only `ApiClient` unwraps it. Every failure (an error envelope, a lost connection, a body that is not JSON, a 2xx that is not an envelope) becomes an `ApiError {status, message, fieldErrors}` | One place to read `result` and `msg`. Forms read `fieldErrors`, everything else reads `message` | `httpResource` (returns the raw envelope and an `HttpErrorResponse`). Unwrapping in an interceptor (changes the body type under `HttpClient`) |
 | 401 | An interceptor refreshes once, shares that refresh between calls that fail together, and retries each call once. `/api/auth/*` is never refreshed. A 401 on the retry is passed on | A refresh rotates the token, and reusing a rotated one revokes the whole login (apart from a 10 s grace window). Three calls must not start three refreshes | One refresh per call. Retrying until it works |
-| After a failed refresh | The session is cleared and the user goes to `/login`, except during the first check at start-up, where it is only cleared | A visitor on `/register` would otherwise be sent to `/login`. The guards of FE 3.0 redirect with a return URL | Always redirect, as #44 words it |
-| Start-up order | The app waits for the CSRF call only. The user check runs after it, without blocking | A slow or lost backend cannot stop the app from starting, and no redirect runs before the router's first navigation | Wait for `/api/users/me` before showing anything |
+| After a failed refresh | Only a 401 from the refresh ends the login: the session is cleared and the user goes to `/login`, once (`TokenRefresh` does it, not each waiting call). During the first check at start-up (`Session.checking`) it is only cleared. A lost connection or a 5xx keeps the session, and the caller gets that error | A refresh that cannot be reached says nothing about the refresh token. A visitor on `/register` would otherwise be sent to `/login`. The guards of FE 3.0 redirect with a return URL | Any failure ends the login, and guessing start-up from `status === 'unknown'` (both found wrong in review). Always redirect, as #44 words it |
+| Start-up order | The app waits for the CSRF call only, for 5 seconds at most. The user check runs after it, without blocking | A slow or lost backend cannot stop the app from starting, and no redirect runs before the router's first navigation | Wait for `/api/users/me` before showing anything |
 | Status after a lost connection or a 5xx | Stays `unknown`, not `anonymous` | We cannot tell if the person is logged in | `anonymous` |
 | The banner | Shown for status 0 and 5xx. The next call that works clears it, and so does the Dismiss button. 4xx never show it | 4xx belong to forms and pages | A toast for every error |
 | Code style | No role suffix (`session.ts` / `Session`), `@Service()`, OnPush (the default) | It is what the CLI generates in this version, and it matches the scaffold | Role suffixes |
@@ -1238,12 +1238,13 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 - There are no pages. `/login` shows the not-found page until FE 3.0, and `/` and `/tasks` are blank.
 - An anonymous visitor sees two browser console lines at start-up ("Failed to load resource ... 401"), for `/api/users/me` and the refresh. The browser writes them, not the app. A logged-in start-up logs nothing.
 - Safari may not accept `Secure` cookies on `http://localhost`. The workaround is `COOKIE_SECURE=false` in the backend settings.
+- The redirect to `/login` has no return URL yet. The guards of FE 3.0 add it.
 - A write that gets a 401 is sent again after the refresh. That is safe, because a 401 means the backend did nothing.
 - The interceptor cannot tell a 401 caused by a deleted user from an expired token (BE 2.5, #61).
 - The redirect to `/login` for a person who was logged in is covered by a unit test only. No page makes an API call yet, so it was not seen in a browser.
 
 ### How it is tested
-- 30 Vitest tests in five files: `ApiClient` (the envelope, field errors, a lost connection, a body that is not JSON, the banner, query parameters), the interceptor (one refresh for three calls, the retry, login not refreshed, a failed refresh, the start-up case), `Session`, the app start-up (CSRF first, and a write carries `X-XSRF-TOKEN` through the real app config) and the shell.
+- 39 Vitest tests in five files: `ApiClient` (the envelope, field errors, a lost connection, a body that is not JSON, the banner, query parameters), the interceptor (one refresh for three calls, the retry, login not refreshed, a failed refresh, the start-up case), `Session`, the app start-up (CSRF first, and a write carries `X-XSRF-TOKEN` through the real app config) and the shell.
 - Seen in a browser (headless Chromium, a throwaway PostgreSQL, the backend on 8080): an anonymous visit, a logged-in visit, an access cookie that is gone (one refresh, then the call repeated, and a new `access_token`), no cookies at all, and a lost connection (the banner shows, and Dismiss hides it).
 - Checked by breaking it on purpose, each time with a test that failed:
   - Return the envelope instead of `data`: six tests fail.
@@ -1260,6 +1261,28 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
   - A 401 does not clear the session: one test fails.
   - Ask for the user before the CSRF cookie: one test fails.
   - Turn CSRF protection off in the app config: one test fails.
+- Review fixes, broken on purpose too:
+  - Any refresh failure ends the login: two tests fail.
+  - Guess start-up from `status === 'unknown'`: one test fails.
+  - Redirect twice: the "once for three calls" test fails.
+  - Always hand back the original 401: two tests fail.
+  - Check the auth path on the raw URL: the absolute-URL test fails (four more fail after it, because it leaves an open request and times out).
+  - A late 401 clears whatever the status is: one test fails.
+  - The checking flag is never reset: two tests fail.
+  - No timeout on the CSRF call: one test fails.
+  - Field errors all or nothing: one test fails.
+
+### Review findings (`/code-review medium`, PR #83)
+The reviewer does not rate findings. The severity is ours.
+| # | Severity | Finding | Verdict |
+|---|---|---|---|
+| 1 | Major | A failed refresh logged the user out for any reason, including a lost connection or a 5xx | Fixed in `dfb5339`: only a 401 from the refresh ends the login. Otherwise the session stays and the caller gets the refresh's own error |
+| 2 | Minor | Start-up was guessed from `status === 'unknown'`, which also matches after a failed start-up check | Fixed in `dfb5339`: `Session.checking` is true only while the first check runs |
+| 3 | Nit | The clear and the redirect ran once per waiting call (three redirects for three calls) | Fixed in `dfb5339`: `TokenRefresh` does it once, on the shared refresh. The return URL is left to FE 3.0 on purpose |
+| 4 | Nit | A late 401 from the start-up check could undo a sign-in | Fixed in `dfb5339`: it only clears while the status is still `unknown` |
+| 5 | Minor | The CSRF call had no timeout, so a backend that never answers blocks start-up | Fixed in `dfb5339`: 5 seconds, then the app starts |
+| 6 | Nit | One non-text value dropped every field error | Fixed in `dfb5339`: only the non-text values are dropped |
+| 7 | Nit | The `/api/auth/` check worked for relative URLs only | Fixed in `dfb5339`: it compares the parsed path |
 
 ## Working agreements (2026-12-15)
 

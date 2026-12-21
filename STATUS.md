@@ -39,7 +39,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the app shell and the API client (FE 2.0, #44, PR #83), and a plan.
-- 30 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The app has no pages yet: the API client, the session with the 401 refresh, the header, the error banner and a not-found page
+- 39 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The app has no pages yet: the API client, the session with the 401 refresh, the header, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
