@@ -39,16 +39,16 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), and a plan.
-- 100 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, in review: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
+- 100 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
-**Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
+**Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, CD 2.0, #88). CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** FE 4.0 (#46), the task list, is built and in review (branch `feat/frontend-task-list`). It was not run in a browser or against the real backend yet. The next step is #47 (FE 5.0, create, edit, status and delete), not started.
+**In progress:** CD 2.0 (#88), the backend and frontend in docker compose, is in review (branch `chore/compose-full-stack`). It is not one of the slices below: the owner asked for it. The next slice is #47 (FE 5.0, create, edit, status and delete), not started.
   What FE 5.0 can use: `features/tasks/task-query.ts` (the URL state), `aTask` and `aPage` in `core/testing/api-fixtures.ts`, and the list's `rxResource` (`reload()` after a change). Form models never hold `null` (use `''`). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
   A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -135,7 +135,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview: not a slice, done when every FE slice is closed)
 5. #44 FE 2.0: Add app shell and API client (DONE, #83)
 6. #45 FE 3.0: Add register, login and logout pages (DONE, #85)
-7. #46 FE 4.0: Add the task list with filters, sort and paging (IN REVIEW)
+7. #46 FE 4.0: Add the task list with filters, sort and paging (DONE, #87)
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
 9. #48 FE 6.0: Add the history page (OPEN)
 10. #49 FE 7.0: Add responsive polish and end-to-end tests (OPEN)
