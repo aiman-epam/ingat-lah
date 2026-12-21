@@ -1,0 +1,104 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormField, email, form, required, submit } from '@angular/forms/signals';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ApiError } from '../../core/api/api-types';
+import { Auth } from '../../core/session/auth';
+import { safeReturnUrl } from '../../core/session/guards';
+import { FieldErrors } from '../../shared/field-errors';
+import { mapServerErrors } from './server-errors';
+
+@Component({
+  selector: 'app-login',
+  imports: [FormField, FieldErrors, RouterLink],
+  template: `
+    <section class="mx-auto max-w-sm">
+      <h1 class="text-2xl font-semibold text-slate-900">Welcome back</h1>
+      <p class="mt-1 text-sm text-slate-600">Your tasks missed you.</p>
+
+      <form class="mt-6 space-y-4" novalidate (submit)="onSubmit($event)">
+        <div>
+          <label class="block text-sm font-medium text-slate-700" for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            autocomplete="email"
+            class="field"
+            [formField]="form.email"
+          />
+          <app-field-errors [field]="form.email" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700" for="password">Password</label>
+          <input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            class="field"
+            [formField]="form.password"
+          />
+          <app-field-errors [field]="form.password" />
+          <p class="mt-1 text-xs text-slate-500">Forgot your password? A reset is not built yet.</p>
+        </div>
+
+        @if (formError()) {
+          <p class="text-sm text-red-700" role="alert">{{ formError() }}</p>
+        }
+
+        <button type="submit" class="btn-primary w-full" [disabled]="submitting()">Log in</button>
+      </form>
+
+      <p class="mt-4 text-sm text-slate-600">
+        New here? <a routerLink="/register" class="underline">Create an account</a>
+      </p>
+    </section>
+  `,
+})
+export class Login {
+  private readonly auth = inject(Auth);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  protected readonly model = signal({ email: '', password: '' });
+  protected readonly form = form(this.model, (path) => {
+    required(path.email, { message: 'Enter your email.' });
+    email(path.email, { message: 'That does not look like an email address.' });
+    required(path.password, { message: 'Enter your password.' });
+  });
+  protected readonly formError = signal('');
+  protected readonly submitting = signal(false);
+
+  protected async onSubmit(event: Event): Promise<void> {
+    event.preventDefault();
+    this.formError.set('');
+    this.submitting.set(true);
+    try {
+      await submit(this.form, async () => {
+        try {
+          await firstValueFrom(this.auth.login(this.model()));
+        } catch (caught) {
+          return this.fail(caught as ApiError);
+        }
+        await this.router.navigateByUrl(
+          safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
+        );
+        return undefined;
+      });
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  private fail(error: ApiError) {
+    const { errors, unmapped } = mapServerErrors(
+      { email: this.form.email, password: this.form.password },
+      error.fieldErrors,
+    );
+    if (errors.length === 0 && unmapped.length === 0 && error.status > 0 && error.status < 500) {
+      // A wrong password is a 401: the message is the API's. A lost connection or a 5xx is the banner's.
+      this.formError.set(error.message);
+    }
+    this.formError.update((current) => current || unmapped.join(' '));
+    return errors;
+  }
+}

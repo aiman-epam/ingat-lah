@@ -1,0 +1,144 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { Session } from '../../core/session/session';
+import { aLoginResult, failure, success } from '../../core/testing/api-fixtures';
+import { alerts, submitForm, type } from '../../core/testing/form-helpers';
+import { Login } from './login';
+
+function setup(returnUrl?: string) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: { queryParamMap: convertToParamMap(returnUrl ? { returnUrl } : {}) },
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(Login);
+  const el = fixture.nativeElement as HTMLElement;
+  const http = TestBed.inject(HttpTestingController);
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  return { fixture, el, http, navigate };
+}
+
+describe('Login', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('shows messages and sends nothing when the form is empty', async () => {
+    const { fixture, el } = setup();
+    await fixture.whenStable();
+
+    submitForm(el);
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual(['Enter your email.', 'Enter your password.']);
+  });
+
+  it('rejects an email without an @', async () => {
+    const { fixture, el } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'nope');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual(['That does not look like an email address.']);
+  });
+
+  it('logs in and goes to /tasks', async () => {
+    const { fixture, el, http, navigate } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').flush(success(aLoginResult));
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Session).status()).toBe('authenticated');
+    expect(navigate).toHaveBeenCalledWith('/tasks');
+  });
+
+  it('goes back to the returnUrl after login', async () => {
+    const { fixture, el, http, navigate } = setup('/tasks?status=DONE');
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').flush(success(aLoginResult));
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith('/tasks?status=DONE');
+  });
+
+  it('ignores a returnUrl that leaves the app', async () => {
+    const { fixture, el, http, navigate } = setup('//evil.example');
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').flush(success(aLoginResult));
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith('/tasks');
+  });
+
+  it('shows the API message for wrong credentials and stays put', async () => {
+    const { fixture, el, http, navigate } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'wrong-pass');
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/login')
+      .flush(failure('Invalid email or password'), { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual(['Invalid email or password']);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('puts a server field error next to its input', async () => {
+    const { fixture, el, http } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/login')
+      .flush(failure('Validation failed', { password: 'size must be at most 72' }), {
+        status: 400,
+        statusText: 'Bad Request',
+      });
+    await fixture.whenStable();
+
+    const passwordField = el.querySelector('#password')?.parentElement;
+    expect(alerts(passwordField as HTMLElement)).toEqual(['size must be at most 72']);
+    expect(alerts(el)).toHaveLength(1);
+  });
+
+  it('leaves a lost connection to the banner', async () => {
+    const { fixture, el, http } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').error(new ProgressEvent('error'));
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual([]);
+  });
+});

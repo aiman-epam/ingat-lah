@@ -1284,6 +1284,52 @@ The reviewer does not rate findings. The severity is ours.
 | 6 | Nit | One non-text value dropped every field error | Fixed in `dfb5339`: only the non-text values are dropped |
 | 7 | Nit | The `/api/auth/` check worked for relative URLs only | Fixed in `dfb5339`: it compares the parsed path |
 
+## Register, login and logout pages (FE 3.0, #45)
+
+### What we built
+- `core/session/auth.ts` (`Auth`): `login`, `register` (register, then login with the same credentials, because the backend does not log in on register) and `logout`.
+- `core/session/guards.ts`: `authGuard` (to `/login?returnUrl=...`), `guestGuard` (a logged-in person goes to `/tasks`) and `safeReturnUrl`. Both guards wait for the first check at start-up (`Session.checking`).
+- `features/auth/`: the `Login` and `Register` pages (signal forms) and `server-errors.ts`, the form mapper.
+- `shared/field-errors.ts`: the messages of one field, shown once the field is touched or the form is submitted. Both pages use it.
+- The header has a Log out button. `/` redirects to `/tasks`, and `/tasks` needs a login. `features/tasks/task-list.ts` is a placeholder so a login has somewhere to land. FE 4.0 (#46) replaces it.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Form mapper | `mapServerErrors(fields, fieldErrors)` takes a map from API field name to form field. A message for a known field becomes a `server` error on that field and goes back from `submit()`. A message for a name the form does not have is returned apart (`unmapped`) and shown on the form | A rename on either side is one line. Nothing the API says is dropped. `Object.hasOwn` stops a field called `toString` from matching | Match by the form's own key names. Drop unknown names |
+| 409 on register | Becomes an `email` error on the email input in `Register`, not in the mapper | The 409 has no field map. Only register can get one, and for one reason | A general 409 rule in the mapper |
+| Other errors | A 4xx without field errors (a wrong password, a 401) shows the API's `msg` on the form. Status 0 and 5xx show nothing in the page | The banner already shows those, and an error should not show twice | Show everything on the form |
+| Password length | A custom validator counts bytes with `TextEncoder`: 8 to 72, as the backend does. `maxLength` is used only for the name (100) and email (255), which the backend counts in characters | BCrypt reads 72 bytes. A multibyte password of 25 letters is 75 bytes and would only fail on the server | `minLength` and `maxLength` (count characters) |
+| Return URL | `safeReturnUrl` accepts a path that starts with `/` and not `//` or a backslash. Anything else is `/tasks` | A login must not become a redirect to another site. It also prepares for invite links (#8) | Accept any string |
+| Guards and start-up | They wait for `Session.checking` to be false, then read the status. A failed first check (status `unknown`) counts as logged out for a private page and lets the guest pages show | A refresh of the page must not bounce a logged-in person. A lost connection must not lock the login page | Block until the status is known (hangs when the server is down) |
+| Logout | Clears the session and goes to `/login` whatever the server answers | The person asked to leave. A failed call should not leave them looking at a private page | Stay logged in on error |
+| Register then login fails | `Auth.register` throws `LoginAfterRegisterError`. The page says the account is ready and to log in with the same details | The account exists, so pressing Sign up again would be a 409 on the email, which is misleading (found in review) | Show the login error as a register error. Roll back, which the API cannot do |
+
+### Known limits
+- Password reset and "log out everywhere" do not exist in the backend, so they are not here.
+- The first check can still be `unknown` after a 5xx. A private page then sends the person to `/login`, and the banner explains why.
+- Checked against the real backend with `curl` (the 201, 409, 400 field map, 401, the cookies and the CSRF header, and logout). The pages were not run in a browser in this slice.
+- The 403 on logout with a stale `X-XSRF-TOKEN` (the cookie changes at login) is not handled: Angular reads the cookie again on every request.
+
+### How it is tested
+- 83 Vitest tests in ten files, 44 of them new: the mapper, both pages (validation messages, byte counts, the 409 on the email field, API field errors on the right input, the API message for a wrong password, the return URL, a lost connection), `Auth` (register then login, no login after a failed register, logout), the guards (redirect with the return URL, the logged-in case, waiting for the first check, a failed check), `safeReturnUrl` and the header.
+- Checked by breaking it on purpose, each time with a test that failed:
+  - Count characters, not bytes, for the password: six tests fail.
+  - Drop the 409 mapping: one test fails.
+  - Accept `//` in the return URL: two tests fail.
+  - Skip the login after register: three tests fail.
+  - Guard does not wait for the first check: one test fails (the first version of the test did not catch it, so it now waits longer).
+  - Guest guard lets everyone in: one test fails.
+  - Logout does not clear the session: three tests fail.
+  - Match inherited names in the mapper: one test fails.
+  - Do not mark a login failure after register: one test fails.
+
+### Review findings (`/code-review low`, PR #85)
+The first run reviewed `main` by mistake and found nothing, so it was run again on the PR's worktree. The severity is ours.
+| # | Severity | Finding | Verdict |
+|---|---|---|---|
+| 1 | Minor | A login that failed right after a good register was shown as a register error. Pressing Sign up again gave "email taken" for the address just registered | Fixed: `LoginAfterRegisterError`, and a message to log in. Test broken on purpose: it fails without the fix |
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

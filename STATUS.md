@@ -38,8 +38,8 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), and a plan.
-- 39 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The app has no pages yet: the API client, the session with the 401 refresh, the header, the error banner and a not-found page
+**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, in review), and a plan.
+- 83 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and a placeholder `/tasks`. Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
@@ -48,7 +48,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** nothing. FE 2.0 (#44) is merged (#83) and CI on `main` passes. The next step is #45 (FE 3.0, register, login and logout), not started. It builds the signal-form mapper from `ApiError.fieldErrors` (a `submit()` action can return `{fieldTree, kind: 'server', message}` for each field), the `authGuard` and `guestGuard` with a return URL, and the logout button in the header.
+**In progress:** FE 3.0 (#45) is in review (PR number in the PR list above once opened). The next step is #46 (FE 4.0, the task list with filters, sort and paging), not started. It replaces the placeholder `features/tasks/task-list.ts`.
   What FE 3.0 needs to know: `/login` shows the not-found page until it exists. The interceptor redirects to `/login` with no return URL. The first `/api/users/me` check never redirects. Form models never hold `null` (use `''`, and a `toRequest()` leaves empty fields out). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
   A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -82,6 +82,7 @@ Full tables are in `docs/decisions.md`.
 | Invite link: one per team, 7 days, hash stored, token in the request body, the same 404 for every bad token | A leaked database holds no usable link, the token stays out of access logs, and valid tokens cannot be probed |
 | Team task history: rows written by one recorder in the same transaction, never updated or deleted in code, every member reads the timeline (ADR-0002, ADR-0003) | A rollback leaves no row, and tracking is open to the team. The database does not stop a direct update (known limit) |
 | Frontend shell (FE 2.0): one `api-types.ts`, only `ApiClient` unwraps the envelope, one shared refresh on a 401 that ends the login only when the refresh itself is rejected, no redirect for the first check at start-up | One place reads the envelope, three parallel 401s must not start three refreshes (a reused refresh token revokes the login), a lost connection must not log a valid user out, and a visitor on `/register` must not be bounced to `/login`. `httpResource` and route resolvers were left out for the same reasons (see `docs/decisions.md`) |
+| Auth pages (FE 3.0): `mapServerErrors` puts API field errors on their inputs and returns unknown names apart, the password is counted in bytes, `returnUrl` must be an app path, the guards wait for the first check, logout always clears the session | The 400 map must reach the right input and lose nothing, BCrypt reads bytes, a login must not redirect off-site, a page refresh must not bounce a logged-in person (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -133,7 +134,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
    - #73 BE 7.3: Add the team task timeline (DONE, #78)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview: not a slice, done when every FE slice is closed)
 5. #44 FE 2.0: Add app shell and API client (DONE, #83)
-6. #45 FE 3.0: Add register, login and logout pages (OPEN)
+6. #45 FE 3.0: Add register, login and logout pages (IN REVIEW)
 7. #46 FE 4.0: Add the task list with filters, sort and paging (OPEN)
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
 9. #48 FE 6.0: Add the history page (OPEN)

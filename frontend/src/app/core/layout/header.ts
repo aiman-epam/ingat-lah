@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Auth } from '../session/auth';
 import { Session } from '../session/session';
 
 @Component({
@@ -12,6 +13,7 @@ import { Session } from '../session/session';
         <div class="flex items-center gap-3 text-sm text-slate-600">
           @if (session.user(); as user) {
             <span>{{ user.fullName }}</span>
+            <button type="button" class="underline" (click)="logout()">Log out</button>
           }
         </div>
       </div>
@@ -20,4 +22,9 @@ import { Session } from '../session/session';
 })
 export class Header {
   protected readonly session = inject(Session);
+  private readonly auth = inject(Auth);
+
+  protected logout(): void {
+    this.auth.logout().subscribe();
+  }
 }
