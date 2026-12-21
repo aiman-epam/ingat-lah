@@ -31,6 +31,8 @@ SonarCloud and Dependabot.
 Local database, from the repo root. Copy `.env.example` to `.env` first (`.env` is gitignored, never commit it).
 
     docker compose up -d                           # PostgreSQL 17 on 127.0.0.1:5432
+    docker compose up -d --build                   # the whole app: app on :4200, API and Swagger on :8080
+    docker compose up -d postgres                  # the database only, for `./mvnw spring-boot:run` and `ng serve`
 
 Backend, in `backend/`. `DB_PASSWORD` and `JWT_SECRET` have no defaults, so load `.env` into the shell first.
 
