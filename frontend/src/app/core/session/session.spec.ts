@@ -63,4 +63,28 @@ describe('Session', () => {
     expect(session.status()).toBe('anonymous');
     expect(session.user()).toBeNull();
   });
+
+  it('is checking only while the first check runs', async () => {
+    expect(session.checking()).toBe(false);
+
+    const loaded = firstValueFrom(session.load());
+    expect(session.checking()).toBe(true);
+
+    http.expectOne('/api/users/me').flush(success(aUser));
+    await loaded;
+    expect(session.checking()).toBe(false);
+  });
+
+  it('does not undo a sign-in when the first check ends with a late 401', async () => {
+    const loaded = firstValueFrom(session.load());
+    session.signIn(aUser);
+
+    http
+      .expectOne('/api/users/me')
+      .flush(failure('Authentication required'), { status: 401, statusText: 'Unauthorized' });
+    await loaded;
+
+    expect(session.status()).toBe('authenticated');
+    expect(session.user()).toEqual(aUser);
+  });
 });

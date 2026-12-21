@@ -74,6 +74,19 @@ describe('ApiClient', () => {
     });
   });
 
+  it('keeps the field errors that are text and drops the other values', async () => {
+    const result = firstValueFrom(api.post('/api/tasks', {}));
+
+    http
+      .expectOne('/api/tasks')
+      .flush(failure('Validation failed', { title: 'must not be blank', tags: ['x'] }), {
+        status: 400,
+        statusText: 'Bad Request',
+      });
+
+    await expect(result).rejects.toMatchObject({ fieldErrors: { title: 'must not be blank' } });
+  });
+
   it('ignores error data that is not a map of field messages', async () => {
     const result = firstValueFrom(api.get('/api/health'));
 

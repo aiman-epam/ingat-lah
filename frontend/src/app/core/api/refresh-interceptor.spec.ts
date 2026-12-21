@@ -77,15 +77,79 @@ describe('refreshInterceptor', () => {
     expect(navigate).toHaveBeenCalledWith(['/login']);
   });
 
-  it('clears the session without a redirect when the first check at start-up fails', async () => {
-    const result = firstValueFrom(api.get('/api/users/me'));
+  it('clears the session without a redirect when the first check at start-up is rejected', async () => {
+    const check = firstValueFrom(session.load());
 
     http.expectOne('/api/users/me').flush(failure('Authentication required'), UNAUTHORIZED);
     http.expectOne('/api/auth/refresh').flush(failure('Authentication required'), UNAUTHORIZED);
+    await check;
 
-    await expect(result).rejects.toMatchObject({ status: 401 });
     expect(session.status()).toBe('anonymous');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('goes to /login when the refresh is rejected after a start-up check that lost the connection', async () => {
+    const check = firstValueFrom(session.load());
+    http.expectOne('/api/users/me').error(new ProgressEvent('error'));
+    await check;
+    expect(session.status()).toBe('unknown');
+
+    const result = firstValueFrom(api.get('/api/tasks/1'));
+    http.expectOne('/api/tasks/1').flush(failure('Authentication required'), UNAUTHORIZED);
+    http.expectOne('/api/auth/refresh').flush(failure('Authentication required'), UNAUTHORIZED);
+
+    await expect(result).rejects.toMatchObject({ status: 401 });
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('goes to /login once when three calls fail together and the refresh is rejected', async () => {
+    session.signIn(aUser);
+    const urls = ['/api/a', '/api/b', '/api/c'];
+    const results = urls.map((url) => firstValueFrom(api.get(url)).catch((e: unknown) => e));
+
+    for (const url of urls) {
+      http.expectOne(url).flush(failure('Authentication required'), UNAUTHORIZED);
+    }
+    http.expectOne('/api/auth/refresh').flush(failure('Authentication required'), UNAUTHORIZED);
+    await Promise.all(results);
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the session when the refresh cannot reach the server', async () => {
+    session.signIn(aUser);
+    const result = firstValueFrom(api.get('/api/tasks/1'));
+
+    http.expectOne('/api/tasks/1').flush(failure('Authentication required'), UNAUTHORIZED);
+    http.expectOne('/api/auth/refresh').error(new ProgressEvent('error'));
+
+    await expect(result).rejects.toMatchObject({ status: 0 });
+    expect(session.status()).toBe('authenticated');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session when the refresh gets a 5xx', async () => {
+    session.signIn(aUser);
+    const result = firstValueFrom(api.get('/api/tasks/1'));
+
+    http.expectOne('/api/tasks/1').flush(failure('Authentication required'), UNAUTHORIZED);
+    http
+      .expectOne('/api/auth/refresh')
+      .flush(failure('An unexpected error occurred'), { status: 503, statusText: 'Unavailable' });
+
+    await expect(result).rejects.toMatchObject({ status: 503 });
+    expect(session.status()).toBe('authenticated');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not refresh a 401 from an auth call written as an absolute URL', async () => {
+    const url = `${location.origin}/api/auth/login`;
+    const result = firstValueFrom(api.post(url, {}));
+
+    http.expectOne(url).flush(failure('Invalid email or password'), UNAUTHORIZED);
+
+    await expect(result).rejects.toMatchObject({ status: 401 });
+    http.expectNone('/api/auth/refresh');
   });
 
   it('does not refresh when the retry gets a 401 too', async () => {

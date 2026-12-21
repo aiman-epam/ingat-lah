@@ -61,4 +61,24 @@ describe('app start-up', () => {
     expect(read.request.headers.has('X-XSRF-TOKEN')).toBe(false);
     http.verify();
   });
+
+  it('starts anyway when the CSRF call never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      TestBed.configureTestingModule({
+        providers: [...appConfig.providers, provideHttpClientTesting()],
+      });
+      const http = TestBed.inject(HttpTestingController);
+      const init = TestBed.inject(ApplicationInitStatus);
+      http.expectOne('/api/auth/csrf');
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await init.donePromise;
+
+      http.expectOne('/api/users/me');
+      http.verify({ ignoreCancelled: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

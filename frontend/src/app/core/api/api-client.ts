@@ -113,8 +113,7 @@ function fieldErrorsOf(data: unknown): Record<string, string> {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     return {};
   }
-  const entries = Object.entries(data);
-  return entries.every(([, value]) => typeof value === 'string')
-    ? (Object.fromEntries(entries) as Record<string, string>)
-    : {};
+  return Object.fromEntries(
+    Object.entries(data).filter(([, value]) => typeof value === 'string'),
+  ) as Record<string, string>;
 }
