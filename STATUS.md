@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-21 (`main` at `087f2a1`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-21 (`main` at `cc69bf9`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -38,7 +38,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, in review), and a plan.
+**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), and a plan.
 - 83 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and a placeholder `/tasks`. Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
@@ -48,8 +48,8 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** FE 3.0 (#45) is in review (PR number in the PR list above once opened). The next step is #46 (FE 4.0, the task list with filters, sort and paging), not started. It replaces the placeholder `features/tasks/task-list.ts`.
-  What FE 3.0 needs to know: `/login` shows the not-found page until it exists. The interceptor redirects to `/login` with no return URL. The first `/api/users/me` check never redirects. Form models never hold `null` (use `''`, and a `toRequest()` leaves empty fields out). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
+**In progress:** nothing. FE 3.0 (#45) is merged (#85). The next step is #46 (FE 4.0, the task list with filters, sort and paging), not started. It replaces the placeholder `features/tasks/task-list.ts`.
+  What FE 4.0 can use: the guards (`authGuard`, `guestGuard`, `safeReturnUrl`), the form mapper (`mapServerErrors`) and `shared/field-errors.ts`. Form models never hold `null` (use `''`). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
   A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
@@ -134,7 +134,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
    - #73 BE 7.3: Add the team task timeline (DONE, #78)
 4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview: not a slice, done when every FE slice is closed)
 5. #44 FE 2.0: Add app shell and API client (DONE, #83)
-6. #45 FE 3.0: Add register, login and logout pages (IN REVIEW)
+6. #45 FE 3.0: Add register, login and logout pages (DONE, #85)
 7. #46 FE 4.0: Add the task list with filters, sort and paging (OPEN)
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
 9. #48 FE 6.0: Add the history page (OPEN)
