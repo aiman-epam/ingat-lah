@@ -17,5 +17,35 @@ services:
       timeout: 5s
       retries: 10
 
+  backend:
+    build: ./backend
+    container_name: ingat-lah-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Inside the compose network the database is `postgres` on 5432, whatever DB_PORT is on the host.
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-ingat_lah}
+      DB_USERNAME: ${DB_USERNAME:-ingat_lah}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set (copy .env.example to .env)}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (copy .env.example to .env)}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-PT15M}
+      REFRESH_TOKEN_EXPIRATION: ${REFRESH_TOKEN_EXPIRATION:-P7D}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ports:
+      # Swagger UI at http://localhost:8080/swagger-ui.html. Localhost only.
+      - "127.0.0.1:8080:8080"
+
+  frontend:
+    build: ./frontend
+    container_name: ingat-lah-frontend
+    depends_on:
+      - backend
+    ports:
+      # The app: http://localhost:4200. It sends /api to the backend.
+      - "127.0.0.1:4200:80"
+
 volumes:
   postgres-data:
