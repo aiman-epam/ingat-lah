@@ -45,7 +45,7 @@ services:
       - backend
     ports:
       # The app: http://localhost:4200. It sends /api to the backend.
-      - "127.0.0.1:4200:80"
+      - "127.0.0.1:4200:8080"
 
 volumes:
   postgres-data:
