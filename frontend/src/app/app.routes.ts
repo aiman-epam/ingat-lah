@@ -2,11 +2,12 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/session/guards';
 
 export const routes: Routes = [
+  // First: the auth routes below match an empty path on their own, so a redirect after them is never reached.
+  { path: '', pathMatch: 'full', redirectTo: 'tasks' },
   {
     path: '',
     loadChildren: () => import('./features/auth/auth.routes').then((m) => m.authRoutes),
   },
-  { path: '', pathMatch: 'full', redirectTo: 'tasks' },
   {
     path: 'tasks',
     canActivate: [authGuard],
