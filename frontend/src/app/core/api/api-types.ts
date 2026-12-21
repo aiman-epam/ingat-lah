@@ -1,0 +1,72 @@
+// Hand-written to match docs/api.md and Swagger. Optional fields arrive as null, never missing.
+
+export interface ApiEnvelope<T> {
+  result: boolean;
+  msg: string;
+  /** Malaysia time, `yyyy-MM-dd HH:mm:ss`. Not ISO: keep it a string. */
+  timestamp: string;
+  data: T | null;
+}
+
+export interface Page<T> {
+  content: T[];
+  /** Starts at 0. */
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+/** Every failure of an API call, whatever its cause. `status` is 0 when there was no response. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly fieldErrors: Record<string, string> = {},
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE';
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface UserSummary {
+  id: string;
+  fullName: string;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  fullName: string;
+  /** UTC instant, ISO-8601. */
+  createdAt: string;
+}
+
+export interface Task {
+  id: string;
+  /** Send it back on PUT. A stale one is a 409. */
+  version: number;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  /** A plain date, `yyyy-MM-dd`. */
+  dueDate: string | null;
+  teamId: string | null;
+  owner: UserSummary;
+  assignee: UserSummary | null;
+  /** UTC instants, ISO-8601. */
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The body of login and refresh. The tokens themselves are only in HttpOnly cookies. */
+export interface LoginResult {
+  user: User;
+  /** Seconds until the access token expires. */
+  expiresIn: number;
+}
