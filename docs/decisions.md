@@ -1370,6 +1370,19 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 |---|---|---|---|
 | 1 | Minor | A `?page=` past the last page gave an empty list, which said "No tasks yet" and had no pager, so there was no way back | Fixed: when the page is empty but `totalElements` is above 0, the page says so and offers "Back to the first page". The test fails without the fix |
 
+## The root redirect (FE 3.1, #90)
+
+### What we built
+- In `app.routes.ts` the `'' → tasks` redirect is now the first route. A new `app.routes.spec.ts` loads the real `routes` and checks `/` for a logged-out visitor (to `/login?returnUrl=%2Ftasks`) and a logged-in one (to `/tasks`).
+
+### Why this choice
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Where the redirect goes | First in the list, with a comment | An empty-path route with `loadChildren` matches `/` with no child, so a redirect after it is never reached. Order is the only thing that fixes it | Give the auth routes a prefix (a URL change, and `/login` is already used). `pathMatch: 'full'` on the parent (it would still match `/`) |
+
+### Known limits
+- The page was checked in headless Chromium against the compose stack, and the test fails when the redirect is moved back. The rest of the app has still not had a full browser pass.
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)

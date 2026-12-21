@@ -39,7 +39,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), and a plan.
-- 100 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
+- 102 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, CD 2.0, #88). CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
@@ -48,7 +48,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** CD 2.0 (#88), the backend and frontend in docker compose, is in review (branch `chore/compose-full-stack`). It is not one of the slices below: the owner asked for it. The next slice is #47 (FE 5.0, create, edit, status and delete), not started.
+**In progress:** CD 2.0 (#88), the backend and frontend in docker compose, is in review (branch `chore/compose-full-stack`). It is not one of the slices below: the owner asked for it. FE 3.1 (#90, the `/` redirect fix) is merged (#91). The next slice is #47 (FE 5.0, create, edit, status and delete), not started.
   What FE 5.0 can use: `features/tasks/task-query.ts` (the URL state), `aTask` and `aPage` in `core/testing/api-fixtures.ts`, and the list's `rxResource` (`reload()` after a change). Form models never hold `null` (use `''`). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
   A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 

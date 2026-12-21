@@ -438,6 +438,14 @@ What happened. #23 (ten npm updates) has green checks, but the `backend` check d
 
 Fix for now. Do not merge frontend Dependabot PRs. The real fix is a frontend CI job (#17).
 
+### The app opened on a page with only the header
+
+What happened. The first time the app ran in a browser (docker compose, CD 2.0), `/` showed the header and nothing else. The URL stayed `/`. FE 3.0 and FE 4.0 had only been checked with tests and `curl`.
+
+Why. In `app.routes.ts` the lazy auth routes came first, with the path `''`. That route matches `/` on its own, with no child needed, so the router stopped there. The redirect from `''` to `tasks` after it was never reached. No test loaded the real `routes` and went to `/`.
+
+Fix. The redirect is the first route (FE 3.1, #90), with a test on the real `routes` that fails without it. Run a frontend slice in a browser before calling it done.
+
 ## Git and pull requests
 
 ### The first reviews ran on the wrong branch
