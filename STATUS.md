@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-21 (`main` at `16a4116`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-21 (`main` at `d92dfe3`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -42,13 +42,14 @@ GitHub's dependency graph holds the full resolved Maven tree.
 - 102 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
-**Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, CD 2.0, #88). CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
+**Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, Swagger on :8080, CD 2.0, #88). The frontend image is nginx-unprivileged on 8080 inside, and `docker compose up -d postgres` starts the database alone. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** CD 2.0 (#88), the backend and frontend in docker compose, is in review (branch `chore/compose-full-stack`). It is not one of the slices below: the owner asked for it. FE 3.1 (#90, the `/` redirect fix) is merged (#91). The next slice is #47 (FE 5.0, create, edit, status and delete), not started.
+**In progress:** nothing. FE 4.0 (#46, #87), the redirect fix FE 3.1 (#90, #91) and the compose stack CD 2.0 (#88, #89) are merged. The next slice is #47 (FE 5.0, create, edit, status and delete), not started. CD 2.0 and FE 3.1 are not slices of the list below: the owner asked for them, so the order is unchanged.
+  **The owner is trying the app in a browser** with `docker compose up --build` (http://localhost:4200). The first run found the white screen fixed in FE 3.1. Check what they report before starting FE 5.0. The task list has not had a full browser pass with real tasks, and there is no create button until FE 5.0 (add tasks through Swagger at :8080).
   What FE 5.0 can use: `features/tasks/task-query.ts` (the URL state), `aTask` and `aPage` in `core/testing/api-fixtures.ts`, and the list's `rxResource` (`reload()` after a change). Form models never hold `null` (use `''`). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
   A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -110,6 +111,8 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **TypeScript 7 with Angular 22:** the compiler accepts `>=6.0 <6.1` only. Dependabot now ignores TypeScript minor and
   major updates.
 - **A PR opened before a check became required:** it stays `BLOCKED` until `main` is merged into it. See `docs/issues-faced.md`.
+- **Calling a frontend slice done after tests and `curl` only:** FE 3.0 passed 83 tests and a `curl` check, and `/` was still a white screen in a browser (a redirect placed after an empty-path lazy route). Run the app in a browser before closing a frontend slice. Headless Chromium is cached at `~/.cache/ms-playwright/chromium_headless_shell-1259` (use `executablePath`, from a scratch folder outside the repo).
+- **Running `docker compose up` to test compose changes:** its fixed container names collide with the owner's `ingat-lah-postgres`. Build the images and run them on a throwaway network and port.
 - **Pushing after a merge:** check the PR state in the same command as the push (`finish-slice` has the line).
 - **Guessing "we are starting up" from `status === 'unknown'`:** it is also true after a failed start-up check, so a later rejected refresh did not redirect. `Session.checking` says it explicitly (found in the review of #83).
 - **Ending the login on any refresh failure:** a lost connection logged a valid user out. Only a 401 from the refresh ends it (also #83).
