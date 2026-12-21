@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-21 (`main` at `1cdcc70`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-21 (`main` at `5b958a6`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -38,17 +38,17 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the Angular 22 scaffold only, and a plan.
-- 2 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. No API calls and no dev-server proxy to `/api`
-- The plan is the overview #42, with slices F1 to F5 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
+**Frontend:** the app shell and the API client (FE 2.0, #44, PR #83), and a plan.
+- 30 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The app has no pages yet: the API client, the session with the 401 refresh, the header, the error banner and a not-found page
+- The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** #23 (Dependabot, frontend minor and patch updates). It needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
+**Open PRs:** #83 (FE 2.0, the app shell and API client). #23 (Dependabot, frontend minor and patch updates) needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
 
-**In progress:** nothing. BE 7.3 (#73) is merged (#78) and CI on `main` passes, so the teams backend is done. The next step is the first open line of the list below, #42 (FE 1.0), which is an overview and not a slice: see the open question. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
+**In progress:** FE 2.0 (#44) is in review (#83). The next step is #45 (FE 3.0, register, login and logout), which builds the form mapper for server field errors. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -79,6 +79,7 @@ Full tables are in `docs/decisions.md`.
 | Team changes lock the team row first (`TeamAccess`), including adding a task or assigning one | A leader who just handed over, or a member who was just removed, must not act on a stale read. Tests hold a transaction open to prove it |
 | Invite link: one per team, 7 days, hash stored, token in the request body, the same 404 for every bad token | A leaked database holds no usable link, the token stays out of access logs, and valid tokens cannot be probed |
 | Team task history: rows written by one recorder in the same transaction, never updated or deleted in code, every member reads the timeline (ADR-0002, ADR-0003) | A rollback leaves no row, and tracking is open to the team. The database does not stop a direct update (known limit) |
+| Frontend shell (FE 2.0): one `api-types.ts`, only `ApiClient` unwraps the envelope, one shared refresh on a 401, no redirect for the first check at start-up | One place reads the envelope, three parallel 401s must not start three refreshes (a reused refresh token revokes the login), and a visitor on `/register` must not be bounced to `/login`. `httpResource` and route resolvers were left out for the same reasons (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -113,7 +114,6 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
-- **Is #42 (FE 1.0) a slice?** It is the overview of the frontend plan, like the #13 tracker, so the first real slice looks like #44 (FE 2.0, app shell and API client). The owner decides before any frontend code.
 - **Board wording:** FE 4.0, FE 5.0 and FE 8.0 are to be reworded for the kanban board when they are taken up. The backend for it exists now: `GET /api/tasks?teamId=`, `PATCH /api/tasks/{id}/status`, `PUT /api/tasks/{id}/assignee` and `GET /api/tasks/{id}/history`.
 - **List speed:** the main list (personal plus team tasks) is a sequential scan, about 13.5 ms on 150,000 tasks. A faster form (1.1 ms) is described in `docs/decisions.md`, "Team tasks and the board list", and waits until the list is slow in practice.
 
@@ -127,8 +127,8 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
    - #71 BE 7.1: Add team invite links (DONE, #76)
    - #72 BE 7.2: Add team tasks, assignment and the board list (DONE, #77)
    - #73 BE 7.3: Add the team task timeline (DONE, #78)
-4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview)
-5. #44 FE 2.0: Add app shell and API client (OPEN)
+4. #42 FE 1.0: Add the Angular app for the personal task flow (OPEN, overview: not a slice, done when every FE slice is closed)
+5. #44 FE 2.0: Add app shell and API client (DONE, #83)
 6. #45 FE 3.0: Add register, login and logout pages (OPEN)
 7. #46 FE 4.0: Add the task list with filters, sort and paging (OPEN)
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
