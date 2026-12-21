@@ -1303,7 +1303,7 @@ The reviewer does not rate findings. The severity is ours.
 | Return URL | `safeReturnUrl` accepts a path that starts with `/` and not `//` or a backslash. Anything else is `/tasks` | A login must not become a redirect to another site. It also prepares for invite links (#8) | Accept any string |
 | Guards and start-up | They wait for `Session.checking` to be false, then read the status. A failed first check (status `unknown`) counts as logged out for a private page and lets the guest pages show | A refresh of the page must not bounce a logged-in person. A lost connection must not lock the login page | Block until the status is known (hangs when the server is down) |
 | Logout | Clears the session and goes to `/login` whatever the server answers | The person asked to leave. A failed call should not leave them looking at a private page | Stay logged in on error |
-| Register then login fails | The error shows on the form and the person can log in by hand | The account exists, so a second register would be a 409 | Roll back, which the API cannot do |
+| Register then login fails | `Auth.register` throws `LoginAfterRegisterError`. The page says the account is ready and to log in with the same details | The account exists, so pressing Sign up again would be a 409 on the email, which is misleading (found in review) | Show the login error as a register error. Roll back, which the API cannot do |
 
 ### Known limits
 - Password reset and "log out everywhere" do not exist in the backend, so they are not here.
@@ -1312,7 +1312,7 @@ The reviewer does not rate findings. The severity is ours.
 - The 403 on logout with a stale `X-XSRF-TOKEN` (the cookie changes at login) is not handled: Angular reads the cookie again on every request.
 
 ### How it is tested
-- 82 Vitest tests in ten files, 43 of them new: the mapper, both pages (validation messages, byte counts, the 409 on the email field, API field errors on the right input, the API message for a wrong password, the return URL, a lost connection), `Auth` (register then login, no login after a failed register, logout), the guards (redirect with the return URL, the logged-in case, waiting for the first check, a failed check), `safeReturnUrl` and the header.
+- 83 Vitest tests in ten files, 44 of them new: the mapper, both pages (validation messages, byte counts, the 409 on the email field, API field errors on the right input, the API message for a wrong password, the return URL, a lost connection), `Auth` (register then login, no login after a failed register, logout), the guards (redirect with the return URL, the logged-in case, waiting for the first check, a failed check), `safeReturnUrl` and the header.
 - Checked by breaking it on purpose, each time with a test that failed:
   - Count characters, not bytes, for the password: six tests fail.
   - Drop the 409 mapping: one test fails.
@@ -1322,6 +1322,13 @@ The reviewer does not rate findings. The severity is ours.
   - Guest guard lets everyone in: one test fails.
   - Logout does not clear the session: three tests fail.
   - Match inherited names in the mapper: one test fails.
+  - Do not mark a login failure after register: one test fails.
+
+### Review findings (`/code-review low`, PR #85)
+The first run reviewed `main` by mistake and found nothing, so it was run again on the PR's worktree. The severity is ours.
+| # | Severity | Finding | Verdict |
+|---|---|---|---|
+| 1 | Minor | A login that failed right after a good register was shown as a register error. Pressing Sign up again gave "email taken" for the address just registered | Fixed: `LoginAfterRegisterError`, and a message to log in. Test broken on purpose: it fails without the fix |
 
 ## Working agreements (2026-12-15)
 

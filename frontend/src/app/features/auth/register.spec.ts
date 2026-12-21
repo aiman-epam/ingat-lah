@@ -150,4 +150,26 @@ describe('Register', () => {
     expect(alerts(field(el, '#email'))).toEqual(['must be valid']);
     expect(alerts(field(el, '#password'))).toEqual([]);
   });
+
+  it('tells the person to log in when the account exists but the login failed', async () => {
+    const { fixture, el, http, navigate, fill } = setup();
+    await fixture.whenStable();
+    fill();
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/register')
+      .flush(success(aUser), { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    http
+      .expectOne('/api/auth/login')
+      .flush(failure('Invalid email or password'), { status: 401, statusText: 'Unauthorized' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual([
+      'Your account is ready, but logging in failed. Log in with the same details.',
+    ]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

@@ -11,7 +11,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-types';
-import { Auth } from '../../core/session/auth';
+import { Auth, LoginAfterRegisterError } from '../../core/session/auth';
 import { FieldErrors } from '../../shared/field-errors';
 import { mapServerErrors } from './server-errors';
 
@@ -120,6 +120,12 @@ export class Register {
         try {
           await firstValueFrom(this.auth.register(this.model()));
         } catch (caught) {
+          if (caught instanceof LoginAfterRegisterError) {
+            this.formError.set(
+              'Your account is ready, but logging in failed. Log in with the same details.',
+            );
+            return undefined;
+          }
           return this.fail(caught as ApiError);
         }
         await this.router.navigateByUrl('/tasks');
