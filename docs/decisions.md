@@ -1213,6 +1213,54 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 | `TimelineCalculator` had its own copy of the Malaysia zone | Fair, nit | It uses `ResponseUtil.TIMESTAMP_ZONE`, so "on time" follows the zone of the response timestamp. With the zone changed to UTC the on-time test fails |
 | The new timeline fields have no `@Schema(example)` | Partly fair, nit | The three fields have descriptions now. `entries` is a list of references and gets its examples from `TimelineEntry`, so `OpenApiDocsTest` accepts a list of references as documented. Not a single example for the list |
 
+## App shell and API client (FE 2.0, #44)
+
+### What we built
+- TypeScript `strict` and Angular `strictTemplates` are on. `ng serve` sends `/api` to `localhost:8080` (`proxy.conf.json`), so the cookies stay on one origin.
+- `core/api/`: the hand-written types (`api-types.ts`), `ApiClient`, `Connection` (what the banner shows) and the 401 `refreshInterceptor`.
+- `core/session/`: `Session` (the user and a status: `unknown`, `anonymous`, `authenticated`) and `TokenRefresh` (one refresh at a time).
+- `core/layout/`: the header (app name, and the user's name when logged in), the error banner and the not-found page. `app.routes.ts` has two empty lazy routes (`''` for auth, `tasks`) and a catch-all not-found.
+- Start-up: `GET /api/auth/csrf` (the app waits for it), then `GET /api/users/me` (it does not wait).
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| API types | One file, `core/api/api-types.ts` | Features share them (`UserSummary`, `Task`), and one file is checked against `docs/api.md` | One `*.model.ts` per feature, the Angular skill's default |
+| The envelope | Only `ApiClient` unwraps it. Every failure (an error envelope, a lost connection, a body that is not JSON, a 2xx that is not an envelope) becomes an `ApiError {status, message, fieldErrors}` | One place to read `result` and `msg`. Forms read `fieldErrors`, everything else reads `message` | `httpResource` (returns the raw envelope and an `HttpErrorResponse`). Unwrapping in an interceptor (changes the body type under `HttpClient`) |
+| 401 | An interceptor refreshes once, shares that refresh between calls that fail together, and retries each call once. `/api/auth/*` is never refreshed. A 401 on the retry is passed on | A refresh rotates the token, and reusing a rotated one revokes the whole login (apart from a 10 s grace window). Three calls must not start three refreshes | One refresh per call. Retrying until it works |
+| After a failed refresh | The session is cleared and the user goes to `/login`, except during the first check at start-up, where it is only cleared | A visitor on `/register` would otherwise be sent to `/login`. The guards of FE 3.0 redirect with a return URL | Always redirect, as #44 words it |
+| Start-up order | The app waits for the CSRF call only. The user check runs after it, without blocking | A slow or lost backend cannot stop the app from starting, and no redirect runs before the router's first navigation | Wait for `/api/users/me` before showing anything |
+| Status after a lost connection or a 5xx | Stays `unknown`, not `anonymous` | We cannot tell if the person is logged in | `anonymous` |
+| The banner | Shown for status 0 and 5xx. The next call that works clears it, and so does the Dismiss button. 4xx never show it | 4xx belong to forms and pages | A toast for every error |
+| Code style | No role suffix (`session.ts` / `Session`), `@Service()`, OnPush (the default) | It is what the CLI generates in this version, and it matches the scaffold | Role suffixes |
+
+### Known limits
+- There are no pages. `/login` shows the not-found page until FE 3.0, and `/` and `/tasks` are blank.
+- An anonymous visitor sees two browser console lines at start-up ("Failed to load resource ... 401"), for `/api/users/me` and the refresh. The browser writes them, not the app. A logged-in start-up logs nothing.
+- Safari may not accept `Secure` cookies on `http://localhost`. The workaround is `COOKIE_SECURE=false` in the backend settings.
+- A write that gets a 401 is sent again after the refresh. That is safe, because a 401 means the backend did nothing.
+- The interceptor cannot tell a 401 caused by a deleted user from an expired token (BE 2.5, #61).
+- The redirect to `/login` for a person who was logged in is covered by a unit test only. No page makes an API call yet, so it was not seen in a browser.
+
+### How it is tested
+- 30 Vitest tests in five files: `ApiClient` (the envelope, field errors, a lost connection, a body that is not JSON, the banner, query parameters), the interceptor (one refresh for three calls, the retry, login not refreshed, a failed refresh, the start-up case), `Session`, the app start-up (CSRF first, and a write carries `X-XSRF-TOKEN` through the real app config) and the shell.
+- Seen in a browser (headless Chromium, a throwaway PostgreSQL, the backend on 8080): an anonymous visit, a logged-in visit, an access cookie that is gone (one refresh, then the call repeated, and a new `access_token`), no cookies at all, and a lost connection (the banner shows, and Dismiss hides it).
+- Checked by breaking it on purpose, each time with a test that failed:
+  - Return the envelope instead of `data`: six tests fail.
+  - Field errors always empty: one test fails.
+  - Do not report failures to the banner: three tests fail.
+  - Pass the `HttpErrorResponse` through unmapped: six tests fail.
+  - Start one refresh per caller: the three-calls test fails.
+  - Do not sign in with the refreshed user: one test fails.
+  - Refresh for `/api/auth/*` calls too: five tests fail.
+  - Send the retry through the refresh again: four tests fail.
+  - A failed refresh keeps the session: two tests fail.
+  - A failed refresh does not redirect: one test fails.
+  - Redirect at start-up too: one test fails.
+  - A 401 does not clear the session: one test fails.
+  - Ask for the user before the CSRF cookie: one test fails.
+  - Turn CSRF protection off in the app config: one test fails.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

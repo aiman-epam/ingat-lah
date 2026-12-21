@@ -8,7 +8,7 @@ SonarCloud and Dependabot.
 
 **Layout:**
 - `backend/`: the API. Package `com.aiman.ingat_lah`
-- `frontend/`: the Angular scaffold. No features and no API calls yet
+- `frontend/`: the Angular app. The shell and the API client are built, and there are no pages yet
 - `docs/`: `README.md` is the index. `decisions.md` has one entry per slice (what, why, alternatives), `decisions/` the ADRs,
   `api.md` the API guide, `issues-faced.md` the problems we hit
 - `.claude/skills/`: `git-workflow`, `finish-slice`, `db-migration`, `github-issues`
@@ -44,7 +44,7 @@ Tests need Docker and nothing else: Testcontainers starts `postgres:17-alpine`, 
 Frontend, in `frontend/`:
 
     npm ci
-    npm start                                      # ng serve, http://localhost:4200 (no /api proxy yet)
+    npm start                                      # ng serve, http://localhost:4200, /api goes to localhost:8080
     npm run build
     npm test -- --watch=false                      # Vitest through ng test
     npm run format:check                           # the Prettier check CI runs (`npm run format` fixes)
@@ -97,6 +97,17 @@ Every feature is Controller → Service interface → `*ServiceImpl` → Spring 
 
 **Logging.** `ServiceLoggingAspect` logs every public method of a `@Service` bean with its duration in ms, never the
 arguments. Per-request security plumbing is `@Component`, not `@Service`, so it is not logged.
+
+## Frontend
+
+`frontend/src/app`: `core/` (API client, session, layout), `features/<name>/` (lazy routes and pages), `shared/` (small parts, only once used twice).
+- **API:** only `ApiClient` sees the `{result, msg, timestamp, data}` envelope. It gives back `data`, or an `ApiError {status, message, fieldErrors}`.
+  The types are all in `core/api/api-types.ts`. The rules are in the `api-contract` skill.
+- **Auth:** cookies and CSRF only, no Bearer header. A 401 refreshes once (shared by parallel calls), then retries once.
+  Start-up asks `/api/auth/csrf`, then `/api/users/me`.
+- **Style:** no role suffix in names (`task-list.ts` / `TaskList`), `@Service()`, signals, `inject()`, signal forms, OnPush is the default.
+  No `httpResource` and no route resolvers. Where the `angular-developer` skill differs, these decisions win.
+- **Tests:** Vitest, `HttpTestingController`, act, wait (`await fixture.whenStable()`), assert. Break each new rule once to see its test fail.
 
 ## Conventions
 
