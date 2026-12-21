@@ -1383,6 +1383,30 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 ### Known limits
 - The page was checked in headless Chromium against the compose stack, and the test fails when the redirect is moved back. The rest of the app has still not had a full browser pass.
 
+## The full stack in docker compose (CD 2.0, #88)
+
+### What we built
+- `backend/Dockerfile`: Maven build (tests skipped, CI runs them), then a JRE 21 image that runs as a non-root user.
+- `frontend/Dockerfile` and `nginx.conf`: Node build, then `nginx-unprivileged`. It serves the app, falls back to `index.html` for Angular routes and sends `/api` to the backend.
+- `backend` and `frontend` services in `docker-compose.yml`. Ports are on localhost only: the app on 4200 and the API with Swagger on 8080. `docker compose up -d postgres` still starts the database alone.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Same origin | nginx proxies `/api`, so the browser talks to one origin | Cookies (`Path=/api`), `SameSite` and the CSRF header work as in `ng serve`. No CORS to configure | Publish the backend and call it from the page (needs CORS and breaks the cookies) |
+| Frontend image | `nginxinc/nginx-unprivileged`, port 8080 inside, and `npm ci --ignore-scripts` | SonarCloud failed PR #89 on S6471 (nginx as root) and S6505 (install scripts). It also matches the rule that npm install scripts stay blocked | Suppress the two findings |
+| Tests in the image build | `-DskipTests` | The tests need Docker and CI already runs them. A compose build should not need Docker inside Docker | Run them in the build |
+| Always on | The two services have no profile, so `docker compose up` starts all three | The owner asked for one command. The database alone is `docker compose up -d postgres` | A profile for the app |
+
+### Known limits
+- nginx exits with "host not found in upstream backend" when the backend container does not exist. Inside compose, `depends_on` prevents it.
+- The `container_name` values are fixed, so two copies of the stack cannot run at once. A test of the images needs its own network (that is how this slice was checked).
+- Only a local setup: no TLS, no production settings, no CI job for it. Deployment is CD 1.0 (#18).
+
+### How it is tested
+- Both images were built and run on a throwaway network and database. Through nginx: `/api/health`, the CSRF cookie, register 201, login 200 and `GET /api/tasks` 200, and the deep link `/tasks`. After the Sonar fix, the new frontend image was run with a stand-in backend: it runs as the `nginx` user, and `/` goes to `/login?returnUrl=%2Ftasks`. `docker compose up` itself was run by the owner, not in this slice.
+- Running it in a browser found the white screen of FE 3.1 (#90).
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)
