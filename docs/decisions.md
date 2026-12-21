@@ -1302,3 +1302,17 @@ Decisions made in conversation that no slice entry covers. The order of work is 
 | `docs/issue-backup/` stays on the owner's machine | It holds the old issue bodies, and the issues on GitHub are the source of truth |
 | `./mvnw verify` is run locally once per slice and after review fixes, not left only to CI (2026-12-16) | It costs about 100 tokens a run (the output goes to a file and only the last lines are read) and a few minutes of time, and it gives the test count for the PR. CI stays the final gate |
 | The slice order in `STATUS.md` is the owner's decision. It is never reordered, and a slice that looks blocked or misplaced is raised, not moved | The owner picked the order for reasons a new session cannot see |
+
+## Working agreements (2026-12-21)
+
+Decisions made in conversation that no slice entry covers.
+
+| Decision | Reason |
+|---|---|
+| #42 (FE 1.0) is an overview, not a slice, and the first frontend slice is #44. Its checklist was brought up to date (labels `FE n.0`, #43 and #17 ticked, #50 unblocked) and the slice issues were corrected to match | It has no code of its own, and it is done when every frontend slice is closed |
+| The backend stays packaged by feature, with no layer folders inside `task` and `team` | `TaskSpecifications`, `TaskSortPolicy`, `TeamAccess` and `TaskHistoryRecorder` are package-private on purpose, so only the services use them ("one access method, one visibility spec"). Layer folders would make about 20 members public |
+| The frontend skills are `api-contract` (ours), `angular-developer` (Angular team) and `frontend-design` (`anthropics/skills`), pinned in `skills-lock.json`. `fe-angular-conventions` and a frontend testing skill were dropped, and `angular-new-app` was removed | The generic Angular advice is in the Angular team's skill, the project rules are in `CLAUDE.md`, and a skill that repeats them drifts (the first draft already differed from #42 in six places) |
+| Where `angular-developer` differs from the project, the project wins | It is a default for a project with no decisions. The differences: types in one `api-types.ts`, no Bearer header, no `httpResource`, no route resolvers |
+| Signal forms, with no Reactive Forms fallback. A model field is never `null` | Angular 22.3's `submit()` can return a server error per field. An empty `''` becomes a missing field in a `toRequest()` function, because `PUT` clears a missing field |
+| No `httpResource` and no route resolvers. The list (FE 4.0) may use `rxResource` over `ApiClient`, to confirm with a small test | `httpResource` returns the raw envelope and an `HttpErrorResponse`. A failed resolver blocks the page, so it could not show its error state |
+| `withComponentInputBinding()` is on | Route params and the list's query string become `input()`s, with no `ActivatedRoute` plumbing |

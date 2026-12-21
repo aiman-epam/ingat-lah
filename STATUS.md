@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-21 (`main` at `5b958a6`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-21 (`main` at `087f2a1`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -38,7 +38,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the app shell and the API client (FE 2.0, #44, PR #83), and a plan.
+**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), and a plan.
 - 39 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The app has no pages yet: the API client, the session with the 401 refresh, the header, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
@@ -46,9 +46,11 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** #83 (FE 2.0, the app shell and API client). #23 (Dependabot, frontend minor and patch updates) needs a rebase (`@dependabot rebase`) so the required `frontend` check runs on it.
+**Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** FE 2.0 (#44) is in review (#83). The next step is #45 (FE 3.0, register, login and logout), which builds the form mapper for server field errors. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
+**In progress:** nothing. FE 2.0 (#44) is merged (#83) and CI on `main` passes. The next step is #45 (FE 3.0, register, login and logout), not started. It builds the signal-form mapper from `ApiError.fieldErrors` (a `submit()` action can return `{fieldTree, kind: 'server', message}` for each field), the `authGuard` and `guestGuard` with a return URL, and the logout button in the header.
+  What FE 3.0 needs to know: `/login` shows the not-found page until it exists. The interceptor redirects to `/login` with no return URL. The first `/api/users/me` check never redirects. Form models never hold `null` (use `''`, and a `toRequest()` leaves empty fields out). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
+  A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -79,7 +81,7 @@ Full tables are in `docs/decisions.md`.
 | Team changes lock the team row first (`TeamAccess`), including adding a task or assigning one | A leader who just handed over, or a member who was just removed, must not act on a stale read. Tests hold a transaction open to prove it |
 | Invite link: one per team, 7 days, hash stored, token in the request body, the same 404 for every bad token | A leaked database holds no usable link, the token stays out of access logs, and valid tokens cannot be probed |
 | Team task history: rows written by one recorder in the same transaction, never updated or deleted in code, every member reads the timeline (ADR-0002, ADR-0003) | A rollback leaves no row, and tracking is open to the team. The database does not stop a direct update (known limit) |
-| Frontend shell (FE 2.0): one `api-types.ts`, only `ApiClient` unwraps the envelope, one shared refresh on a 401, no redirect for the first check at start-up | One place reads the envelope, three parallel 401s must not start three refreshes (a reused refresh token revokes the login), and a visitor on `/register` must not be bounced to `/login`. `httpResource` and route resolvers were left out for the same reasons (see `docs/decisions.md`) |
+| Frontend shell (FE 2.0): one `api-types.ts`, only `ApiClient` unwraps the envelope, one shared refresh on a 401 that ends the login only when the refresh itself is rejected, no redirect for the first check at start-up | One place reads the envelope, three parallel 401s must not start three refreshes (a reused refresh token revokes the login), a lost connection must not log a valid user out, and a visitor on `/register` must not be bounced to `/login`. `httpResource` and route resolvers were left out for the same reasons (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -108,6 +110,8 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
   major updates.
 - **A PR opened before a check became required:** it stays `BLOCKED` until `main` is merged into it. See `docs/issues-faced.md`.
 - **Pushing after a merge:** check the PR state in the same command as the push (`finish-slice` has the line).
+- **Guessing "we are starting up" from `status === 'unknown'`:** it is also true after a failed start-up check, so a later rejected refresh did not redirect. `Session.checking` says it explicitly (found in the review of #83).
+- **Ending the login on any refresh failure:** a lost connection logged a valid user out. Only a 401 from the refresh ends it (also #83).
 - **Reading `mergeable: UNKNOWN` on a PR as "still computing":** it can mean the PR is already merged. Check `state`.
 
 ## Open questions

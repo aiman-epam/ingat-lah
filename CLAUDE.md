@@ -11,7 +11,8 @@ SonarCloud and Dependabot.
 - `frontend/`: the Angular app. The shell and the API client are built, and there are no pages yet
 - `docs/`: `README.md` is the index. `decisions.md` has one entry per slice (what, why, alternatives), `decisions/` the ADRs,
   `api.md` the API guide, `issues-faced.md` the problems we hit
-- `.claude/skills/`: `git-workflow`, `finish-slice`, `db-migration`, `github-issues`
+- `.claude/skills/`: `git-workflow`, `finish-slice`, `db-migration`, `github-issues`, and for the frontend `api-contract`
+  (ours), `angular-developer` (Angular team) and `frontend-design`
 - `STATUS.md`: the only progress file (done, in progress, next, open questions). Do not create another
 
 ## Start here
