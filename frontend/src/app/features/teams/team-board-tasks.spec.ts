@@ -317,16 +317,19 @@ describe('adding and editing on the team board', () => {
     });
 
     it('sends no assignment when the assignee was not changed', async () => {
-      const { harness, http, openEdit, submitDialog, answerColumns } = await setup(BOARD, {
+      const { harness, http, router, openEdit, submitDialog, answerColumns } = await setup(BOARD, {
         TODO: [plan],
       });
       await openEdit(plan);
 
       await submitDialog();
-      http.expectOne('/api/tasks/task-1').flush(success(aTeamTask({ version: 5 })));
+      const put = http.expectOne('/api/tasks/task-1');
+      expect(put.request.method).toBe('PUT');
+      put.flush(success(aTeamTask({ version: 5 })));
       await settle(harness);
 
-      http.expectNone('/api/tasks/task-1/assignee');
+      expect(http.match('/api/tasks/task-1/assignee')).toHaveLength(0);
+      expect(router.url).toBe(BOARD);
       await answerColumns({ TODO: [plan] });
     });
 
