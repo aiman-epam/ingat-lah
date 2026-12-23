@@ -43,3 +43,26 @@ describe('App', () => {
     expect(compiled.querySelector('[role="alert"]')).toBeNull();
   });
 });
+
+describe('App skip link', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+  });
+
+  it('moves focus to the main content without leaving the page', async () => {
+    const fixture = TestBed.createComponent(App);
+    document.body.appendChild(fixture.nativeElement);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    root.querySelector('[data-testid="skip"]')!.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('main'));
+    fixture.nativeElement.remove();
+  });
+});
