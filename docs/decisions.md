@@ -1506,6 +1506,31 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 - By hand, in headless Chromium against `ng serve`: the login title, the skip link as the first Tab stop, Enter moving focus to `main` without leaving `/login`, and the 404 title.
 - Checked by breaking it on purpose, each time with a test that failed: no `preventDefault` on the skip link, no app name in the title, the singular count, and a live region around the list.
 
+## The In review status (BE 7.4, #95)
+
+### What we built
+- `TaskStatus.IN_REVIEW`, between `IN_PROGRESS` and `DONE`, for team tasks only.
+- V13: `ck_tasks_status` now lists four statuses, and `ck_tasks_in_review_team` says `IN_REVIEW` needs a `team_id`.
+- `PATCH /status` and `PUT` on a personal task with `IN_REVIEW` are a 400 (`TaskServiceImpl.requireStatusAllowed`).
+- The status sort rank is now TODO 1, IN_PROGRESS 2, IN_REVIEW 3, DONE 4. The `?status=` filter and the timeline needed no code: moves in and out are `STATUS_CHANGED` rows.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Personal tasks | Refused in the service (400) and by a check constraint | A clear message for the client, and the database stays right if code forgets | Service only |
+| Finished | `completedAt` is set only by `DONE` (unchanged `Task.changeStatus`) | Review is not finished, and a reopen from `DONE` clears it | A separate review timestamp |
+| Move into review | Any status to any status, by any member | The access rules stay as they are (out of scope: reviewer role) | Only from `IN_PROGRESS` |
+| Existing rows | The new check only widens the old one | No data moves, so no upgrade test with data | Rewriting rows |
+
+### Known limits
+- The previous app version cannot read an `IN_REVIEW` row (unknown enum value). It runs on the new schema until a task is put in review.
+- The timeline has no review duration (out of scope). A task moved to a personal one is not possible, so the constraint cannot be hit by moving.
+- Flyway has no down migration. To undo, set the `IN_REVIEW` rows to another status, then restore the old checks.
+
+### How it is tested
+- `InReviewStatusTest` (5, real PostgreSQL): in and out with timeline rows, `completedAt`, the 400 by PATCH and PUT, the constraint, the filter and the sort order.
+- Checked by breaking it on purpose: no service guard and no constraint each failed a test.
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)

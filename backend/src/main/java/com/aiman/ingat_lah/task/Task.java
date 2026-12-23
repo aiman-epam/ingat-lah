@@ -89,7 +89,7 @@ public class Task extends BaseEntity {
 
     /**
      * Read-only sort keys. The enums are stored as text, so sorting by the column gives HIGH, LOW, MEDIUM
-     * (alphabetical). These give LOW, MEDIUM, HIGH and TODO, IN_PROGRESS, DONE. Only {@link TaskSortPolicy} uses them.
+     * (alphabetical). These give LOW, MEDIUM, HIGH and TODO, IN_PROGRESS, IN_REVIEW, DONE. Only {@link TaskSortPolicy} uses them.
      */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
@@ -98,7 +98,7 @@ public class Task extends BaseEntity {
 
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
-    @Formula("CASE status WHEN 'TODO' THEN 1 WHEN 'IN_PROGRESS' THEN 2 WHEN 'DONE' THEN 3 END")
+    @Formula("CASE status WHEN 'TODO' THEN 1 WHEN 'IN_PROGRESS' THEN 2 WHEN 'IN_REVIEW' THEN 3 WHEN 'DONE' THEN 4 END")
     private Integer statusRank;
 
     @Setter(AccessLevel.NONE)

@@ -101,6 +101,7 @@ public class TaskServiceImpl implements TaskService {
             throw new ConflictException("The task was changed since you loaded it. Reload it and try again");
         }
 
+        requireStatusAllowed(task, request.status());
         TaskHistoryRecorder.Snapshot before = historyRecorder.snapshot(task);
         TaskStatus oldStatus = task.getStatus();
         Instant now = Instant.now();
@@ -123,6 +124,7 @@ public class TaskServiceImpl implements TaskService {
             return taskMapper.toResponse(task);
         }
 
+        requireStatusAllowed(task, status);
         TaskStatus oldStatus = task.getStatus();
         Instant now = Instant.now();
         task.changeStatus(status, now);
@@ -131,6 +133,13 @@ public class TaskServiceImpl implements TaskService {
 
         log.info("User {} set task {} to {}", userId, taskId, status);
         return taskMapper.toResponse(task);
+    }
+
+    /** IN_REVIEW is for team tasks only. The database refuses it on a personal task too (ck_tasks_in_review_team). */
+    private static void requireStatusAllowed(Task task, TaskStatus status) {
+        if (status == TaskStatus.IN_REVIEW && task.getTeamId() == null) {
+            throw new BadRequestException("IN_REVIEW is only for team tasks");
+        }
     }
 
     @Override
