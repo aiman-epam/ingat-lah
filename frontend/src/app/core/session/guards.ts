@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { CanActivateFn, Router, UrlTree } from '@angular/router';
+import { ActivatedRouteSnapshot, CanActivateFn, Router, UrlTree } from '@angular/router';
 import { Observable, filter, first, map } from 'rxjs';
 import { Session } from './session';
 
@@ -26,16 +26,31 @@ export function safeReturnUrl(value: unknown): string {
   return value;
 }
 
+/** Where to go after a login: the app path in `returnUrl`, with what follows `#` put back. */
+export function returnTarget(route: ActivatedRouteSnapshot): string {
+  const wanted = route.queryParamMap.get('returnUrl');
+  const path = safeReturnUrl(wanted);
+  // A `#` on a login with no (or a rejected) `returnUrl` is not an invite code: it goes nowhere.
+  return route.fragment && path === wanted ? `${path}#${route.fragment}` : path;
+}
+
+/**
+ * What follows `#` stays there: a query string reaches the server when the page is reloaded, and an
+ * invite code is a secret.
+ */
+function loginTree(router: Router, wanted: string): UrlTree {
+  return router.createUrlTree(['/login'], {
+    queryParams: { returnUrl: wanted.split('#')[0] },
+    fragment: router.parseUrl(wanted).fragment ?? undefined,
+  });
+}
+
 /** A page that needs a login. Anyone else goes to `/login?returnUrl=...`. */
 export const authGuard: CanActivateFn = (_route, state): Observable<boolean | UrlTree> => {
   const session = inject(Session);
   const router = inject(Router);
   return checked(session).pipe(
-    map(() =>
-      session.status() === 'authenticated'
-        ? true
-        : router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } }),
-    ),
+    map(() => (session.status() === 'authenticated' ? true : loginTree(router, state.url))),
   );
 };
 

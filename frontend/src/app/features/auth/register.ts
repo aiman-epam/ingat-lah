@@ -8,10 +8,11 @@ import {
   submit,
   validate,
 } from '@angular/forms/signals';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-types';
 import { Auth, LoginAfterRegisterError } from '../../core/session/auth';
+import { returnTarget } from '../../core/session/guards';
 import { FieldErrors } from '../../shared/field-errors';
 import { mapServerErrors } from '../../shared/server-errors';
 
@@ -73,7 +74,14 @@ function byteLength(value: string): number {
       </form>
 
       <p class="mt-4 text-sm text-slate-600">
-        Already have one? <a routerLink="/login" class="underline">Log in</a>
+        Already have one?
+        <a
+          routerLink="/login"
+          queryParamsHandling="preserve"
+          [preserveFragment]="true"
+          class="underline"
+          >Log in</a
+        >
       </p>
     </section>
   `,
@@ -81,6 +89,7 @@ function byteLength(value: string): number {
 export class Register {
   private readonly auth = inject(Auth);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly model = signal({ fullName: '', email: '', password: '' });
   protected readonly form = form(this.model, (path) => {
@@ -128,7 +137,7 @@ export class Register {
           }
           return this.fail(caught as ApiError);
         }
-        await this.router.navigateByUrl('/tasks');
+        await this.router.navigateByUrl(returnTarget(this.route.snapshot));
         return undefined;
       });
     } finally {

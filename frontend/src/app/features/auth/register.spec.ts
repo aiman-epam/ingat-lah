@@ -2,9 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Session } from '../../core/session/session';
 import { aLoginResult, aUser, failure, success } from '../../core/testing/api-fixtures';
 import { alerts, submitForm, type } from '../../core/testing/form-helpers';
+import { Login } from './login';
 import { Register } from './register';
 
 function setup() {
@@ -111,6 +113,52 @@ describe('Register', () => {
 
     expect(TestBed.inject(Session).status()).toBe('authenticated');
     expect(navigate).toHaveBeenCalledWith('/tasks');
+  });
+
+  it('goes back to the returnUrl, with what follows #, after signing up', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'register', component: Register }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/register?returnUrl=%2Fjoin#a-code_123');
+    const el = harness.routeNativeElement as HTMLElement;
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    type(el, '#fullName', 'Aiman Razak');
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'a-long-password-1');
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/register')
+      .flush(success(aUser), { status: 201, statusText: 'Created' });
+    await harness.fixture.whenStable();
+    http.expectOne('/api/auth/login').flush(success(aLoginResult));
+    await harness.fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith('/join#a-code_123');
+  });
+
+  it('keeps the way back when switching between sign up and log in', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'login', component: Login },
+          { path: 'register', component: Register },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/login?returnUrl=%2Fjoin#a-code_123');
+    const link = () => harness.routeNativeElement!.querySelector('a')!.getAttribute('href');
+    expect(link()).toBe('/register?returnUrl=%2Fjoin#a-code_123');
+
+    await harness.navigateByUrl('/register?returnUrl=%2Fjoin#a-code_123');
+    expect(link()).toBe('/login?returnUrl=%2Fjoin#a-code_123');
   });
 
   it('shows a taken email on the email field', async () => {

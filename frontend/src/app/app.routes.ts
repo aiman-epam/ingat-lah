@@ -26,6 +26,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/teams/team-list').then((m) => m.TeamList),
   },
   {
+    path: 'join',
+    title: 'Join a team',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/teams/join-team').then((m) => m.JoinTeam),
+  },
+  {
     path: '**',
     title: 'Page not found',
     loadComponent: () => import('./core/layout/not-found').then((m) => m.NotFound),

@@ -107,3 +107,8 @@ export interface Invite {
   /** UTC instant, ISO-8601. */
   expiresAt: string;
 }
+
+/** `POST /api/teams/join`. The code from the invite link: only ever in this body, never in a URL. */
+export interface JoinTeamRequest {
+  token: string;
+}
