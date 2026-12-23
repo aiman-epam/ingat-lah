@@ -82,17 +82,22 @@ describe('TaskHistory', () => {
   });
 
   it('takes the sort and page from the URL', async () => {
-    const { harness, request } = await setup('/history?sort=title,asc&page=1');
+    const { harness, el, request, byId } = await setup('/history?sort=title,asc&page=1');
     request({ sort: 'title,asc', page: '1', size: '20' }).flush(
       success(aPage([aDoneTask()], { page: 1, totalPages: 2 })),
     );
     await settle(harness);
+
+    expect(el.querySelector<HTMLSelectElement>('#sort')!.value).toBe('title,asc');
+    expect(byId('page-info')!.textContent).toContain('Page 2 of 2');
   });
 
   it('ignores a sort by status and a bad page', async () => {
-    const { harness, request } = await setup('/history?sort=status,asc&page=-1');
+    const { harness, el, request } = await setup('/history?sort=status,asc&page=-1');
     request().flush(success(aPage([])));
     await settle(harness);
+
+    expect(el.querySelector<HTMLSelectElement>('#sort')!.value).toBe('completedAt,desc');
   });
 
   it('writes the sort and page to the URL, which drives the request', async () => {
