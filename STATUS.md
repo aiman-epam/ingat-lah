@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-23 (`main` at `3d74b2e`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-23 (`main` at `6d5209e`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -38,7 +38,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), the history page (FE 6.0, #48, in #97), and a plan.
+**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), the history page (FE 6.0, #48, merged in #97), and a plan.
 - 139 tests. `/history` (FE 6.0): finished personal tasks, last finished first, sort and page in the URL, a Reopen button, and "Tasks" and "History" links in the header. It shares `TaskRow`, `Pager`, `LoadError`, `statusChanger` and `reloadAfterChange` (in `features/tasks/`) with the list. Create, edit, status and delete for tasks (FE 5.0, #47, merged in #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
@@ -46,11 +46,11 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** #97 (FE 6.0, the history page), waiting for the owner to merge.
+**Open PRs:** none.
 
-**In progress:** FE 6.0 (#48) is built and in #97. After the merge: check CI on `main`, then remove `../ingat-lah-wt/frontend-history` and its branch.
-  **Next step:** #49 (FE 7.0, responsive polish and end-to-end tests), not started. Read the issue, give a short plan and wait for the owner's OK.
-  What FE 7.0 should know: the list's dates are still `en-US` (the history uses the browser's locale), and `core/testing/dialog-shim.ts` is what jsdom needs for dialogs.
+**In progress:** nothing. FE 6.0 (#48) is done: merged in #97, CI on `main` passed, and its worktree and branch are removed.
+  **Next step:** #49 (FE 7.0, responsive polish and end-to-end tests), not started: no branch or code yet. Read the issue, give a short plan and wait for the owner's OK.
+  What FE 7.0 should know: the list's dates are still `en-US` (the history uses the browser's locale). At 360 px the header puts the name on a second line, and the list rows were not checked at that width in FE 6.0. `core/testing/dialog-shim.ts` is what jsdom needs for dialogs.
   Two worktrees are not from a current slice, `../ingat-lah-wt/status-after-shell` and `../ingat-lah-wt/status-fix`: ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
@@ -120,6 +120,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **`submitForm(page)` in a spec with a dialog:** it submits the first form, which is the list's filter bar. Pass the `dialog` element.
 - **Guessing "we are starting up" from `status === 'unknown'`:** it is also true after a failed start-up check, so a later rejected refresh did not redirect. `Session.checking` says it explicitly (found in the review of #83).
 - **Ending the login on any refresh failure:** a lost connection logged a valid user out. Only a 401 from the refresh ends it (also #83).
+- **Reading only the SonarCloud gate:** it passed on #97 with two BLOCKER issues open (a test whose only check was `expectOne` has no assertion for Sonar). Read the PR's issues too: `api/issues/search?componentKeys=aiman-epam_ingat-lah&pullRequest=<n>`.
 - **Reading `mergeable: UNKNOWN` on a PR as "still computing":** it can mean the PR is already merged. Check `state`.
 
 ## Open questions
