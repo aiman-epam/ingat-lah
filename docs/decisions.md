@@ -1531,6 +1531,38 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 - `InReviewStatusTest` (5, real PostgreSQL): in and out with timeline rows, `completedAt`, the 400 by PATCH and PUT, the constraint, the filter and the sort order.
 - Checked by breaking it on purpose: no service guard and no constraint each failed a test.
 
+## The teams page and invite links (FE 8.1, #103)
+
+The first of four slices of the teams screens (#50): #103 to #106.
+
+### What we built
+- `/teams`, behind the login, with a "Teams" link in the header: your teams and your role in each, paged, with the page in the URL.
+- A create form. The API's field error lands on the name input.
+- For the leader, "Make invite link": `<origin>/join#<code>`, its expiry, and a Copy button.
+- `Pager`, `LoadError`, `reloadAfterChange` and `announcement` moved to `shared/`, because two features now use them. `shared/paging.ts` holds the page size, `parsePage` and the words a list counts, so the pager says "1 team" (and "1 task", which was "1 tasks").
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Code in the link | After `#` | The browser does not send that part to a server, so it stays out of access logs (ADR-0003) | A path or query parameter |
+| The made link | Kept in the page's memory only, until you leave the page | It is shown once, and the server keeps a hash | `sessionStorage`, which would leave a live secret on disk |
+| Replacing a link | A line above the list says a new link stops the old one | The API does not say whether a link exists, so a confirmation would show even on the first link | A confirmation dialog |
+| Two clicks | One request at a time for each team | A second link kills the first, and replies can arrive out of order, showing a dead link | Disable the button, which drops keyboard focus |
+| Copy fails | Select the link and say so | The clipboard API is missing outside https and localhost, and can be refused | Hide the button |
+| After create | Focus the heading, then reset the form | Leaving the emptied input marked it touched and showed "Give the team a name." next to the success message. Found in the browser, not by the tests | Keep focus in the input |
+
+### Known limits
+- A link opens "Page not found" until the join page exists (#104).
+- No screens to list members, leave, remove, hand over, delete a team, or revoke a link without making a new one. Left out by the owner's choice.
+- Teams are sorted by name, so with more than 20 a new one can land on another page. The message still names it.
+- Phone width, a screen reader, Firefox and Safari were not tried.
+
+### How it is tested
+- 165 Vitest tests (18 new, `team-list.spec.ts`).
+- By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: register, create a team with the keyboard, make a link, copy it (the clipboard matched), the code in no request URL, and the link gone after a reload.
+- Checked by breaking it on purpose, each time with a test that failed: the invite button for members, the code in the path, no one-request guard, no trim, no blank check, no length limit, no field error mapping, no reload after create or after a 403, the link panel shown to a member, no focus on a new link, no selection when copying fails, the wrong word in the pager, and no focus move after create.
+- The `medium` review of #107 found five small things, all fixed: a lost connection or 5xx shown twice, a lost link hidden but kept after a 403, a name typed during a create erased, the Create button dropping keyboard focus, and two stale lines in `STATUS.md`. Each code fix was broken again and a test failed.
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)

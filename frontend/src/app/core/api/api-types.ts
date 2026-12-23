@@ -84,3 +84,26 @@ export interface UpdateTaskRequest extends CreateTaskRequest {
   version: number;
   status: TaskStatus;
 }
+
+export type TeamRole = 'LEADER' | 'MEMBER';
+
+export interface Team {
+  id: string;
+  name: string;
+  /** Your role in this team. */
+  role: TeamRole;
+  /** UTC instant, ISO-8601. */
+  createdAt: string;
+}
+
+/** `POST /api/teams`. */
+export interface CreateTeamRequest {
+  name: string;
+}
+
+/** `POST /api/teams/{id}/invite`. The token is never shown again. */
+export interface Invite {
+  token: string;
+  /** UTC instant, ISO-8601. */
+  expiresAt: string;
+}

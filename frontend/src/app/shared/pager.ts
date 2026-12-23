@@ -1,7 +1,8 @@
 import { Component, input, output } from '@angular/core';
-import { Page } from '../../core/api/api-types';
+import { Page } from '../core/api/api-types';
+import { Noun, TASKS, counted } from './paging';
 
-/** Previous and next for a page of tasks. The parent loads the page it asks for. */
+/** Previous and next for a page of a list. The parent loads the page it asks for. */
 @Component({
   selector: 'app-pager',
   template: `
@@ -16,8 +17,7 @@ import { Page } from '../../core/api/api-types';
         Previous
       </button>
       <span data-testid="page-info"
-        >Page {{ page().page + 1 }} of {{ page().totalPages }} ·
-        {{ page().totalElements }} tasks</span
+        >Page {{ page().page + 1 }} of {{ page().totalPages }} · {{ count() }}</span
       >
       <button
         type="button"
@@ -33,5 +33,10 @@ import { Page } from '../../core/api/api-types';
 })
 export class Pager {
   readonly page = input.required<Page<unknown>>();
+  readonly unit = input<Noun>(TASKS);
   readonly go = output<number>();
+
+  protected count(): string {
+    return counted(this.page().totalElements, this.unit());
+  }
 }

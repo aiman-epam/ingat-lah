@@ -15,7 +15,7 @@ import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskPriority, TaskStatus } from '../../core/api/api-types';
-import { announcement } from './announcement';
+import { announcement } from '../../shared/announcement';
 import { formatDay } from './dates';
 import { Session } from '../../core/session/session';
 import {
@@ -30,9 +30,9 @@ import {
   toUrlParams,
 } from './task-query';
 import { DeleteTask } from './delete-task';
-import { LoadError } from './load-error';
-import { Pager } from './pager';
-import { reloadAfterChange } from './reload-after-change';
+import { LoadError } from '../../shared/load-error';
+import { Pager } from '../../shared/pager';
+import { reloadAfterChange } from '../../shared/reload-after-change';
 import { statusChanger } from './status-changer';
 import { TaskChange, TaskChanges } from './task-changes';
 import { TaskRow } from './task-row';

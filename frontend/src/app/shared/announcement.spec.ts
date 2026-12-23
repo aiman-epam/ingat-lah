@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { Page, Task } from '../../core/api/api-types';
+import { Page, Task } from '../core/api/api-types';
 import { announcement } from './announcement';
 
 function fake(value: Partial<Page<Task>> | undefined, loading = false, error: unknown = null) {

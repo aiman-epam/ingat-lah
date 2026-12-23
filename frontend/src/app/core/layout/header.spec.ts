@@ -18,7 +18,7 @@ describe('Header', () => {
     await fixture.whenStable();
     expect(el.textContent).toContain('Aiman Razak');
     const links = Array.from(el.querySelectorAll('nav a'), (a) => a.getAttribute('href'));
-    expect(links).toEqual(['/tasks', '/history']);
+    expect(links).toEqual(['/tasks', '/history', '/teams']);
 
     el.querySelector<HTMLButtonElement>('button')?.click();
     TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(success());
