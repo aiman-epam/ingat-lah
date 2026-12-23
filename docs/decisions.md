@@ -1464,7 +1464,7 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 
 ### Known limits
 - Team tasks are not in the history. The endpoint returns personal tasks only, and a deleted task does not show (ADR-0002).
-- The list still shows dates as `en-US`. Only the history uses the browser's locale.
+- The list still shows dates as `en-US`. Only the history uses the browser's locale. (Fixed in FE 7.0, #49.)
 - Reopen always goes to To do, and there is no undo other than Done on the list.
 - Firefox, Safari and a screen reader were not tried. No end-to-end test in CI (#49).
 
@@ -1472,6 +1472,39 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 - 139 Vitest tests (11 new): `task-history.spec.ts`, one route guard test, and the header links.
 - By hand, in headless Chromium (locale `ms-MY`) against the built images and a throwaway database: the login redirect, the empty state, 21 finished tasks over two pages, a refresh on page 2 and on a title sort, reopening the last row of a page, finding the reopened task on the list, and a 360 px screen. At 360 px the finish time squeezed the title onto two lines, so it now has its own line on a phone.
 - Checked by breaking it on purpose, each time with a test that failed: the default sort, a status sort allowed, the page not sent, a new sort keeping the page, no reload after Reopen or after a 404, no focus move, no double-click guard, the two empty states swapped, a fixed locale, no route guard, header links shown when logged out, and `reload()` without waiting.
+
+## Keyboard and screen reader polish (FE 7.0, #49)
+
+### What we built
+- Each page has its own title, "<page> · Ingat-lah", set by one `TitleStrategy` (`PageTitle`). The title in `index.html` was "Frontend".
+- A "Skip to the content" link, the first stop of the Tab key. It is visible only while focused.
+- A short announcement for a screen reader on the list and the history ("12 tasks, page 2 of 3", "Loading your tasks…"), in place of a live region around the whole list.
+- The list shows due dates in the browser's locale, like the history (`formatDay`).
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Skip link | A click handler that focuses `main`, not `href="#main"` | With `<base href="/">` a plain `#main` link goes to `/#main` and leaves the page | A router fragment link |
+| Live region | A one-line `aria-live="polite"` text, with the list outside it | A live region around the rows reads every row again on each change | Keep it, or move focus to the list after each load |
+| Due date | `Intl.DateTimeFormat` read as UTC | A due date has no time zone, so it must be the same day everywhere | `DatePipe`, which is `en-US`. Reading it in local time shifts a day west of UTC |
+| 375 px, phone width | Not done. Moved to a later slice | The owner does not plan to use the app on a phone yet | Do it now |
+| End-to-end tests | Not built now | See below | A CI job now, or a script run by hand |
+
+### End-to-end tests: not now
+- **Cost, estimated, not measured:** a CI job needs both images built, the stack started, and Chromium downloaded. That is about 3 to 5 minutes against 100 s for the longest job today (`backend`, 82 to 100 s on `main`). It runs in parallel, so a PR would wait 3 to 5 minutes instead of 100 s.
+- **Benefit today:** low. There are 147 unit tests, no users and no deployment. The one bug it would have caught (the FE 3.0 white screen) is covered by the rule in `STATUS.md`: open the app in a browser before closing a frontend slice.
+- **Revisit** after FE 8.0 (the teams screens, so the flow covers teams) or before CD 1.0 (#18), whichever comes first. The first version would be one flow (register, log in, create, finish, see it in the history), a job that is not a required check, and a cached browser.
+
+### Known limits
+- Phone width was not checked. `STATUS.md` notes the header wraps at 360 px, and the list rows were not looked at.
+- Focus does not move to the page on navigation. A screen reader gets the new title, and the skip link covers the keyboard.
+- Colour contrast was not measured. A screen reader, Firefox and Safari were not tried.
+- The announcement says "tasks" on the history too.
+
+### How it is tested
+- 147 Vitest tests (8 new): the skip link, the title strategy, the announcement, and the list having no live region around its rows.
+- By hand, in headless Chromium against `ng serve`: the login title, the skip link as the first Tab stop, Enter moving focus to `main` without leaving `/login`, and the 404 title.
+- Checked by breaking it on purpose, each time with a test that failed: no `preventDefault` on the skip link, no app name in the title, the singular count, and a live region around the list.
 
 ## Working agreements (2026-12-15)
 
