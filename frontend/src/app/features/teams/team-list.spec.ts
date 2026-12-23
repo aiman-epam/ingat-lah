@@ -247,15 +247,53 @@ describe('TeamList', () => {
     expect(byId('action-error')).toBeNull();
   });
 
-  it('says when a team could not be created', async () => {
-    const { harness, http, byId, create, list } = await setup();
-    await list([]);
+  it('leaves a lost connection and a server error to the shell banner', async () => {
+    const { harness, http, byId, create, click, list } = await setup();
+    await list([aTeam()]);
 
     await create('Kancil');
     http.expectOne({ method: 'POST', url: '/api/teams' }).error(new ProgressEvent('error'));
     await settle(harness);
+    expect(byId('action-error')).toBeNull();
 
-    expect(byId('action-error')!.textContent).toContain('connection');
+    await click('invite');
+    http
+      .expectOne('/api/teams/team-1/invite')
+      .flush(failure('An unexpected error occurred'), { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    expect(byId('action-error')).toBeNull();
+  });
+
+  it('says why the API refused a new team', async () => {
+    const { harness, http, byId, create, list } = await setup();
+    await list([]);
+
+    await create('Kancil');
+    http
+      .expectOne({ method: 'POST', url: '/api/teams' })
+      .flush(failure('Invalid or missing CSRF token'), { status: 403, statusText: 'Forbidden' });
+    await settle(harness);
+
+    expect(byId('action-error')!.textContent).toContain('Invalid or missing CSRF token');
+  });
+
+  it('creates once while a create is running, and keeps what is typed meanwhile', async () => {
+    const { harness, http, el, byId, create, list } = await setup();
+    await list([]);
+
+    await create('Alpha');
+    // Not `disabled`, which would drop keyboard focus.
+    expect((byId('create') as HTMLButtonElement).disabled).toBe(false);
+    expect(byId('create')!.getAttribute('aria-disabled')).toBe('true');
+    await create('Beta');
+    // The second press must not mark the button ready while the first request is still running.
+    expect(byId('create')!.getAttribute('aria-disabled')).toBe('true');
+    // `expectOne` fails when there are two.
+    http.expectOne({ method: 'POST', url: '/api/teams' }).flush(success(aTeam({ name: 'Alpha' })));
+    await settle(harness);
+    await list([aTeam({ name: 'Alpha' })]);
+
+    expect(el.querySelector<HTMLInputElement>('#name')!.value).toBe('Beta');
   });
 
   it('shows the new link with the code after the #, and selects it', async () => {
@@ -310,7 +348,7 @@ describe('TeamList', () => {
   });
 
   it('drops the link and reloads when the person no longer leads the team', async () => {
-    const { harness, http, byId, click, invite, list } = await setup();
+    const { harness, http, byId, click, create, invite, list } = await setup();
     await list([aTeam()]);
     await invite();
 
@@ -325,5 +363,12 @@ describe('TeamList', () => {
 
     expect(byId('invite-panel')).toBeNull();
     expect(byId('invite')).toBeNull();
+
+    // Leader again later: the old link may be dead, so it does not come back.
+    await create('Night shift');
+    http.expectOne({ method: 'POST', url: '/api/teams' }).flush(success(aTeam()));
+    await settle(harness);
+    await list([aTeam()]);
+    expect(byId('invite-panel')).toBeNull();
   });
 });

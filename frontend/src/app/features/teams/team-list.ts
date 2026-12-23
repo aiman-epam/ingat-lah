@@ -57,7 +57,12 @@ interface ShownInvite {
       <label class="block text-sm font-medium text-slate-700" for="name">Team name</label>
       <div class="flex items-start gap-2">
         <input id="name" autocomplete="off" class="field" [formField]="form.name" />
-        <button type="submit" class="btn-primary mt-1 shrink-0" [disabled]="creating()">
+        <button
+          type="submit"
+          class="btn-primary mt-1 shrink-0"
+          data-testid="create"
+          [attr.aria-disabled]="creating()"
+        >
           Create team
         </button>
       </div>
@@ -223,9 +228,12 @@ export class TeamList {
         } catch (caught) {
           return this.fail(caught as ApiError);
         }
-        // Before the reset: leaving the emptied input later would call the empty name an error.
-        this.heading().nativeElement.focus();
-        this.form().reset({ name: '' });
+        // A name typed while the request ran stays.
+        if (this.model().name.trim() === request.name) {
+          // Focus first: leaving the emptied input later would call the empty name an error.
+          this.heading().nativeElement.focus();
+          this.form().reset({ name: '' });
+        }
         this.notice.set(`${request.name} is ready. You lead it.`);
         this.markStale();
         return undefined;
@@ -257,9 +265,10 @@ export class TeamList {
       afterNextRender(() => this.linkInput(team.id)?.select(), { injector: this.injector });
     } catch (caught) {
       const error = caught as ApiError;
-      this.actionError.set(error.message);
+      this.showError(error);
       // Not the leader any more, or the team is gone: show what is true now.
       if (error.status === 403 || error.status === 404) {
+        this.forget(team.id);
         this.markStale();
       }
     } finally {
@@ -298,6 +307,14 @@ export class TeamList {
     this.invites.update((all) => new Map(all).set(teamId, invite));
   }
 
+  private forget(teamId: string): void {
+    this.invites.update((all) => {
+      const next = new Map(all);
+      next.delete(teamId);
+      return next;
+    });
+  }
+
   private setBusy(teamId: string, busy: boolean): void {
     this.busy.update((all) => {
       const next = new Set(all);
@@ -310,12 +327,19 @@ export class TeamList {
     });
   }
 
+  /** Lost connections and 5xx are the shell banner's to show. */
+  private showError(error: ApiError): void {
+    if (error.status > 0 && error.status < 500) {
+      this.actionError.set(error.message);
+    }
+  }
+
   private fail(error: ApiError) {
     const { errors, unmapped } = mapServerErrors({ name: this.form.name }, error.fieldErrors);
     if (unmapped.length > 0) {
       this.actionError.set(unmapped.join(' '));
     } else if (errors.length === 0) {
-      this.actionError.set(error.message);
+      this.showError(error);
     }
     return errors;
   }

@@ -1558,9 +1558,10 @@ The first of four slices of the teams screens (#50): #103 to #106.
 - Phone width, a screen reader, Firefox and Safari were not tried.
 
 ### How it is tested
-- 163 Vitest tests (16 new, `team-list.spec.ts`).
+- 165 Vitest tests (18 new, `team-list.spec.ts`).
 - By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: register, create a team with the keyboard, make a link, copy it (the clipboard matched), the code in no request URL, and the link gone after a reload.
 - Checked by breaking it on purpose, each time with a test that failed: the invite button for members, the code in the path, no one-request guard, no trim, no blank check, no length limit, no field error mapping, no reload after create or after a 403, the link panel shown to a member, no focus on a new link, no selection when copying fails, the wrong word in the pager, and no focus move after create.
+- The `medium` review of #107 found five small things, all fixed: a lost connection or 5xx shown twice, a lost link hidden but kept after a 403, a name typed during a create erased, the Create button dropping keyboard focus, and two stale lines in `STATUS.md`. Each code fix was broken again and a test failed.
 
 ## Working agreements (2026-12-15)
 
