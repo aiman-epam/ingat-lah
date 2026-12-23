@@ -1666,7 +1666,38 @@ The fourth of the teams screens (#50), after the board (#105) and before the tim
 - Checked by breaking it on purpose, each time with a test that failed: no `teamId` on create, the close going to `/tasks` or dropping the sort, an assignment sent when unchanged or never, the dialog closing after a failed assignment, no reload of the task or the board after it, members loaded for a personal task, the assign control shown to everyone, no Unassigned choice, the board ignoring changes or showing no notice, no outlet, a New link to the wrong page, and an Edit link dropping the sort.
 - Two checks I wrote were dead: one only repeated "unchanged", and one on `teamId` could not differ for a personal task. Both were removed. A test that looked for the select alone passed for a personal task by accident (it shows "Loading the members…"), so it looks for the label and that text too.
 
-## Working agreements (2026-12-15)
+## The team task timeline (FE 8.4, #106)
+
+The last of the teams screens (#50). Every card on the team board has a small clock icon. It opens the task's timeline in a dialog.
+
+### What we built
+- A clock button on each card, named "History: <title>" for a screen reader. It opens a native `<dialog>` (the shared `Modal`): Escape or Close shuts it, and focus goes back to the icon.
+- The dialog asks for `GET /api/tasks/{id}/history` and the team's first 100 members when it opens, and not before. The board never asks for a timeline.
+- "How it went": time to start, time to finish, from creation to done, on time, and who held it. A value the API sends as `null` reads "Unknown", never 0. A task that was never finished shows all five as Unknown.
+- "Changes", oldest first, one line each with who and when ("Bob moved it from To do to In progress"). An assignment holds user ids, so the members give them names. An id that is not a member now reads "a former member".
+- A description change says only that it changed, because a description can be long. A rename shows both titles. Priority and due date show both values.
+- The card's action row wraps, so the Move choice keeps a readable width next to the new icon.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Where it shows | A dialog, opened by an icon | Same pattern as the task dialog, the keyboard is trapped and Escape works, and the columns do not jump | An expanding card. A page of its own |
+| When it loads | On open, every time | The timeline changes with each move, and a cached one would be stale. The board stays one request per column | Load with the board. Keep it after the first open |
+| Names of an assignment | The members list, fetched with the timeline | The API sends ids for assignments. The names of a changer come with the entry | An extra field in the API. Only the card's assignee |
+| Members fail to load | The timeline still shows, with "a former member" | Names are a nicety, the changes are the point | Block the dialog on both |
+| Durations | The API's seconds as the two biggest units ("1 d 5 h") | Short and readable. Under a minute reads "under a minute" | Exact seconds. A library |
+| A 404 or 400 | "This task's history isn't available" | The task may be deleted, or the id is not an id. The same wording for both | The shell banner |
+
+### Known limits
+- Only the first 100 members give names.
+- No live update: close and open it again to see a new change.
+- The dialog is not a route, so a link cannot open it.
+- A screen reader, Firefox and Safari were not tried.
+
+### How it is tested
+- 236 Vitest tests (10 new, in `team-board-timeline.spec.ts`).
+- By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: no history request when the board loads, Tab to the icon and Enter, one request, the dialog holds focus, Escape closes it and focus returns to the icon. A leader and a member made a task, assigned it, moved it and finished it, and the timeline showed all four changes with names.
+- Checked by breaking it on purpose, each time with a test that failed: a null shown as a duration, a former member shown as an id, an unknown "on time" shown as No, and a 404 not handled.
 
 ## Working agreements (2026-12-15)
 

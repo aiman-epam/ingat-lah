@@ -23,6 +23,7 @@ import { statusChanger } from '../tasks/status-changer';
 import { TaskChange, TaskChanges } from '../tasks/task-changes';
 import { PRIORITY_LABELS, STATUSES, STATUS_LABELS } from '../tasks/task-query';
 import { PRIORITY_STYLES } from '../tasks/task-row';
+import { TaskTimelineDialog } from './task-timeline';
 
 /** A column asks for this many tasks at a time. The API allows 100 at most. */
 const COLUMN_SIZE = 100;
@@ -76,7 +77,7 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
 
 @Component({
   selector: 'app-team-board',
-  imports: [LoadError, RouterLink, RouterOutlet],
+  imports: [LoadError, RouterLink, RouterOutlet, TaskTimelineDialog],
   // The dialogs on top of the board tell it a task changed.
   providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -195,14 +196,14 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
                       <p class="mt-2 text-sm text-slate-600" data-testid="assignee">
                         {{ task.assignee ? task.assignee.fullName : 'Unassigned' }}
                       </p>
-                      <div class="mt-3 flex items-center gap-1">
+                      <div class="mt-3 flex flex-wrap items-center gap-1">
                         <label class="sr-only" [for]="'move-' + task.id"
                           >Move “{{ task.title }}” to</label
                         >
                         <select
                           #target
                           [id]="'move-' + task.id"
-                          class="min-w-0 rounded border border-slate-300 px-1 py-1 text-sm"
+                          class="min-w-24 flex-1 rounded border border-slate-300 px-1 py-1 text-sm"
                         >
                           @for (s of targets[task.status]; track s) {
                             <option [value]="s">{{ statusLabels[s] }}</option>
@@ -218,8 +219,28 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
                         >
                           Move
                         </button>
+                        <button
+                          type="button"
+                          class="btn-small ml-auto"
+                          data-testid="history"
+                          [attr.aria-label]="'History: ' + task.title"
+                          (click)="timelineOf.set(task)"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 20 20"
+                            class="size-4"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                          >
+                            <circle cx="10" cy="10" r="7.5" />
+                            <path d="M10 5.5V10l3 2" />
+                          </svg>
+                        </button>
                         <a
-                          class="btn-small ml-auto text-sm"
+                          class="btn-small text-sm"
                           data-testid="edit"
                           queryParamsHandling="preserve"
                           [routerLink]="[task.id, 'edit']"
@@ -248,6 +269,9 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
       </div>
     } @else {
       <p class="mt-4 text-slate-600" data-testid="loading-team">Loading the board…</p>
+    }
+    @if (timelineOf(); as task) {
+      <app-task-timeline [task]="task" (closed)="timelineOf.set(null)" />
     }
     <router-outlet />
   `,
@@ -300,6 +324,9 @@ export class TeamBoard {
       .subscribe((change) => this.changed(change));
   }
   protected readonly busy = this.statusChange.busy;
+
+  /** The card whose timeline is open. It is fetched when this is set, never with the board. */
+  protected readonly timelineOf = signal<Task | null>(null);
 
   private readonly dragging = signal<Task | null>(null);
   protected readonly dropTarget = signal<TaskStatus | null>(null);

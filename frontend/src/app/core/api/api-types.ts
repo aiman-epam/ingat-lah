@@ -127,3 +127,33 @@ export interface TeamMember {
 export interface AssignTaskRequest {
   assigneeId: string;
 }
+
+export type TaskHistoryAction =
+  'CREATED' | 'STATUS_CHANGED' | 'ASSIGNED' | 'UPDATED' | 'COMPLETED' | 'DELETED';
+
+/** One change to a team task. For an assignment the values are user ids. */
+export interface TimelineEntry {
+  action: TaskHistoryAction;
+  /** What changed: `status`, `assignee`, `title`, `description`, `priority` or `dueDate`. Null for CREATED and DELETED. */
+  field: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  changedBy: UserSummary;
+  /** UTC instant, ISO-8601. */
+  createdAt: string;
+}
+
+/** Each measure is null when the API cannot work it out. Null is not zero. */
+export interface TimelineDurations {
+  timeToStartSeconds: number | null;
+  timeToFinishSeconds: number | null;
+  leadTimeSeconds: number | null;
+  finishedOnTime: boolean | null;
+  heldByUserId: string | null;
+}
+
+/** `GET /api/tasks/{id}/history`. Entries are oldest first. */
+export interface TaskTimeline {
+  entries: TimelineEntry[];
+  durations: TimelineDurations;
+}
