@@ -96,6 +96,22 @@ describe('Login', () => {
     expect(navigate).toHaveBeenCalledWith('/join#a-code_123');
   });
 
+  it.each([
+    [undefined, '/tasks'],
+    ['//evil.example', '/tasks'],
+  ])('drops the part after # when the returnUrl is %s', async (returnUrl, expected) => {
+    const { fixture, el, http, navigate } = setup(returnUrl, 'a-code_123');
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').flush(success(aLoginResult));
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith(expected);
+  });
+
   it('ignores a returnUrl that leaves the app', async () => {
     const { fixture, el, http, navigate } = setup('//evil.example');
     await fixture.whenStable();

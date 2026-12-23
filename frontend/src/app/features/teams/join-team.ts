@@ -95,8 +95,9 @@ export class JoinTeam {
       if (status === 400 || status === 404) {
         this.heading().nativeElement.focus();
         this.rejected.set(true);
-      } else if (status > 0 && status < 500) {
-        // Lost connections and 5xx are the shell banner's to show.
+      } else if (status > 0 && status < 500 && status !== 401) {
+        // Lost connections and 5xx are the shell banner's to show. A 401 is the session ending:
+        // the app is already on its way to `/login`.
         this.error.set(message);
       }
     } finally {

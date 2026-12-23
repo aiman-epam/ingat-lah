@@ -1586,9 +1586,10 @@ The first of four slices of the teams screens (#50): #103 to #106.
 - A screen reader, Firefox and Safari were not tried.
 
 ### How it is tested
-- 180 Vitest tests (15 new): `join-team.spec.ts`, the real `/join` route, and the way back through log in and sign up.
+- 183 Vitest tests (18 new): `join-team.spec.ts`, the real `/join` route, and the way back through log in and sign up.
 - By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: a logged-out person signing up, another logging in (both after a reload of `/login`), a bad code and then a good one in one tab, and 332 requests with the code in no URL and no `Referer`.
 - Checked by breaking it on purpose, each time with a test that failed: the code left in `returnUrl`, dropped by the redirect or after login, sign up ignoring `returnUrl`, each of the two links losing it, `/join` without a login, joining on open, two requests at once, a 400 not treated as a bad link, a lost connection shown twice, a stale answer (success and failure), no reset for a new code, and no focus move (success and bad link).
+- The `medium` review of #108 found three nits. Two were fixed, each broken again to see its test fail: a `#` on a login with no valid `returnUrl` was kept (`/login#x` went to `/tasks#x`), and a 401 on Join showed a message while the app was already going to `/login`. The third (the Join button not looking disabled) was already handled by `aria-disabled:opacity-50` on `btn-primary` since #107.
 
 ## Working agreements (2026-12-15)
 

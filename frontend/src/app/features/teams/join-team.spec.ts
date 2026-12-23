@@ -114,6 +114,17 @@ describe('JoinTeam', () => {
     expect(byId('joined')!.textContent).toContain('Project Kancil');
   });
 
+  it('shows no message when the session ended, as the app is on its way to the login page', async () => {
+    const { byId, click, answer } = await setup();
+
+    await click();
+    await answer(401, 'Authentication required');
+
+    expect(byId('error')).toBeNull();
+    expect(byId('bad-link')).toBeNull();
+    expect(byId('join')).not.toBeNull();
+  });
+
   it('shows the message of another refusal', async () => {
     const { byId, click, answer } = await setup();
 

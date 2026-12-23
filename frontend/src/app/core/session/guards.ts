@@ -28,8 +28,10 @@ export function safeReturnUrl(value: unknown): string {
 
 /** Where to go after a login: the app path in `returnUrl`, with what follows `#` put back. */
 export function returnTarget(route: ActivatedRouteSnapshot): string {
-  const path = safeReturnUrl(route.queryParamMap.get('returnUrl'));
-  return route.fragment ? `${path}#${route.fragment}` : path;
+  const wanted = route.queryParamMap.get('returnUrl');
+  const path = safeReturnUrl(wanted);
+  // A `#` on a login with no (or a rejected) `returnUrl` is not an invite code: it goes nowhere.
+  return route.fragment && path === wanted ? `${path}#${route.fragment}` : path;
 }
 
 /**
