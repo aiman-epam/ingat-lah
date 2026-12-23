@@ -1563,6 +1563,33 @@ The first of four slices of the teams screens (#50): #103 to #106.
 - Checked by breaking it on purpose, each time with a test that failed: the invite button for members, the code in the path, no one-request guard, no trim, no blank check, no length limit, no field error mapping, no reload after create or after a 403, the link panel shown to a member, no focus on a new link, no selection when copying fails, the wrong word in the pager, and no focus move after create.
 - The `medium` review of #107 found five small things, all fixed: a lost connection or 5xx shown twice, a lost link hidden but kept after a 403, a name typed during a create erased, the Create button dropping keyboard focus, and two stale lines in `STATUS.md`. Each code fix was broken again and a test failed.
 
+## The join page (FE 8.2, #104)
+
+### What we built
+- `/join#<code>`, behind the login, with a Join button. Opening the link joins nothing.
+- The code goes to `POST /api/teams/join` in the body. Success names the team and links to "Teams".
+- A code that is missing, unknown, expired or revoked shows one plain message.
+- The login redirect keeps the code after `#`: `/login?returnUrl=%2Fjoin#<code>`. The links between log in and sign up keep it, and both pages return to `/join#<code>`.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Code during login | After `#` in the login URL | It survives a reload, never reaches the server, and needs no storage | In memory (lost on a reload). `sessionStorage` (a live secret on disk). In `returnUrl` (reaches the server on a reload) |
+| Which routes | `authGuard` moves anything after `#` out of `returnUrl`, for every page | One rule, and no page puts a secret in a query string by mistake | A second guard for `/join` only |
+| Success | Stay on the page and name the team | Teams are sorted by name, so the new one may not be on the first page | Go to `/teams` |
+| Second invite in one tab | The page starts over, and drops the answer for the old code | Only the `#` part changes, so Angular keeps the component | Reload the page |
+
+### Known limits
+- If the session ends while the join page is open, Join sends you to `/login` without the code. Open the link again.
+- The code stays in the address bar and the browser history. It expires, and the leader can replace it.
+- The page cannot name the team before you join: the API has no preview.
+- A screen reader, Firefox and Safari were not tried.
+
+### How it is tested
+- 180 Vitest tests (15 new): `join-team.spec.ts`, the real `/join` route, and the way back through log in and sign up.
+- By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: a logged-out person signing up, another logging in (both after a reload of `/login`), a bad code and then a good one in one tab, and 332 requests with the code in no URL and no `Referer`.
+- Checked by breaking it on purpose, each time with a test that failed: the code left in `returnUrl`, dropped by the redirect or after login, sign up ignoring `returnUrl`, each of the two links losing it, `/join` without a login, joining on open, two requests at once, a 400 not treated as a bad link, a lost connection shown twice, a stale answer (success and failure), no reset for a new code, and no focus move (success and bad link).
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)
