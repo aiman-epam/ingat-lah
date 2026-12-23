@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-23 (`main` at `69f7ed1`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-23 (`main` at `ce8e99e`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -33,24 +33,25 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
-- Nothing is open on the teams backend. The frontend has no polish or end-to-end tests (#49), or teams screens (#50), and there is no deployment
+- Nothing is open on the teams backend. The frontend has no teams screens (#50), no phone-width pass and no end-to-end tests (both left out of #49 on purpose), and there is no deployment
 
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
-**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), the history page (FE 6.0, #48, merged in #97), the keyboard and screen reader polish (FE 7.0, #49, in the PR below), and a plan.
+**Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), the history page (FE 6.0, #48, merged in #97), the keyboard and screen reader polish (FE 7.0, #49, merged in #99), and a plan.
 - 147 tests. FE 7.0: a title for every page ("<page> · Ingat-lah"), a skip link, a one-line announcement in place of the live region around the list, and due dates in the browser's locale. `/history` (FE 6.0): finished personal tasks, last finished first, sort and page in the URL, a Reopen button, and "Tasks" and "History" links in the header. It shares `TaskRow`, `Pager`, `LoadError`, `statusChanger` and `reloadAfterChange` (in `features/tasks/`) with the list. Create, edit, status and delete for tasks (FE 5.0, #47, merged in #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
-- The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
+- The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), a polish slice (#49, narrowed) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, Swagger on :8080, CD 2.0, #88). The frontend image is nginx-unprivileged on 8080 inside, and `docker compose up -d postgres` starts the database alone. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** FE 7.0 (#49), waiting for the owner to merge.
+**Open PRs:** none.
 
-**In progress:** FE 7.0 (#49) is built and in its PR. After the merge: check CI on `main`, then remove `../ingat-lah-wt/frontend-polish` and its branch.
+**In progress:** nothing. FE 7.0 (#49) is done: merged in #99, CI on `main` passed, and its worktree and branch are removed. #49 is closed, and the checklist in #42 is ticked for #44 to #49.
   **Next step:** #95 (BE 7.4, the In review status), not started. Read the issue, give a short plan and wait for the owner's OK.
   What FE 7.0 left out, by the owner's choice: phone width (375 px; at 360 px the header puts the name on a second line, and the list rows were not checked), and end-to-end tests (see `docs/decisions.md`, revisit after FE 8.0 or before #18).
+  This status update is branch `docs/status-after-polish` (worktree `../ingat-lah-wt/status-after-polish`): once its PR is merged, remove both.
   Three worktrees are not from a current slice, `../ingat-lah-wt/status-after-history`, `../ingat-lah-wt/status-after-shell` and `../ingat-lah-wt/status-fix`: ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
@@ -120,6 +121,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **`submitForm(page)` in a spec with a dialog:** it submits the first form, which is the list's filter bar. Pass the `dialog` element.
 - **Guessing "we are starting up" from `status === 'unknown'`:** it is also true after a failed start-up check, so a later rejected refresh did not redirect. `Session.checking` says it explicitly (found in the review of #83).
 - **Ending the login on any refresh failure:** a lost connection logged a valid user out. Only a 401 from the refresh ends it (also #83).
+- **A `/code-review` started from the `main` checkout:** the first run on #99 took 9 s, read nothing and answered "(none)". Name the worktree path and tell it to read `gh pr diff <n>`, and check that the answer lists the files it read.
 - **Reading only the SonarCloud gate:** it passed on #97 with two BLOCKER issues open (a test whose only check was `expectOne` has no assertion for Sonar). Read the PR's issues too: `api/issues/search?componentKeys=aiman-epam_ingat-lah&pullRequest=<n>`.
 - **Reading `mergeable: UNKNOWN` on a PR as "still computing":** it can mean the PR is already merged. Check `state`.
 
@@ -146,7 +148,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 7. #46 FE 4.0: Add the task list with filters, sort and paging (DONE, #87)
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (DONE, #93)
 9. #48 FE 6.0: Add the history page (DONE, #97)
-10. #49 FE 7.0: Add responsive polish and end-to-end tests (DONE in the PR, narrowed: no phone width, no e2e tests)
+10. #49 FE 7.0: Add responsive polish and end-to-end tests (DONE, #99, narrowed: no phone width, no e2e tests)
 11. #95 BE 7.4: Add the In review status for team tasks (OPEN)
 12. #50 FE 8.0: Add the teams screens (OPEN)
 13. #60 BE 2.4: Add rate limiting to login and register (OPEN)
