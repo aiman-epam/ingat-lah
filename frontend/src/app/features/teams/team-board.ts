@@ -1,0 +1,365 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  Signal,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { forkJoin, map } from 'rxjs';
+import { ApiClient } from '../../core/api/api-client';
+import { ApiError, Page, Task, TaskStatus, Team } from '../../core/api/api-types';
+import { LoadError } from '../../shared/load-error';
+import { reloadAfterChange } from '../../shared/reload-after-change';
+import { isOverdue, formatDay } from '../tasks/dates';
+import { statusChanger } from '../tasks/status-changer';
+import { PRIORITY_LABELS, STATUSES, STATUS_LABELS } from '../tasks/task-query';
+import { PRIORITY_STYLES } from '../tasks/task-row';
+
+/** A column asks for this many tasks at a time. The API allows 100 at most. */
+const COLUMN_SIZE = 100;
+const DEFAULT_SORT = 'priority,desc';
+const SORT_OPTIONS = [
+  { value: DEFAULT_SORT, label: 'Priority, high first' },
+  { value: 'dueDate,asc', label: 'Due soonest' },
+];
+/** The other columns, the one after this one first: that is the likeliest move. */
+const TARGETS: Record<TaskStatus, readonly TaskStatus[]> = {
+  TODO: ['IN_PROGRESS', 'IN_REVIEW', 'DONE'],
+  IN_PROGRESS: ['IN_REVIEW', 'DONE', 'TODO'],
+  IN_REVIEW: ['DONE', 'TODO', 'IN_PROGRESS'],
+  DONE: ['TODO', 'IN_PROGRESS', 'IN_REVIEW'],
+};
+
+interface ColumnTasks {
+  tasks: Task[];
+  total: number;
+}
+
+/**
+ * One column: the tasks of one status. Show more adds a page, and every loaded page is asked for
+ * again on a reload, since a move shifts what is on each page. Call in a field initializer.
+ */
+function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<string>) {
+  const api = inject(ApiClient);
+  const pages = signal(1);
+  const tasks = rxResource({
+    params: () => ({ teamId: teamId(), sort: sort(), pages: pages() }),
+    stream: ({ params }) =>
+      forkJoin(
+        Array.from({ length: params.pages }, (_, page) =>
+          api.get<Page<Task>>('/api/tasks', {
+            teamId: params.teamId,
+            status,
+            sort: params.sort,
+            page,
+            size: COLUMN_SIZE,
+          }),
+        ),
+      ).pipe(
+        map((all): ColumnTasks => ({
+          tasks: all.flatMap((page) => page.content),
+          total: all[all.length - 1].totalElements,
+        })),
+      ),
+  });
+  return { status, pages, tasks, markStale: reloadAfterChange(tasks) };
+}
+
+@Component({
+  selector: 'app-team-board',
+  imports: [LoadError, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <a routerLink="/teams" class="text-sm text-blue-700 underline">All teams</a>
+
+    @if (team.error(); as error) {
+      @if (isGone(error)) {
+        <section class="py-12 text-center" data-testid="gone">
+          <p class="text-xl font-semibold text-slate-900">This team is gone, or it isn't yours.</p>
+        </section>
+      } @else {
+        <div class="mt-4"><app-load-error [error]="error" (retry)="team.reload()" /></div>
+      }
+    } @else if (team.value(); as team) {
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-semibold break-words text-slate-900" data-testid="team-name">
+          {{ team.name }}
+        </h1>
+        <label class="text-sm text-slate-700">
+          Sort
+          <select
+            id="sort"
+            class="mt-1 block rounded border border-slate-300 px-2 py-1"
+            (change)="sortBy($event)"
+          >
+            @for (o of sortOptions; track o.value) {
+              <option [value]="o.value" [selected]="o.value === sortValue()">{{ o.label }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <p role="status" class="mt-3 text-sm font-medium text-green-800" data-testid="notice">
+        {{ notice() }}
+      </p>
+      @if (actionError()) {
+        <p role="alert" class="mt-3 text-sm text-red-700" data-testid="action-error">
+          {{ actionError() }}
+        </p>
+      }
+
+      <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        @for (col of columns; track col.status) {
+          <section
+            class="rounded border bg-slate-50 p-3"
+            [class]="
+              dropTarget() === col.status ? 'border-blue-500 bg-blue-50' : 'border-slate-200'
+            "
+            [attr.aria-labelledby]="'column-' + col.status"
+            [attr.data-testid]="'column-' + col.status"
+            (dragover)="dragOver($event, col.status)"
+            (dragleave)="dragLeave($event, col.status)"
+            (drop)="drop($event, col.status)"
+          >
+            <h2
+              [id]="'column-' + col.status"
+              tabindex="-1"
+              class="font-semibold text-slate-900"
+              data-testid="column-title"
+            >
+              {{ statusLabels[col.status] }}
+              <span class="font-normal text-slate-600" data-testid="count"
+                >({{ col.tasks.hasValue() ? col.tasks.value().total : 0 }})</span
+              >
+            </h2>
+
+            @if (col.tasks.error(); as error) {
+              <div class="mt-3">
+                <app-load-error [error]="error" (retry)="col.tasks.reload()" />
+              </div>
+            } @else if (!col.tasks.hasValue()) {
+              <p class="mt-3 text-sm text-slate-600" data-testid="loading">Loading…</p>
+            } @else {
+              @if (col.tasks.value()!.tasks.length === 0) {
+                <p class="mt-3 text-sm text-slate-600" data-testid="empty">Nothing here yet.</p>
+              } @else {
+                <ul class="mt-3 space-y-3">
+                  @for (task of col.tasks.value()!.tasks; track task.id) {
+                    <li
+                      class="rounded border border-slate-200 bg-white p-3 shadow-sm"
+                      draggable="true"
+                      data-testid="card"
+                      (dragstart)="dragStart($event, task)"
+                      (dragend)="dragEnd()"
+                    >
+                      <p class="font-medium break-words text-slate-900" data-testid="title">
+                        {{ task.title }}
+                      </p>
+                      <p class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          class="rounded px-2 py-0.5 font-medium"
+                          [class]="priorityStyles[task.priority]"
+                          data-testid="priority"
+                          >{{ priorityLabels[task.priority] }}</span
+                        >
+                        @if (task.dueDate) {
+                          <span
+                            [class]="
+                              isOverdue(task) ? 'font-semibold text-red-700' : 'text-slate-600'
+                            "
+                            [attr.data-overdue]="isOverdue(task)"
+                            data-testid="due"
+                            >{{ isOverdue(task) ? 'Overdue: ' : 'Due '
+                            }}{{ day(task.dueDate) }}</span
+                          >
+                        }
+                      </p>
+                      <p class="mt-2 text-sm text-slate-600" data-testid="assignee">
+                        {{ task.assignee ? task.assignee.fullName : 'Unassigned' }}
+                      </p>
+                      <div class="mt-3 flex items-center gap-1">
+                        <label class="sr-only" [for]="'move-' + task.id"
+                          >Move “{{ task.title }}” to</label
+                        >
+                        <select
+                          #target
+                          [id]="'move-' + task.id"
+                          class="min-w-0 rounded border border-slate-300 px-1 py-1 text-sm"
+                        >
+                          @for (s of targets[task.status]; track s) {
+                            <option [value]="s">{{ statusLabels[s] }}</option>
+                          }
+                        </select>
+                        <button
+                          type="button"
+                          class="btn-small text-sm"
+                          data-testid="move"
+                          [attr.aria-label]="'Move: ' + task.title"
+                          [attr.aria-disabled]="busy().has(task.id)"
+                          (click)="moveTo(task, target.value)"
+                        >
+                          Move
+                        </button>
+                      </div>
+                    </li>
+                  }
+                </ul>
+                @if (col.tasks.value()!.tasks.length < col.tasks.value()!.total) {
+                  <button
+                    type="button"
+                    class="mt-3 text-sm font-medium text-blue-700 underline"
+                    data-testid="more"
+                    [attr.aria-label]="'Show more: ' + statusLabels[col.status]"
+                    (click)="col.pages.update((n) => n + 1)"
+                  >
+                    Show more
+                  </button>
+                }
+              }
+            }
+          </section>
+        }
+      </div>
+    } @else {
+      <p class="mt-4 text-slate-600" data-testid="loading-team">Loading the board…</p>
+    }
+  `,
+})
+export class TeamBoard {
+  // Router input binding fills these from the URL.
+  readonly id = input.required<string>();
+  readonly sort = input<string>();
+
+  private readonly api = inject(ApiClient);
+  private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly statusLabels = STATUS_LABELS;
+  protected readonly priorityLabels = PRIORITY_LABELS;
+  protected readonly priorityStyles = PRIORITY_STYLES;
+  protected readonly targets = TARGETS;
+  protected readonly isOverdue = isOverdue;
+  protected readonly day = formatDay;
+
+  /** Anything the API would not sort by is the default, so a hand-edited link never makes a 400. */
+  protected readonly sortValue = computed(() =>
+    SORT_OPTIONS.some((o) => o.value === this.sort()) ? this.sort()! : DEFAULT_SORT,
+  );
+
+  protected readonly team = rxResource({
+    params: () => this.id(),
+    stream: ({ params }) => this.api.get<Team>(`/api/teams/${encodeURIComponent(params)}`),
+  });
+  protected readonly columns = STATUSES.map((status) =>
+    boardColumn(status, this.id, this.sortValue),
+  );
+  private readonly column = Object.fromEntries(this.columns.map((c) => [c.status, c])) as Record<
+    TaskStatus,
+    (typeof this.columns)[number]
+  >;
+
+  /** The last success message and error. Another team or sort clears them. */
+  private readonly view = computed(() => `${this.id()} ${this.sortValue()}`);
+  protected readonly notice = linkedSignal({ source: this.view, computation: () => '' });
+  protected readonly actionError = linkedSignal({ source: this.view, computation: () => '' });
+
+  private readonly statusChange = statusChanger();
+  protected readonly busy = this.statusChange.busy;
+
+  private readonly dragging = signal<Task | null>(null);
+  protected readonly dropTarget = signal<TaskStatus | null>(null);
+
+  protected isGone(error: unknown): boolean {
+    // A 400 is an id in the URL that is not an id.
+    return error instanceof ApiError && (error.status === 404 || error.status === 400);
+  }
+
+  protected sortBy(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    void this.router.navigate([], { queryParams: { sort: value === DEFAULT_SORT ? null : value } });
+  }
+
+  protected moveTo(task: Task, value: string): void {
+    const status = STATUSES.find((s) => s === value);
+    if (status) {
+      this.move(task, status);
+    }
+  }
+
+  protected dragStart(event: DragEvent, task: Task): void {
+    // Firefox starts no drag without data.
+    event.dataTransfer?.setData('text/plain', task.id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+    this.dragging.set(task);
+  }
+
+  protected dragEnd(): void {
+    this.dragging.set(null);
+    this.dropTarget.set(null);
+  }
+
+  protected dragOver(event: DragEvent, status: TaskStatus): void {
+    const task = this.dragging();
+    // Cancelling the event is what makes the column a place to drop.
+    if (task && task.status !== status) {
+      event.preventDefault();
+      this.dropTarget.set(status);
+    }
+  }
+
+  protected dragLeave(event: DragEvent, status: TaskStatus): void {
+    // Entering a card inside the column also fires it: only leaving the column counts.
+    const column = event.currentTarget as HTMLElement;
+    if (this.dropTarget() === status && !column.contains(event.relatedTarget as Node | null)) {
+      this.dropTarget.set(null);
+    }
+  }
+
+  protected drop(event: DragEvent, status: TaskStatus): void {
+    event.preventDefault();
+    const task = this.dragging();
+    this.dragEnd();
+    if (task) {
+      this.move(task, status);
+    }
+  }
+
+  private move(task: Task, to: TaskStatus): void {
+    if (task.status === to) {
+      return;
+    }
+    this.notice.set('');
+    this.actionError.set('');
+    void this.statusChange.change(task, to, {
+      done: () => {
+        this.notice.set(`Moved “${task.title}” to ${STATUS_LABELS[to]}.`);
+        this.column[task.status].markStale();
+        this.column[to].markStale();
+        // The card, and the button that was pressed, are about to move: focus goes to the column.
+        afterNextRender(
+          () => this.host.nativeElement.querySelector<HTMLElement>(`#column-${to}`)?.focus(),
+          { injector: this.injector },
+        );
+      },
+      failed: (message, status) => {
+        this.actionError.set(message);
+        // The task is gone, or no longer on this board: show what is true now.
+        if (status === 404) {
+          this.column[task.status].markStale();
+        }
+      },
+    });
+  }
+}

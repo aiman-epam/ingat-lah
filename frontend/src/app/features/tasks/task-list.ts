@@ -16,7 +16,7 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskPriority, TaskStatus } from '../../core/api/api-types';
 import { announcement } from '../../shared/announcement';
-import { formatDay } from './dates';
+import { formatDay, isOverdue } from './dates';
 import { Session } from '../../core/session/session';
 import {
   PRIORITIES,
@@ -38,23 +38,50 @@ import { TaskChange, TaskChanges } from './task-changes';
 import { TaskRow } from './task-row';
 
 interface QuickAction {
+  /** The `data-testid` of its button. */
+  id: string;
   label: string;
   status: TaskStatus;
   message: string;
 }
 const DONE_ACTION: QuickAction = {
+  id: 'done',
   label: 'Done',
   status: 'DONE',
   message: 'Done! One less thing for the 2 MB brain.',
 };
+const REVIEW_ACTION: QuickAction = {
+  id: 'review',
+  label: 'Review',
+  status: 'IN_REVIEW',
+  message: 'Sent for review. Fresh eyes incoming.',
+};
 const QUICK_ACTIONS: Record<TaskStatus, readonly QuickAction[]> = {
   TODO: [
-    { label: 'Start', status: 'IN_PROGRESS', message: "Off you go. It's in progress." },
+    {
+      id: 'start',
+      label: 'Start',
+      status: 'IN_PROGRESS',
+      message: "Off you go. It's in progress.",
+    },
     DONE_ACTION,
   ],
   IN_PROGRESS: [DONE_ACTION],
-  DONE: [{ label: 'Reopen', status: 'TODO', message: 'Reopened. It came back for a sequel.' }],
+  IN_REVIEW: [
+    { id: 'back', label: 'Back to work', status: 'IN_PROGRESS', message: 'Back to work it goes.' },
+    DONE_ACTION,
+  ],
+  DONE: [
+    {
+      id: 'reopen',
+      label: 'Reopen',
+      status: 'TODO',
+      message: 'Reopened. It came back for a sequel.',
+    },
+  ],
 };
+/** A team task in progress can go to review. A personal one cannot: the API refuses it. */
+const TEAM_IN_PROGRESS_ACTIONS: readonly QuickAction[] = [REVIEW_ACTION, DONE_ACTION];
 const SORT_OPTIONS = [
   { value: 'createdAt,desc', label: 'Newest first' },
   { value: 'createdAt,asc', label: 'Oldest first' },
@@ -68,14 +95,6 @@ const SORT_OPTIONS = [
   { value: 'title,asc', label: 'Title, A to Z' },
   { value: 'title,desc', label: 'Title, Z to A' },
 ];
-
-/** Today as `yyyy-MM-dd` in the browser's time zone, to compare with a task's plain due date. */
-function today(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 @Component({
   selector: 'app-task-list',
@@ -207,11 +226,11 @@ function today(): string {
                   >
                 }
                 <span class="flex basis-full flex-wrap gap-2 text-sm sm:basis-auto">
-                  @for (action of quickActions[task.status]; track action.status) {
+                  @for (action of actionsFor(task); track action.id) {
                     <button
                       type="button"
                       class="btn-small"
-                      [attr.data-testid]="action.label.toLowerCase()"
+                      [attr.data-testid]="action.id"
                       [attr.aria-label]="action.label + ': ' + task.title"
                       [attr.aria-disabled]="busy().has(task.id)"
                       (click)="setStatus(task, action)"
@@ -270,7 +289,6 @@ export class TaskList {
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly priorityLabels = PRIORITY_LABELS;
-  protected readonly quickActions = QUICK_ACTIONS;
 
   protected readonly query = computed(() =>
     parseQuery({
@@ -350,12 +368,18 @@ export class TaskList {
     return PRIORITIES.find((p) => p === this.value(event));
   }
 
+  protected actionsFor(task: Task): readonly QuickAction[] {
+    return task.status === 'IN_PROGRESS' && task.teamId
+      ? TEAM_IN_PROGRESS_ACTIONS
+      : QUICK_ACTIONS[task.status];
+  }
+
   protected day(date: string): string {
     return formatDay(date);
   }
 
   protected isOverdue(task: Task): boolean {
-    return task.dueDate !== null && task.status !== 'DONE' && task.dueDate < today();
+    return isOverdue(task);
   }
 
   protected showOwner(task: Task): boolean {

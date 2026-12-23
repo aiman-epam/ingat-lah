@@ -21,9 +21,19 @@ export const routes: Routes = [
   },
   {
     path: 'teams',
-    title: 'Teams',
     canActivate: [authGuard],
-    loadComponent: () => import('./features/teams/team-list').then((m) => m.TeamList),
+    children: [
+      {
+        path: '',
+        title: 'Teams',
+        loadComponent: () => import('./features/teams/team-list').then((m) => m.TeamList),
+      },
+      {
+        path: ':id/board',
+        title: 'Team board',
+        loadComponent: () => import('./features/teams/team-board').then((m) => m.TeamBoard),
+      },
+    ],
   },
   {
     path: 'join',

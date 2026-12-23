@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 import { Task, TaskPriority } from '../../core/api/api-types';
 import { PRIORITY_LABELS } from './task-query';
 
-const PRIORITY_STYLES: Record<TaskPriority, string> = {
+export const PRIORITY_STYLES: Record<TaskPriority, string> = {
   LOW: 'bg-slate-100 text-slate-700',
   MEDIUM: 'bg-amber-100 text-amber-800',
   HIGH: 'bg-red-100 text-red-800',

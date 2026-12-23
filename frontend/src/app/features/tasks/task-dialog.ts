@@ -22,7 +22,13 @@ import { Modal } from '../../shared/modal';
 import { mapServerErrors } from '../../shared/server-errors';
 import { TaskChanges } from './task-changes';
 import { taskSchema, toModel, toRequest, toUpdateRequest } from './task-form';
-import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS } from './task-query';
+import {
+  PERSONAL_STATUSES,
+  PRIORITIES,
+  PRIORITY_LABELS,
+  STATUSES,
+  STATUS_LABELS,
+} from './task-query';
 
 const CONFLICT_MESSAGE =
   'It was changed while you were editing. These are the latest values: check them and save again.';
@@ -102,7 +108,7 @@ const GONE_MESSAGE = "This task is gone, or it isn't yours.";
                   >Status</label
                 >
                 <select id="task-status" class="field" [formField]="form.status">
-                  @for (s of statuses; track s) {
+                  @for (s of statuses(); track s) {
                     <option [value]="s">{{ statusLabels[s] }}</option>
                   }
                 </select>
@@ -142,7 +148,6 @@ export class TaskDialog {
 
   protected readonly priorities = PRIORITIES;
   protected readonly priorityLabels = PRIORITY_LABELS;
-  protected readonly statuses = STATUSES;
   protected readonly statusLabels = STATUS_LABELS;
 
   protected readonly task = rxResource({
@@ -153,6 +158,10 @@ export class TaskDialog {
         .get<Task>(`/api/tasks/${encodeURIComponent(params)}`)
         .pipe(tap({ error: () => this.connection.clear() })),
   });
+  /** In review is for team tasks only. */
+  protected readonly statuses = computed(() =>
+    this.task.hasValue() && this.task.value().teamId ? STATUSES : PERSONAL_STATUSES,
+  );
   /** Starts again from the server's values whenever the task is loaded again. */
   private readonly model = linkedSignal(() =>
     toModel(this.task.hasValue() ? this.task.value() : undefined),
