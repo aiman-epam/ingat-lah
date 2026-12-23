@@ -1480,3 +1480,11 @@ Decisions made in conversation that no slice entry covers.
 | Signal forms, with no Reactive Forms fallback. A model field is never `null` | Angular 22.3's `submit()` can return a server error per field. An empty `''` becomes a missing field in a `toRequest()` function, because `PUT` clears a missing field |
 | No `httpResource` and no route resolvers. The list (FE 4.0) may use `rxResource` over `ApiClient`, to confirm with a small test | `httpResource` returns the raw envelope and an `HttpErrorResponse`. A failed resolver blocks the page, so it could not show its error state |
 | `withComponentInputBinding()` is on | Route params and the list's query string become `input()`s, with no `ActivatedRoute` plumbing |
+
+## Working agreements (2026-12-23)
+
+Decisions made in conversation that no slice entry covers.
+
+| Decision | Reason |
+|---|---|
+| The kanban board is for the teams feature only (FE 8.0, #50). Personal tasks stay the list built in FE 4.0 and FE 5.0. This narrows the board agreement of 2026-12-15 | The owner decided it. #50 is to be reworded for columns and drag when it is taken up |
