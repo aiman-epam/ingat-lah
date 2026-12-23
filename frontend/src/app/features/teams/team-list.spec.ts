@@ -134,6 +134,14 @@ describe('TeamList', () => {
     expect(byId('announce')!.textContent).toContain('2 teams, page 1 of 1');
   });
 
+  it('links each team to its board', async () => {
+    const { all, list } = await setup();
+    await list([aTeam(), aTeam({ id: 'team-2', role: 'MEMBER' })]);
+
+    const hrefs = all('board').map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(['/teams/team-1/board', '/teams/team-2/board']);
+  });
+
   it('offers an invite link to the leader only', async () => {
     const { all, list } = await setup();
     await list([aTeam(), aTeam({ id: 'team-2', role: 'MEMBER' })]);

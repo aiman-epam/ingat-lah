@@ -16,7 +16,7 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskPriority, TaskStatus } from '../../core/api/api-types';
 import { announcement } from '../../shared/announcement';
-import { formatDay } from './dates';
+import { formatDay, isOverdue } from './dates';
 import { Session } from '../../core/session/session';
 import {
   PRIORITIES,
@@ -95,14 +95,6 @@ const SORT_OPTIONS = [
   { value: 'title,asc', label: 'Title, A to Z' },
   { value: 'title,desc', label: 'Title, Z to A' },
 ];
-
-/** Today as `yyyy-MM-dd` in the browser's time zone, to compare with a task's plain due date. */
-function today(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 @Component({
   selector: 'app-task-list',
@@ -387,7 +379,7 @@ export class TaskList {
   }
 
   protected isOverdue(task: Task): boolean {
-    return task.dueDate !== null && task.status !== 'DONE' && task.dueDate < today();
+    return isOverdue(task);
   }
 
   protected showOwner(task: Task): boolean {

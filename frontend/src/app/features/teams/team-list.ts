@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormField, form, maxLength, required, submit, validate } from '@angular/forms/signals';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, CreateTeamRequest, Invite, Page, Team } from '../../core/api/api-types';
@@ -39,7 +39,7 @@ interface ShownInvite {
 
 @Component({
   selector: 'app-team-list',
-  imports: [FormField, FieldErrors, LoadError, Pager],
+  imports: [FormField, FieldErrors, LoadError, Pager, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 #heading tabindex="-1" class="text-2xl font-semibold text-slate-900">Teams</h1>
@@ -109,6 +109,13 @@ interface ShownInvite {
                   <span class="text-sm text-slate-600" data-testid="role">{{
                     team.role === 'LEADER' ? 'Leader' : 'Member'
                   }}</span>
+                  <a
+                    class="btn-small text-sm"
+                    data-testid="board"
+                    [routerLink]="['/teams', team.id, 'board']"
+                    [attr.aria-label]="'Open the board of ' + team.name"
+                    >Open board</a
+                  >
                   @if (team.role === 'LEADER') {
                     <button
                       type="button"
