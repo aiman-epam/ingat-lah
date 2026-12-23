@@ -1,11 +1,14 @@
 import { TaskPriority, TaskStatus } from '../../core/api/api-types';
 import { PAGE_SIZE, parsePage } from '../../shared/paging';
 
-export const STATUSES: readonly TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE'];
+export const STATUSES: readonly TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
+/** What a personal task can be: review needs a team. */
+export const PERSONAL_STATUSES = STATUSES.filter((s) => s !== 'IN_REVIEW');
 export const PRIORITIES: readonly TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH'];
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   TODO: 'To do',
   IN_PROGRESS: 'In progress',
+  IN_REVIEW: 'In review',
   DONE: 'Done',
 };
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {

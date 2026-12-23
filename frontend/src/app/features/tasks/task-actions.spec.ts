@@ -197,6 +197,30 @@ describe('task actions', () => {
       return context;
     }
 
+    it('offers In review for a team task only', async () => {
+      const options = (el: HTMLElement) =>
+        Array.from(el.querySelectorAll<HTMLOptionElement>('#task-status option'), (o) => o.value);
+
+      const personal = await openEdit();
+      expect(options(personal.el)).toEqual(['TODO', 'IN_PROGRESS', 'DONE']);
+    });
+
+    it('offers In review in the dialog of a team task', async () => {
+      const team = aTask({ teamId: 'team-1', status: 'IN_REVIEW' });
+      const { harness, http, el, click } = await setup('/tasks', [team]);
+
+      await click('edit');
+      http.expectOne(`/api/tasks/${ID}`).flush(success(team));
+      await settle(harness);
+
+      const values = Array.from(
+        el.querySelectorAll<HTMLOptionElement>('#task-status option'),
+        (o) => o.value,
+      );
+      expect(values).toEqual(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE']);
+      expect(el.querySelector<HTMLSelectElement>('#task-status')!.value).toBe('IN_REVIEW');
+    });
+
     it('fills the form and sends the version it read', async () => {
       const { harness, http, el, router, $, answerList } = await openEdit();
       expect($<HTMLInputElement>('#title')!.value).toBe('Write the report');
@@ -341,6 +365,8 @@ describe('task actions', () => {
       ['TODO', 'done', 'DONE'],
       ['IN_PROGRESS', 'done', 'DONE'],
       ['DONE', 'reopen', 'TODO'],
+      ['IN_REVIEW', 'back', 'IN_PROGRESS'],
+      ['IN_REVIEW', 'done', 'DONE'],
     ] as const)('on a %s task, %s sends only the status %s', async (from, button, to) => {
       const { harness, http, click, answerList } = await setup('/tasks', [aTask({ status: from })]);
 
@@ -351,6 +377,24 @@ describe('task actions', () => {
       patch.flush(success(aTask({ status: to })));
       await settle(harness);
       await answerList();
+    });
+
+    it('offers review on a team task in progress, never on a personal one', async () => {
+      const team = await setup('/tasks', [aTask({ status: 'IN_PROGRESS', teamId: 'team-1' })]);
+      expect(team.el.querySelector('[data-testid="review"]')).not.toBeNull();
+
+      await team.click('review');
+      const patch = team.http.expectOne(`/api/tasks/${ID}/status`);
+      expect(patch.request.body).toEqual({ status: 'IN_REVIEW' });
+      patch.flush(success(aTask({ status: 'IN_REVIEW', teamId: 'team-1' })));
+      await settle(team.harness);
+      await team.answerList();
+    });
+
+    it('does not offer review on a personal task', async () => {
+      const { el } = await setup('/tasks', [aTask({ status: 'IN_PROGRESS' })]);
+
+      expect(el.querySelector('[data-testid="review"]')).toBeNull();
     });
 
     it('offers only the actions that fit the status', async () => {

@@ -29,7 +29,8 @@ export class ApiError extends Error {
   }
 }
 
-export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE';
+/** `IN_REVIEW` is for team tasks only: the API refuses it on a personal task. */
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export interface UserSummary {
