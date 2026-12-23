@@ -6,7 +6,7 @@ import { ApiError } from '../../core/api/api-types';
 import { Auth } from '../../core/session/auth';
 import { safeReturnUrl } from '../../core/session/guards';
 import { FieldErrors } from '../../shared/field-errors';
-import { mapServerErrors } from './server-errors';
+import { mapServerErrors } from '../../shared/server-errors';
 
 @Component({
   selector: 'app-login',

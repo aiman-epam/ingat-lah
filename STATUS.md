@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-21 (`main` at `d92dfe3`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-23 (`main` at `a89cb44`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -39,7 +39,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), and a plan.
-- 102 tests. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
+- 128 tests. Create, edit, status and delete for tasks (FE 5.0, #47, PR #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, Swagger on :8080, CD 2.0, #88). The frontend image is nginx-unprivileged on 8080 inside, and `docker compose up -d postgres` starts the database alone. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
@@ -48,9 +48,8 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** nothing. FE 4.0 (#46, #87), the redirect fix FE 3.1 (#90, #91) and the compose stack CD 2.0 (#88, #89) are merged. The next slice is #47 (FE 5.0, create, edit, status and delete), not started. CD 2.0 and FE 3.1 are not slices of the list below: the owner asked for them, so the order is unchanged.
-  **The owner is trying the app in a browser** with `docker compose up --build` (http://localhost:4200). The first run found the white screen fixed in FE 3.1. Check what they report before starting FE 5.0. The task list has not had a full browser pass with real tasks, and there is no create button until FE 5.0 (add tasks through Swagger at :8080).
-  What FE 5.0 can use: `features/tasks/task-query.ts` (the URL state), `aTask` and `aPage` in `core/testing/api-fixtures.ts`, and the list's `rxResource` (`reload()` after a change). Form models never hold `null` (use `''`). The `angular-developer` skill is installed and the project's decisions win over it (`docs/decisions.md`, "Working agreements (2026-12-21)").
+**In progress:** FE 5.0 (#47) is in review as PR #93. After it merges, the next slice is #48 (FE 6.0, the history page), not started.
+  What FE 6.0 can use: the list's row and pager markup, `STATUS_LABELS` and `PRIORITY_LABELS` in `features/tasks/task-query.ts`, `shared/modal.ts`, and `core/testing/dialog-shim.ts` for any spec that opens a dialog.
   A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
@@ -84,6 +83,7 @@ Full tables are in `docs/decisions.md`.
 | Team task history: rows written by one recorder in the same transaction, never updated or deleted in code, every member reads the timeline (ADR-0002, ADR-0003) | A rollback leaves no row, and tracking is open to the team. The database does not stop a direct update (known limit) |
 | Frontend shell (FE 2.0): one `api-types.ts`, only `ApiClient` unwraps the envelope, one shared refresh on a 401 that ends the login only when the refresh itself is rejected, no redirect for the first check at start-up | One place reads the envelope, three parallel 401s must not start three refreshes (a reused refresh token revokes the login), a lost connection must not log a valid user out, and a visitor on `/register` must not be bounced to `/login`. `httpResource` and route resolvers were left out for the same reasons (see `docs/decisions.md`) |
 | Auth pages (FE 3.0): `mapServerErrors` puts API field errors on their inputs and returns unknown names apart, the password is counted in bytes, `returnUrl` must be an app path, the guards wait for the first check, logout always clears the session | The 400 map must reach the right input and lose nothing, BCrypt reads bytes, a login must not redirect off-site, a page refresh must not bounce a logged-in person (see `docs/decisions.md`) |
+| Task pop-outs (FE 5.0): a native `<dialog>` on child routes, a 409 refills the form with the latest values, a dialog shows its own errors | The browser traps focus with no library, the URL can be shared, nothing is overwritten unseen, and the shell banner is behind the backdrop (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -114,6 +114,8 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **Calling a frontend slice done after tests and `curl` only:** FE 3.0 passed 83 tests and a `curl` check, and `/` was still a white screen in a browser (a redirect placed after an empty-path lazy route). Run the app in a browser before closing a frontend slice. Headless Chromium is cached at `~/.cache/ms-playwright/chromium_headless_shell-1259` (use `executablePath`, from a scratch folder outside the repo).
 - **Running `docker compose up` to test compose changes:** its fixed container names collide with the owner's `ingat-lah-postgres`. Build the images and run them on a throwaway network and port.
 - **Pushing after a merge:** check the PR state in the same command as the push (`finish-slice` has the line).
+- **Calling `resource.reload()` after every change:** it does nothing while a load is running, so the list can stay stale. `TaskList` marks itself stale and reloads when idle (#47).
+- **`submitForm(page)` in a spec with a dialog:** it submits the first form, which is the list's filter bar. Pass the `dialog` element.
 - **Guessing "we are starting up" from `status === 'unknown'`:** it is also true after a failed start-up check, so a later rejected refresh did not redirect. `Session.checking` says it explicitly (found in the review of #83).
 - **Ending the login on any refresh failure:** a lost connection logged a valid user out. Only a 401 from the refresh ends it (also #83).
 - **Reading `mergeable: UNKNOWN` on a PR as "still computing":** it can mean the PR is already merged. Check `state`.
@@ -139,7 +141,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 5. #44 FE 2.0: Add app shell and API client (DONE, #83)
 6. #45 FE 3.0: Add register, login and logout pages (DONE, #85)
 7. #46 FE 4.0: Add the task list with filters, sort and paging (DONE, #87)
-8. #47 FE 5.0: Add create, edit, status and delete for tasks (OPEN)
+8. #47 FE 5.0: Add create, edit, status and delete for tasks (DONE, #93)
 9. #48 FE 6.0: Add the history page (OPEN)
 10. #49 FE 7.0: Add responsive polish and end-to-end tests (OPEN)
 11. #50 FE 8.0: Add the teams screens (OPEN)
