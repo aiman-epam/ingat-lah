@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-23 (`main` at `a89cb44`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-23 (`main` at `ea8f85a`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -33,13 +33,13 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
-- Nothing is open on the teams backend. The frontend has no screens yet, and there is no deployment
+- Nothing is open on the teams backend. The frontend has no history page (#48), polish or end-to-end tests (#49), or teams screens (#50), and there is no deployment
 
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), and a plan.
-- 128 tests. Create, edit, status and delete for tasks (FE 5.0, #47, PR #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
+- 128 tests. Create, edit, status and delete for tasks (FE 5.0, #47, merged in #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), an optional polish slice (#49) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, Swagger on :8080, CD 2.0, #88). The frontend image is nginx-unprivileged on 8080 inside, and `docker compose up -d postgres` starts the database alone. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
@@ -48,9 +48,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
 
-**In progress:** FE 5.0 (#47) is in review as PR #93. After it merges, the next slice is #48 (FE 6.0, the history page), not started.
+**In progress:** nothing. FE 5.0 (#47) is done: merged in #93, CI on `main` passed, and its worktree and branch are removed. The owner rebuilt the frontend image after the merge and has reported no problem since.
+  **Next step:** #48 (FE 6.0, the history page), not started. Read the issue, give a short plan and wait for the owner's OK.
   What FE 6.0 can use: the list's row and pager markup, `STATUS_LABELS` and `PRIORITY_LABELS` in `features/tasks/task-query.ts`, `shared/modal.ts`, and `core/testing/dialog-shim.ts` for any spec that opens a dialog.
-  A worktree `../ingat-lah-wt/status-fix` (branch `docs/status-handoff`, an old base) is not from this work: ask the owner before removing it. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
+  Two worktrees are not from a current slice, `../ingat-lah-wt/status-after-shell` and `../ingat-lah-wt/status-fix`: ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
 **Hardening backlog:** #13 is the tracker, split into BE 2.2 to BE 2.7 (#58 to #63).
 
@@ -114,6 +115,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 - **Calling a frontend slice done after tests and `curl` only:** FE 3.0 passed 83 tests and a `curl` check, and `/` was still a white screen in a browser (a redirect placed after an empty-path lazy route). Run the app in a browser before closing a frontend slice. Headless Chromium is cached at `~/.cache/ms-playwright/chromium_headless_shell-1259` (use `executablePath`, from a scratch folder outside the repo).
 - **Running `docker compose up` to test compose changes:** its fixed container names collide with the owner's `ingat-lah-postgres`. Build the images and run them on a throwaway network and port.
 - **Pushing after a merge:** check the PR state in the same command as the push (`finish-slice` has the line).
+- **Plain `docker compose up` after a merge:** it reuses the old images, so a new page shows "not found". Use `docker compose up -d --build`.
 - **Calling `resource.reload()` after every change:** it does nothing while a load is running, so the list can stay stale. `TaskList` marks itself stale and reloads when idle (#47).
 - **`submitForm(page)` in a spec with a dialog:** it submits the first form, which is the list's filter bar. Pass the `dialog` element.
 - **Guessing "we are starting up" from `status === 'unknown'`:** it is also true after a failed start-up check, so a later rejected refresh did not redirect. `Session.checking` says it explicitly (found in the review of #83).
@@ -122,9 +124,10 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Open questions
 
+- **Critical Dependabot alert (#1 in the Security tab):** `tomcat-embed-core` below 11.0.29. #80 brings Tomcat 11.0.30, so merging it should close the alert. Checked on 2026-12-23 on top of `main` with the Maven tree and `./mvnw verify`.
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
-- **Board wording:** FE 4.0, FE 5.0 and FE 8.0 are to be reworded for the kanban board when they are taken up. The backend for it exists now: `GET /api/tasks?teamId=`, `PATCH /api/tasks/{id}/status`, `PUT /api/tasks/{id}/assignee` and `GET /api/tasks/{id}/history`.
+- **Board wording:** the kanban board is for teams only, so only FE 8.0 (#50) is to be reworded for it when it is taken up. The backend for it exists now: `GET /api/tasks?teamId=`, `PATCH /api/tasks/{id}/status`, `PUT /api/tasks/{id}/assignee` and `GET /api/tasks/{id}/history`.
 - **List speed:** the main list (personal plus team tasks) is a sequential scan, about 13.5 ms on 150,000 tasks. A faster form (1.1 ms) is described in `docs/decisions.md`, "Team tasks and the board list", and waits until the list is slow in practice.
 
 ## Remaining slices (in build order)
@@ -156,6 +159,6 @@ Not settled by the owner: the order inside the frontend block (it follows the is
 Notes:
 - **BE 7.x split:** the session moved the board list into BE 7.2, because unassigning a leaver's tasks needs `tasks.team_id`, and made
   `task_history` its own slice (BE 7.3). Line 3 above stands for four issues taken in order, so the order of the list is unchanged.
-- **The board** is a kanban like Jira: cards in status columns, dragged to change status, sorted by priority or due date
-  (no stored order inside a column). Assigning a card is FE 8.0 and needs teams. FE 4.0 and FE 5.0 are reworded for the board
-  when they are taken up.
+- **The board** is for teams only. It is a kanban like Jira: cards in status columns, dragged to change status, sorted by
+  priority or due date (no stored order inside a column). It is FE 8.0, which is reworded for it when taken up. Personal
+  tasks stay a list.
