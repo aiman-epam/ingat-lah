@@ -197,6 +197,15 @@ describe('task actions', () => {
       return context;
     }
 
+    it('has no assign control for a personal task, and asks for no members', async () => {
+      const { $ } = await openEdit();
+
+      expect($('#task-assignee')).toBeNull();
+      expect($('label[for="task-assignee"]')).toBeNull();
+      expect($('[data-testid="members-loading"]')).toBeNull();
+      // `verify()` in afterEach: no members request was made.
+    });
+
     it('offers In review for a team task only', async () => {
       const options = (el: HTMLElement) =>
         Array.from(el.querySelectorAll<HTMLOptionElement>('#task-status option'), (o) => o.value);
@@ -211,6 +220,10 @@ describe('task actions', () => {
 
       await click('edit');
       http.expectOne(`/api/tasks/${ID}`).flush(success(team));
+      await settle(harness);
+      http
+        .expectOne('/api/teams/team-1/members?size=100')
+        .flush(success({ content: [], page: 0, size: 100, totalElements: 0, totalPages: 0 }));
       await settle(harness);
 
       const values = Array.from(

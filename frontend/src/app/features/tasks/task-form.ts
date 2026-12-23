@@ -20,6 +20,8 @@ export interface TaskFormModel {
   dueDate: string;
   /** Only on the edit form: a new task is always TODO. */
   status: TaskStatus;
+  /** Only for a team task: a member's id, or `''` for nobody (the API cannot unassign). */
+  assigneeId: string;
 }
 
 export function toModel(task?: Task): TaskFormModel {
@@ -29,6 +31,7 @@ export function toModel(task?: Task): TaskFormModel {
     priority: task?.priority ?? 'MEDIUM',
     dueDate: task?.dueDate ?? '',
     status: task?.status ?? 'TODO',
+    assigneeId: task?.assignee?.id ?? '',
   };
 }
 
