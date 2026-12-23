@@ -11,8 +11,8 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { forkJoin, map } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskStatus, Team } from '../../core/api/api-types';
@@ -20,6 +20,7 @@ import { LoadError } from '../../shared/load-error';
 import { reloadAfterChange } from '../../shared/reload-after-change';
 import { isOverdue, formatDay } from '../tasks/dates';
 import { statusChanger } from '../tasks/status-changer';
+import { TaskChange, TaskChanges } from '../tasks/task-changes';
 import { PRIORITY_LABELS, STATUSES, STATUS_LABELS } from '../tasks/task-query';
 import { PRIORITY_STYLES } from '../tasks/task-row';
 
@@ -75,7 +76,9 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
 
 @Component({
   selector: 'app-team-board',
-  imports: [LoadError, RouterLink],
+  imports: [LoadError, RouterLink, RouterOutlet],
+  // The dialogs on top of the board tell it a task changed.
+  providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a routerLink="/teams" class="text-sm text-blue-700 underline">All teams</a>
@@ -93,18 +96,25 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
         <h1 class="text-2xl font-semibold break-words text-slate-900" data-testid="team-name">
           {{ team.name }}
         </h1>
-        <label class="text-sm text-slate-700">
-          Sort
-          <select
-            id="sort"
-            class="mt-1 block rounded border border-slate-300 px-2 py-1"
-            (change)="sortBy($event)"
+        <div class="flex flex-wrap items-end gap-3">
+          <a routerLink="new" queryParamsHandling="preserve" class="btn-primary" data-testid="new"
+            >New task</a
           >
-            @for (o of sortOptions; track o.value) {
-              <option [value]="o.value" [selected]="o.value === sortValue()">{{ o.label }}</option>
-            }
-          </select>
-        </label>
+          <label class="text-sm text-slate-700">
+            Sort
+            <select
+              id="sort"
+              class="mt-1 block rounded border border-slate-300 px-2 py-1"
+              (change)="sortBy($event)"
+            >
+              @for (o of sortOptions; track o.value) {
+                <option [value]="o.value" [selected]="o.value === sortValue()">
+                  {{ o.label }}
+                </option>
+              }
+            </select>
+          </label>
+        </div>
       </div>
 
       <p role="status" class="mt-3 text-sm font-medium text-green-800" data-testid="notice">
@@ -208,6 +218,14 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
                         >
                           Move
                         </button>
+                        <a
+                          class="btn-small ml-auto text-sm"
+                          data-testid="edit"
+                          queryParamsHandling="preserve"
+                          [routerLink]="[task.id, 'edit']"
+                          [attr.aria-label]="'Edit: ' + task.title"
+                          >Edit</a
+                        >
                       </div>
                     </li>
                   }
@@ -231,11 +249,12 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
     } @else {
       <p class="mt-4 text-slate-600" data-testid="loading-team">Loading the board…</p>
     }
+    <router-outlet />
   `,
 })
 export class TeamBoard {
   // Router input binding fills these from the URL.
-  readonly id = input.required<string>();
+  readonly teamId = input.required<string>();
   readonly sort = input<string>();
 
   private readonly api = inject(ApiClient);
@@ -257,11 +276,11 @@ export class TeamBoard {
   );
 
   protected readonly team = rxResource({
-    params: () => this.id(),
+    params: () => this.teamId(),
     stream: ({ params }) => this.api.get<Team>(`/api/teams/${encodeURIComponent(params)}`),
   });
   protected readonly columns = STATUSES.map((status) =>
-    boardColumn(status, this.id, this.sortValue),
+    boardColumn(status, this.teamId, this.sortValue),
   );
   private readonly column = Object.fromEntries(this.columns.map((c) => [c.status, c])) as Record<
     TaskStatus,
@@ -269,15 +288,30 @@ export class TeamBoard {
   >;
 
   /** The last success message and error. Another team or sort clears them. */
-  private readonly view = computed(() => `${this.id()} ${this.sortValue()}`);
+  private readonly view = computed(() => `${this.teamId()} ${this.sortValue()}`);
   protected readonly notice = linkedSignal({ source: this.view, computation: () => '' });
   protected readonly actionError = linkedSignal({ source: this.view, computation: () => '' });
 
   private readonly statusChange = statusChanger();
+
+  constructor() {
+    inject(TaskChanges)
+      .changes.pipe(takeUntilDestroyed())
+      .subscribe((change) => this.changed(change));
+  }
   protected readonly busy = this.statusChange.busy;
 
   private readonly dragging = signal<Task | null>(null);
   protected readonly dropTarget = signal<TaskStatus | null>(null);
+
+  /** A dialog saved, or failed after it was closed. Any column may have a new card, or lost one. */
+  private changed(change: TaskChange): void {
+    this.notice.set(change.message);
+    this.actionError.set(change.error ?? '');
+    for (const column of this.columns) {
+      column.markStale();
+    }
+  }
 
   protected isGone(error: unknown): boolean {
     // A 400 is an id in the URL that is not an id.

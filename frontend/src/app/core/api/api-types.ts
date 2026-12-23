@@ -78,6 +78,8 @@ export interface CreateTaskRequest {
   description?: string;
   priority: TaskPriority;
   dueDate?: string;
+  /** Puts the task on a team's board. You must be a member. Leave it out for a personal task. */
+  teamId?: string;
 }
 
 /** `PUT /api/tasks/{id}` replaces the fields: a missing description or due date is cleared. */
@@ -112,4 +114,16 @@ export interface Invite {
 /** `POST /api/teams/join`. The code from the invite link: only ever in this body, never in a URL. */
 export interface JoinTeamRequest {
   token: string;
+}
+
+export interface TeamMember {
+  user: UserSummary;
+  role: TeamRole;
+  /** UTC instant, ISO-8601. */
+  joinedAt: string;
+}
+
+/** `PUT /api/tasks/{id}/assignee`. A current member of the task's team. */
+export interface AssignTaskRequest {
+  assigneeId: string;
 }

@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/session/guards';
 
+const taskDialog = () => import('./features/tasks/task-dialog').then((m) => m.TaskDialog);
+
 export const routes: Routes = [
   // First: the auth routes below match an empty path on their own, so a redirect after them is never reached.
   { path: '', pathMatch: 'full', redirectTo: 'tasks' },
@@ -29,9 +31,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/teams/team-list').then((m) => m.TeamList),
       },
       {
-        path: ':id/board',
+        path: ':teamId/board',
         title: 'Team board',
         loadComponent: () => import('./features/teams/team-board').then((m) => m.TeamBoard),
+        // Children, so the board stays on screen under the dialog, as the list does.
+        children: [
+          { path: 'new', title: 'New task', loadComponent: taskDialog },
+          { path: ':id/edit', title: 'Edit task', loadComponent: taskDialog },
+        ],
       },
     ],
   },

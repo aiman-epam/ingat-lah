@@ -1628,6 +1628,44 @@ The third of the teams screens (#50). FE 8.5 (#109) adds and assigns tasks on it
 - The column test for a failed column found a real bug: the header read `value()` of a resource in an error state, which throws. It uses `hasValue()` now.
 - A guard against a double move was dead code (`statusChanger` has it), so it was removed. Breaking it in `statusChanger` fails "moves one card at a time".
 
+## Add, edit and assign on the team board (FE 8.5, #109)
+
+The fourth of the teams screens (#50), after the board (#105) and before the timeline (#106), which changes the same cards.
+
+### What we built
+- The board has child routes, `/teams/:teamId/board/new` and `/teams/:teamId/board/:id/edit`, so it stays on screen under the dialog, as the task list does. The board has a New task button, and each card has an Edit link. Both keep the sort.
+- The task dialog is the one the list uses. It closes to the page it was opened on, with that page's query (`navigate(['.'], { relativeTo: route.parent })`), instead of always to `/tasks`.
+- A new task from the board sends the `teamId` of the board's route. It lands in To do, and the API makes its creator the assignee.
+- The edit dialog of a team task has "Assigned to": the team's members (the first 100), with the current assignee chosen. A task whose assignee left shows "Unassigned" too.
+- The board listens to the dialog (`TaskChanges`, the same service the list uses): all four columns load again and the notice shows.
+- The route parameter of the board is `teamId` now, so it cannot be mistaken for a task's `id`.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Save order | Save the task, then assign | Assigning changes the task's `version`, so a save after it is refused as stale. A save first, with the version it read, works | Assign first, then save with the version from the answer |
+| The two requests | The assignment is part of Save | One button, as for every other field. It is only sent when the choice changed | A separate Assign button with its own request |
+| The assignment fails | The dialog stays open, says "Saved, but the assignee was not changed: …", loads the task again and tells the board | The save did go through, so the board must show it, and the form must hold the new version | Close and show a message on the board. Undo the save |
+| Closed during the assignment | The board shows the failure, as it does for a failed save | The dialog is gone, so it cannot say it | Ignore it |
+| Close target | Route-relative, from the dialog's parent route | One rule for the list and the board. `..` goes up one URL segment, not one route, so it breaks on `:id/edit` | A `returnTo` query parameter (an address to validate) |
+| Team of a new task | From the board's route parameter `teamId` | The dialog has no team of its own, and the list's route has no such parameter, so a new task there stays personal | A new input on the dialog |
+| Members | Loaded when the edit dialog of a team task opens | Most edits do not assign, and a personal task never asks | Load them with the board |
+| Assign on a new task | No control | The API sets the assignee to the creator when a task is made. Edit it afterwards to hand it on | Create, then assign in the same dialog |
+| Unassign | Not possible | `PUT /assignee` needs a member's id. A task nobody holds shows "Unassigned" and stays so unless someone picks | |
+
+### Known limits
+- Only the first 100 members can be chosen.
+- The dialog cannot leave a task unassigned once it has an assignee. The API cannot either.
+- A save that works and an assignment that fails are two requests, so a lost connection between them leaves the first done. The dialog says so.
+- Deleting a task from the board is not built.
+- A screen reader, Firefox and Safari were not tried.
+
+### How it is tested
+- 226 Vitest tests (12 new): `team-board-tasks.spec.ts` on the real routes, and the personal task in `task-actions.spec.ts`.
+- By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: a new task with the keyboard alone, Escape keeping the sort and giving focus back, an edit and assign to a second member, a second save straight after (no 409), the second member reassigning, and a personal task with no assign control that closes to `/tasks`.
+- Checked by breaking it on purpose, each time with a test that failed: no `teamId` on create, the close going to `/tasks` or dropping the sort, an assignment sent when unchanged or never, the dialog closing after a failed assignment, no reload of the task or the board after it, members loaded for a personal task, the assign control shown to everyone, no Unassigned choice, the board ignoring changes or showing no notice, no outlet, a New link to the wrong page, and an Edit link dropping the sort.
+- Two checks I wrote were dead: one only repeated "unchanged", and one on `teamId` could not differ for a personal task. Both were removed. A test that looked for the select alone passed for a personal task by accident (it shows "Loading the members…"), so it looks for the label and that text too.
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)

@@ -29,7 +29,7 @@ async function setup(url = '/teams/team-1/board') {
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
-        [{ path: 'teams/:id/board', component: TeamBoard }],
+        [{ path: 'teams/:teamId/board', component: TeamBoard }],
         withComponentInputBinding(),
       ),
       provideHttpClient(),
