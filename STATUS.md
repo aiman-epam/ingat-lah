@@ -46,7 +46,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** the BE 7.4 PR (In review status), waiting for the owner to merge.
+**Open PRs:** #101 (BE 7.4, the In review status), waiting for the owner to merge.
 
 **In progress:** BE 7.4 (#95) is built and in its PR. After the merge: check CI on `main`, then remove `../ingat-lah-wt/in-review-status` and its branch.
   **Next step:** #50 (FE 8.0, the teams screens), not started. Read the issue, give a short plan and wait for the owner's OK.
