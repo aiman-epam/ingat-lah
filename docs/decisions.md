@@ -1591,6 +1591,43 @@ The first of four slices of the teams screens (#50): #103 to #106.
 - Checked by breaking it on purpose, each time with a test that failed: the code left in `returnUrl`, dropped by the redirect or after login, sign up ignoring `returnUrl`, each of the two links losing it, `/join` without a login, joining on open, two requests at once, a 400 not treated as a bad link, a lost connection shown twice, a stale answer (success and failure), no reset for a new code, and no focus move (success and bad link).
 - The `medium` review of #108 found three nits. Two were fixed, each broken again to see its test fail: a `#` on a login with no valid `returnUrl` was kept (`/login#x` went to `/tasks#x`), and a 401 on Join showed a message while the app was already going to `/login`. The third (the Join button not looking disabled) was already handled by `aria-disabled:opacity-50` on `btn-primary` since #107.
 
+## The team board (FE 8.3, #105)
+
+The third of the teams screens (#50). FE 8.5 (#109) adds and assigns tasks on it, and FE 8.4 (#106) adds the timeline.
+
+### What we built
+- `/teams/:id/board`, linked from each team on `/teams` ("Open board"): the columns To do, In progress, In review and Done.
+- Each column asks for its own tasks (`teamId`, `status`, the sort, 100 at a time). "Show more" adds a page.
+- Sort by priority (high first) or due date, in the URL. A card shows the title, priority, due date (overdue in red) and assignee, or "Unassigned".
+- A move is a drag to another column, or the Move choice and button on the card. The result is read out ("Moved “Plan” to In review."), the two columns load again, and focus goes to the column's heading.
+- In review: the status type, the labels, the list's quick actions and the dialog's status choice. A team task in progress gets a Review button, one in review gets Back to work and Done. A personal task never gets either, and its dialog does not list In review.
+- `isOverdue` and `PRIORITY_STYLES` are shared with the list now.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Columns | One request for each status | The API pages a list at 100, so one request for the whole board would cut the last columns off. A column that fails shows its own retry and the rest stays | One request, split in the browser |
+| Show more | Asks for every loaded page again on a reload | A move shifts what is on each page, so keeping the old pages could show a card twice or lose one | Append the next page and keep the rest |
+| Keyboard move | A select and a Move button | A closed select fires `change` on each arrow key in Chrome, so a select alone would move the card while the person is only looking through the choices | A select that moves at once. Previous and next buttons only (cannot jump) |
+| Drag and drop | The browser's own, no library | The project has no component library, and a drop target only needs `dragover` cancelled. It is mouse only, so the Move choice is the way for keyboards and screen readers | Angular CDK |
+| After a move | Wait for the server, then load the two columns again | The answer can be a refusal, and the other columns may have changed | Move the card first and undo on a failure |
+| Order in a column | Only the sort | The board stores no order (ADR-0003), so a card lands where its sort puts it | A stored position |
+| Focus after a move | The heading of the column it went to | The card and the pressed button are about to move, and focus on `body` loses the keyboard user | Keep focus on the card |
+| Review button on the list | For a team task in progress only | The API refuses In review on a personal task (BE 7.4), and a button that always fails is worse than none | Show it and show the 400 |
+
+### Known limits
+- Cards cannot be dragged with a finger. Phone width was not looked at.
+- A board with more than 100 tasks in a column needs Show more. The counts in the headings come from the API.
+- Adding, editing and assigning tasks are not on the board yet (#109).
+- A screen reader, Firefox and Safari were not tried.
+
+### How it is tested
+- 214 Vitest tests (31 new): `team-board.spec.ts`, the Teams link, and In review in the list and the dialog.
+- By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: the four columns and counts, the sort, a move with the keyboard alone (focus ended on the column), a real mouse drag, a drop on its own column, In review in the list and the dialog, the API refusing a personal task in review, and a stranger on the board. It also showed the layout at 1280 px.
+- Checked by breaking it on purpose, each time with a test that failed: the sort, team and status filters, the page size, Show more losing page 0, no reload of the source or the target column, no focus move, a drop on the own column, a drop with no card, no highlight, no reload after a 404, a 400 not treated as gone, a same-column move, the column header reading a failed column, and for In review: Review on a personal task, no Review for a team task, and the dialog offering In review to everyone or no one.
+- The column test for a failed column found a real bug: the header read `value()` of a resource in an error state, which throws. It uses `hasValue()` now.
+- A guard against a double move was dead code (`statusChanger` has it), so it was removed. Breaking it in `statusChanger` fails "moves one card at a time".
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)
