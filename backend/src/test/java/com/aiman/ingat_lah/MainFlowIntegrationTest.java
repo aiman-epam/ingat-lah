@@ -129,7 +129,7 @@ class MainFlowIntegrationTest {
 
         MvcResult wrong = setStatus(aiman, taskId, "WRONG");
         assertThat(status(wrong)).isEqualTo(400);
-        assertThat(read(wrong, "$.data.status")).isEqualTo("must be one of [TODO, IN_PROGRESS, DONE]");
+        assertThat(read(wrong, "$.data.status")).isEqualTo("must be one of [TODO, IN_PROGRESS, IN_REVIEW, DONE]");
 
         MvcResult missing = aiman.send(patch("/api/tasks/" + taskId + "/status")
                 .contentType(MediaType.APPLICATION_JSON).content("{}"));

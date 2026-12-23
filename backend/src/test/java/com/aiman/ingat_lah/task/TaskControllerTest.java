@@ -130,7 +130,7 @@ class TaskControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.result").value(false))
                 .andExpect(jsonPath("$.msg").value("Validation failed"))
-                .andExpect(jsonPath("$.data.status").value("must be one of [TODO, IN_PROGRESS, DONE]"));
+                .andExpect(jsonPath("$.data.status").value("must be one of [TODO, IN_PROGRESS, IN_REVIEW, DONE]"));
         verifyNoInteractions(taskService);
     }
 
@@ -398,7 +398,7 @@ class TaskControllerTest {
                                 {"status": "WRONG"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.data.status").value("must be one of [TODO, IN_PROGRESS, DONE]"));
+                .andExpect(jsonPath("$.data.status").value("must be one of [TODO, IN_PROGRESS, IN_REVIEW, DONE]"));
         verify(taskService, never()).changeStatus(any(), any(), any());
     }
 

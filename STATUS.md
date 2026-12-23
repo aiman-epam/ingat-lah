@@ -30,7 +30,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 | `/api/teams` (8 endpoints, see `docs/api.md`) | Members only, leader-only actions, soft delete |
 | `POST/DELETE /api/teams/{id}/invite`, `POST /api/teams/join` | Invite link: the leader makes and revokes it, anyone logged in joins with the token |
 
-**Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
+**Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) on `main`, V13 (`IN_REVIEW` status checks, BE 7.4, #95) in the PR (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
 - Nothing is open on the teams backend. The frontend has no teams screens (#50), no phone-width pass and no end-to-end tests (both left out of #49 on purpose), and there is no deployment
@@ -46,10 +46,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** none.
+**Open PRs:** #101 (BE 7.4, the In review status), waiting for the owner to merge.
 
-**In progress:** nothing. FE 7.0 (#49) is done: merged in #99, CI on `main` passed, and its worktree and branch are removed. #49 is closed, and the checklist in #42 is ticked for #44 to #49.
-  **Next step:** #95 (BE 7.4, the In review status), not started. Read the issue, give a short plan and wait for the owner's OK.
+**In progress:** BE 7.4 (#95) is built and in its PR. After the merge: check CI on `main`, then remove `../ingat-lah-wt/in-review-status` and its branch.
+  **Next step:** #50 (FE 8.0, the teams screens), not started. Read the issue, give a short plan and wait for the owner's OK.
   What FE 7.0 left out, by the owner's choice: phone width (375 px; at 360 px the header puts the name on a second line, and the list rows were not checked), and end-to-end tests (see `docs/decisions.md`, revisit after FE 8.0 or before #18).
   This status update is branch `docs/status-after-polish` (worktree `../ingat-lah-wt/status-after-polish`): once its PR is merged, remove both.
   Three worktrees are not from a current slice, `../ingat-lah-wt/status-after-history`, `../ingat-lah-wt/status-after-shell` and `../ingat-lah-wt/status-fix`: ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
@@ -149,7 +149,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (DONE, #93)
 9. #48 FE 6.0: Add the history page (DONE, #97)
 10. #49 FE 7.0: Add responsive polish and end-to-end tests (DONE, #99, narrowed: no phone width, no e2e tests)
-11. #95 BE 7.4: Add the In review status for team tasks (OPEN)
+11. #95 BE 7.4: Add the In review status for team tasks (IN PR)
 12. #50 FE 8.0: Add the teams screens (OPEN)
 13. #60 BE 2.4: Add rate limiting to login and register (OPEN)
 14. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
