@@ -49,3 +49,14 @@ describe('the history route', () => {
     expect(router.url).toBe('/login?returnUrl=%2Fhistory%3Fpage%3D1');
   });
 });
+
+describe('the join route', () => {
+  it('keeps the invite code after the # on the way to the login page', async () => {
+    const { router, session } = setup();
+    session.clear();
+
+    await router.navigateByUrl('/join#a-code_123');
+
+    expect(router.url).toBe('/login?returnUrl=%2Fjoin#a-code_123');
+  });
+});

@@ -7,7 +7,7 @@ import { aLoginResult, failure, success } from '../../core/testing/api-fixtures'
 import { alerts, submitForm, type } from '../../core/testing/form-helpers';
 import { Login } from './login';
 
-function setup(returnUrl?: string) {
+function setup(returnUrl?: string, fragment: string | null = null) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -16,7 +16,10 @@ function setup(returnUrl?: string) {
       {
         provide: ActivatedRoute,
         useValue: {
-          snapshot: { queryParamMap: convertToParamMap(returnUrl ? { returnUrl } : {}) },
+          snapshot: {
+            queryParamMap: convertToParamMap(returnUrl ? { returnUrl } : {}),
+            fragment,
+          },
         },
       },
     ],
@@ -78,6 +81,19 @@ describe('Login', () => {
     await fixture.whenStable();
 
     expect(navigate).toHaveBeenCalledWith('/tasks?status=DONE');
+  });
+
+  it('puts the part after # back on the returnUrl', async () => {
+    const { fixture, el, http, navigate } = setup('/join', 'a-code_123');
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'secret-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').flush(success(aLoginResult));
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith('/join#a-code_123');
   });
 
   it('ignores a returnUrl that leaves the app', async () => {

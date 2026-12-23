@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-types';
 import { Auth } from '../../core/session/auth';
-import { safeReturnUrl } from '../../core/session/guards';
+import { returnTarget } from '../../core/session/guards';
 import { FieldErrors } from '../../shared/field-errors';
 import { mapServerErrors } from '../../shared/server-errors';
 
@@ -49,7 +49,14 @@ import { mapServerErrors } from '../../shared/server-errors';
       </form>
 
       <p class="mt-4 text-sm text-slate-600">
-        New here? <a routerLink="/register" class="underline">Create an account</a>
+        New here?
+        <a
+          routerLink="/register"
+          queryParamsHandling="preserve"
+          [preserveFragment]="true"
+          class="underline"
+          >Create an account</a
+        >
       </p>
     </section>
   `,
@@ -79,9 +86,7 @@ export class Login {
         } catch (caught) {
           return this.fail(caught as ApiError);
         }
-        await this.router.navigateByUrl(
-          safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
-        );
+        await this.router.navigateByUrl(returnTarget(this.route.snapshot));
         return undefined;
       });
     } finally {
