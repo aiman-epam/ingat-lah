@@ -193,6 +193,8 @@ export class TaskDialog {
     try {
       await submit(this.form, async () => {
         const id = this.id();
+        // Read now: the form empties if the dialog is closed while the request is running.
+        const title = this.model().title;
         try {
           await firstValueFrom(
             id
@@ -203,7 +205,12 @@ export class TaskDialog {
               : this.api.post<Task>('/api/tasks', toRequest(this.model())),
           );
         } catch (caught) {
-          return this.fail(caught as ApiError);
+          const error = caught as ApiError;
+          if (this.destroyed) {
+            this.changes.failed(`“${title}” was not ${id ? 'saved' : 'added'}.`, error);
+            return undefined;
+          }
+          return this.fail(error);
         }
         this.changes.report({
           message: id ? 'Saved. Much better.' : 'Added. Future you has been told.',

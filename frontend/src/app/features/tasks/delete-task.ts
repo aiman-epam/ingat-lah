@@ -51,12 +51,17 @@ export class DeleteTask {
   protected async confirm(): Promise<void> {
     this.deleting.set(true);
     this.error.set('');
+    const { id, title } = this.task();
     try {
-      await firstValueFrom(this.api.delete<void>(`/api/tasks/${this.task().id}`));
+      await firstValueFrom(this.api.delete<void>(`/api/tasks/${id}`));
     } catch (caught) {
       const error = caught as ApiError;
       // A 404 means it is already gone, which is what was asked for.
       if (error.status !== 404) {
+        if (this.destroyed) {
+          this.changes.failed(`“${title}” was not deleted.`, error);
+          return;
+        }
         // The dialog covers the shell banner, so the message is shown here only.
         this.connection.clear();
         this.error.set(error.message);

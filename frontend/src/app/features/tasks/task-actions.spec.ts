@@ -286,6 +286,55 @@ describe('task actions', () => {
     });
   });
 
+  describe('a dialog closed while its request is running', () => {
+    async function closeWhileDeleting() {
+      const context = await setup();
+      await context.click('delete');
+      await context.click('confirm-delete');
+      await context.click('cancel');
+      return context;
+    }
+
+    it('says on the list that the delete was refused', async () => {
+      const { harness, http, byId, answerList } = await closeWhileDeleting();
+
+      http.expectOne(`/api/tasks/${ID}`).flush(failure('Only the owner can delete'), bad(403));
+      await settle(harness);
+
+      expect(byId('action-error').textContent).toContain(
+        '“Write the report” was not deleted. Only the owner can delete',
+      );
+      await answerList();
+    });
+
+    it('leaves a server failure to the shell banner', async () => {
+      const { harness, http, $ } = await closeWhileDeleting();
+
+      http.expectOne(`/api/tasks/${ID}`).flush(failure('Our fault.'), bad(500));
+      await settle(harness);
+
+      expect(TestBed.inject(Connection).problem()).toBe('server');
+      expect($('[data-testid="action-error"]')).toBeNull();
+    });
+
+    it('says on the list that the new task was not added', async () => {
+      const { harness, http, el, click, byId, answerList } = await setup();
+      await click('new');
+      type(el, '#title', 'Buy milk');
+      submitDialog(el);
+      await settle(harness);
+      await click('close');
+
+      http.expectOne('/api/tasks').flush(failure('Validation failed'), bad(400));
+      await settle(harness);
+
+      expect(byId('action-error').textContent).toContain(
+        '“Buy milk” was not added. Validation failed',
+      );
+      await answerList();
+    });
+  });
+
   describe('quick actions', () => {
     it.each([
       ['TODO', 'start', 'IN_PROGRESS'],

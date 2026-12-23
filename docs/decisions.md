@@ -1437,9 +1437,14 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 - No end-to-end test in CI (#49).
 
 ### How it is tested
-- 125 Vitest tests (23 new), in `task-actions.spec.ts`, against the real task routes.
+- 128 Vitest tests (26 new), in `task-actions.spec.ts`, against the real task routes.
 - By hand, in headless Chromium against the real backend and a throwaway database: register, create by keyboard, Start, Done, Reopen, edit by URL, a 409 from a second tab, unknown ids, delete, the Back button and a 380 px screen. Focus stayed out of the list after 12 tabs. The cleared description and due date were checked in the database.
-- Checked by breaking it on purpose, each time with a test that failed: empty fields sent, the version not sent, no reload on 409, a blank title allowed, no title limit, server field errors dropped, 404 not special (on load and on save), the whole task in a status change, no double-click guard, `reload()` without waiting, delete without asking, a refused delete closing, no focus on the heading, no focus return, Escape not prevented, filters dropped on close, the banner also showing, and the title not focused on edit.
+- Checked by breaking it on purpose, each time with a test that failed: empty fields sent, the version not sent, no reload on 409, a blank title allowed, no title limit, server field errors dropped, 404 not special (on load and on save), the whole task in a status change, no double-click guard, `reload()` without waiting, delete without asking, a refused delete closing, no focus on the heading, no focus return, Escape not prevented, filters dropped on close, the banner also showing, and the title not focused on edit. For the review fix: a closed delete or save losing its failure, the banner cleared, a 5xx shown twice, and the list ignoring the error.
+
+### Review findings (`/code-review low`, PR #93)
+| # | Severity | Finding | Verdict |
+|---|---|---|---|
+| 1 | Major | A dialog closed while its save or delete was running lost a later failure: the error went to the closed dialog and the shell banner was cleared, so nothing was shown | Fixed: the dialog hands a 4xx to the list, with the task's title, and leaves a 5xx or lost connection to the banner. Blocking Escape was not chosen, because a slow request would trap the person in the dialog. Three tests fail without the fix |
 
 ## Working agreements (2026-12-15)
 

@@ -425,7 +425,7 @@ export class TaskList {
 
   private changed(change: TaskChange): void {
     this.notice.set(change.message);
-    this.actionError.set('');
+    this.actionError.set(change.error ?? '');
     this.stale.set(true);
     if (change.removed) {
       // The row and its Delete button are about to go, so focus moves to the heading. After the
