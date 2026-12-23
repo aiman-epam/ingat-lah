@@ -6,7 +6,6 @@ import {
   Injector,
   afterNextRender,
   computed,
-  effect,
   inject,
   input,
   linkedSignal,
@@ -15,7 +14,6 @@ import {
 } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskPriority, TaskStatus } from '../../core/api/api-types';
 import { Session } from '../../core/session/session';
@@ -31,13 +29,13 @@ import {
   toUrlParams,
 } from './task-query';
 import { DeleteTask } from './delete-task';
+import { LoadError } from './load-error';
+import { Pager } from './pager';
+import { reloadAfterChange } from './reload-after-change';
+import { statusChanger } from './status-changer';
 import { TaskChange, TaskChanges } from './task-changes';
+import { TaskRow } from './task-row';
 
-const PRIORITY_STYLES: Record<TaskPriority, string> = {
-  LOW: 'bg-slate-100 text-slate-700',
-  MEDIUM: 'bg-amber-100 text-amber-800',
-  HIGH: 'bg-red-100 text-red-800',
-};
 interface QuickAction {
   label: string;
   status: TaskStatus;
@@ -80,7 +78,7 @@ function today(): string {
 
 @Component({
   selector: 'app-task-list',
-  imports: [DatePipe, RouterLink, RouterOutlet, DeleteTask],
+  imports: [DatePipe, RouterLink, RouterOutlet, DeleteTask, LoadError, Pager, TaskRow],
   providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -149,17 +147,7 @@ function today(): string {
 
     <div class="mt-6" aria-live="polite">
       @if (tasks.error(); as error) {
-        <div role="alert" class="rounded border border-red-200 bg-red-50 p-4 text-red-800">
-          <p>{{ messageOf(error) }}</p>
-          <button
-            type="button"
-            class="mt-2 font-medium underline"
-            data-testid="retry"
-            (click)="tasks.reload()"
-          >
-            Try again
-          </button>
-        </div>
+        <app-load-error [error]="error" (retry)="tasks.reload()" />
       } @else if (tasks.isLoading() && !tasks.hasValue()) {
         <p class="text-slate-600" data-testid="loading">Loading your tasks…</p>
       } @else if (tasks.value(); as page) {
@@ -193,14 +181,7 @@ function today(): string {
         } @else {
           <ul class="divide-y divide-slate-200 rounded border border-slate-200 bg-white">
             @for (task of page.content; track task.id) {
-              <li class="flex flex-wrap items-center gap-x-4 gap-y-1 p-3" data-testid="task">
-                <span class="min-w-0 flex-1 font-medium text-slate-900">{{ task.title }}</span>
-                <span
-                  class="rounded px-2 py-0.5 text-xs font-medium"
-                  [class]="priorityStyles[task.priority]"
-                  data-testid="priority"
-                  >{{ priorityLabels[task.priority] }}</span
-                >
+              <li app-task-row [task]="task">
                 <span class="text-sm text-slate-700" data-testid="status">{{
                   statusLabels[task.status]
                 }}</span>
@@ -259,30 +240,7 @@ function today(): string {
             }
           </ul>
 
-          <nav class="mt-4 flex items-center justify-between text-sm" aria-label="Pages">
-            <button
-              type="button"
-              class="rounded border border-slate-300 px-3 py-1 disabled:opacity-50"
-              data-testid="prev"
-              [disabled]="page.page <= 0"
-              (click)="goTo(page.page - 1)"
-            >
-              Previous
-            </button>
-            <span data-testid="page-info"
-              >Page {{ page.page + 1 }} of {{ page.totalPages }} ·
-              {{ page.totalElements }} tasks</span
-            >
-            <button
-              type="button"
-              class="rounded border border-slate-300 px-3 py-1 disabled:opacity-50"
-              data-testid="next"
-              [disabled]="page.page + 1 >= page.totalPages"
-              (click)="goTo(page.page + 1)"
-            >
-              Next
-            </button>
-          </nav>
+          <app-pager [page]="page" (go)="goTo($event)" />
         }
       }
     </div>
@@ -311,7 +269,6 @@ export class TaskList {
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly priorityLabels = PRIORITY_LABELS;
-  protected readonly priorityStyles = PRIORITY_STYLES;
   protected readonly quickActions = QUICK_ACTIONS;
 
   protected readonly query = computed(() =>
@@ -332,48 +289,32 @@ export class TaskList {
   /** The last success message and error. A new filter, sort or page clears them. */
   protected readonly notice = linkedSignal({ source: this.query, computation: () => '' });
   protected readonly actionError = linkedSignal({ source: this.query, computation: () => '' });
-  /** Ids of tasks with a status change on its way. */
-  protected readonly busy = signal<ReadonlySet<string>>(new Set());
+  private readonly statusChange = statusChanger();
+  protected readonly busy = this.statusChange.busy;
   protected readonly deleting = signal<Task | null>(null);
-  private readonly stale = signal(false);
+  private readonly markStale = reloadAfterChange(this.tasks);
 
   constructor() {
     inject(TaskChanges)
       .changes.pipe(takeUntilDestroyed())
       .subscribe((change) => this.changed(change));
-    // `reload()` does nothing while a load is running, and that load may predate the change. So wait for it.
-    effect(() => {
-      if (this.stale() && !this.tasks.isLoading()) {
-        this.stale.set(false);
-        this.tasks.reload();
-      }
-    });
   }
 
-  protected async setStatus(task: Task, action: QuickAction): Promise<void> {
+  protected setStatus(task: Task, action: QuickAction): void {
     if (this.busy().has(task.id)) {
       return;
     }
-    this.setBusy(task.id, true);
     this.notice.set('');
     this.actionError.set('');
-    try {
-      await firstValueFrom(
-        this.api.patch<Task>(`/api/tasks/${task.id}/status`, { status: action.status }),
-      );
-      this.changed({ message: action.message });
-    } catch (caught) {
-      const error = caught as ApiError;
-      // A lost connection and a 5xx are already in the shell banner.
-      if (error.status > 0 && error.status < 500) {
-        this.actionError.set(error.message);
-      }
-      if (error.status === 404) {
-        this.stale.set(true);
-      }
-    } finally {
-      this.setBusy(task.id, false);
-    }
+    void this.statusChange.change(task, action.status, {
+      done: () => this.changed({ message: action.message }),
+      failed: (message, status) => {
+        this.actionError.set(message);
+        if (status === 404) {
+          this.markStale();
+        }
+      },
+    });
   }
 
   protected askToDelete(task: Task): void {
@@ -407,10 +348,6 @@ export class TaskList {
     return PRIORITIES.find((p) => p === this.value(event));
   }
 
-  protected messageOf(error: unknown): string {
-    return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
-  }
-
   protected isOverdue(task: Task): boolean {
     return task.dueDate !== null && task.status !== 'DONE' && task.dueDate < today();
   }
@@ -426,24 +363,12 @@ export class TaskList {
   private changed(change: TaskChange): void {
     this.notice.set(change.message);
     this.actionError.set(change.error ?? '');
-    this.stale.set(true);
+    this.markStale();
     if (change.removed) {
       // The row and its Delete button are about to go, so focus moves to the heading. After the
       // render, because the closing dialog first gives focus back to that button.
       afterNextRender(() => this.heading().nativeElement.focus(), { injector: this.injector });
     }
-  }
-
-  private setBusy(id: string, busy: boolean): void {
-    this.busy.update((ids) => {
-      const next = new Set(ids);
-      if (busy) {
-        next.add(id);
-      } else {
-        next.delete(id);
-      }
-      return next;
-    });
   }
 
   private navigate(query: TaskQuery): void {

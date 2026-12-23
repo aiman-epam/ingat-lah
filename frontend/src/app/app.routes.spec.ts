@@ -38,3 +38,14 @@ describe('the root route', () => {
     TestBed.inject(HttpTestingController).match(() => true);
   });
 });
+
+describe('the history route', () => {
+  it('sends a logged-out visitor to the login page and back afterwards', async () => {
+    const { router, session } = setup();
+    session.clear();
+
+    await router.navigateByUrl('/history?page=1');
+
+    expect(router.url).toBe('/login?returnUrl=%2Fhistory%3Fpage%3D1');
+  });
+});

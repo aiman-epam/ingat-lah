@@ -1446,6 +1446,33 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 |---|---|---|---|
 | 1 | Major | A dialog closed while its save or delete was running lost a later failure: the error went to the closed dialog and the shell banner was cleared, so nothing was shown | Fixed: the dialog hands a 4xx to the list, with the task's title, and leaves a 5xx or lost connection to the banner. Blocking Escape was not chosen, because a slow request would trap the person in the dialog. Three tests fail without the fix |
 
+## History page (FE 6.0, #48)
+
+### What we built
+- `/history`, behind `authGuard`: the finished tasks from `GET /api/tasks/history`, with the title, priority, finish time and a Reopen button. Sort and page are kept in the URL.
+- "Tasks" and "History" links in the header.
+- Parts moved out of the list so both pages use them: `TaskRow`, `Pager`, `LoadError`, `statusChanger` (one status request per task at a time) and `reloadAfterChange`.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Where the page lives | `features/tasks/` | It shares the row, pager, query parsing and status call with the list | `features/history/`, which would import from another feature |
+| Sort options | Finished, created, due date, priority and title. A status sort in the URL falls back to the default | Every row is Done, so sorting by status does nothing | Offer every field the API allows |
+| Finish time | `Intl.DateTimeFormat` with the browser's locale | The issue asks for the browser's locale | `DatePipe`, which uses the app's `en-US` unless locale data is registered |
+| Row actions | Reopen only | The issue asks for it. A finished task is edited after reopening | Edit and Delete too |
+| Focus after Reopen | To the page heading | The row and its button go away | Leave it, so focus returns to the start of the page |
+
+### Known limits
+- Team tasks are not in the history. The endpoint returns personal tasks only, and a deleted task does not show (ADR-0002).
+- The list still shows dates as `en-US`. Only the history uses the browser's locale.
+- Reopen always goes to To do, and there is no undo other than Done on the list.
+- Firefox, Safari and a screen reader were not tried. No end-to-end test in CI (#49).
+
+### How it is tested
+- 139 Vitest tests (11 new): `task-history.spec.ts`, one route guard test, and the header links.
+- By hand, in headless Chromium (locale `ms-MY`) against the built images and a throwaway database: the login redirect, the empty state, 21 finished tasks over two pages, a refresh on page 2 and on a title sort, reopening the last row of a page, finding the reopened task on the list, and a 360 px screen. At 360 px the finish time squeezed the title onto two lines, so it now has its own line on a phone.
+- Checked by breaking it on purpose, each time with a test that failed: the default sort, a status sort allowed, the page not sent, a new sort keeping the page, no reload after Reopen or after a 404, no focus move, no double-click guard, the two empty states swapped, a fixed locale, no route guard, header links shown when logged out, and `reload()` without waiting.
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)
