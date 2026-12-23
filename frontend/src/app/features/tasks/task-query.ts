@@ -48,8 +48,8 @@ export function parseQuery(raw: {
   return {
     status: STATUSES.find((s) => s === raw.status),
     priority: PRIORITIES.find((p) => p === raw.priority),
-    sort: validSort(raw.sort) ? raw.sort : DEFAULT_SORT,
-    page: /^\d+$/.test(raw.page ?? '') ? Number(raw.page) : 0,
+    sort: validSort(raw.sort, SORT_FIELDS) ? raw.sort : DEFAULT_SORT,
+    page: parsePage(raw.page),
   };
 }
 
@@ -78,14 +78,49 @@ export function hasFilters(query: TaskQuery): boolean {
   return query.status !== undefined || query.priority !== undefined;
 }
 
-function validSort(sort: string | undefined): sort is string {
+/** Every finished task has the same status, so the history does not sort by it. */
+const HISTORY_SORT_FIELDS = SORT_FIELDS.filter((f) => f !== 'status');
+/** The default: last finished first. It is not written to the URL. */
+export const HISTORY_DEFAULT_SORT = 'completedAt,desc';
+
+export interface HistoryQuery {
+  /** `field,direction`, always valid. */
+  sort: string;
+  /** Starts at 0. */
+  page: number;
+}
+
+export function parseHistoryQuery(raw: { sort?: string; page?: string }): HistoryQuery {
+  return {
+    sort: validSort(raw.sort, HISTORY_SORT_FIELDS) ? raw.sort : HISTORY_DEFAULT_SORT,
+    page: parsePage(raw.page),
+  };
+}
+
+export function toHistoryUrlParams(query: HistoryQuery): Record<string, string | null> {
+  return {
+    sort: query.sort === HISTORY_DEFAULT_SORT ? null : query.sort,
+    page: query.page > 0 ? String(query.page) : null,
+  };
+}
+
+/** The request to `GET /api/tasks/history`. */
+export function toHistoryApiParams(query: HistoryQuery): Record<string, string | number> {
+  return { sort: query.sort, page: query.page, size: PAGE_SIZE };
+}
+
+function parsePage(page: string | undefined): number {
+  return /^\d+$/.test(page ?? '') ? Number(page) : 0;
+}
+
+function validSort(sort: string | undefined, fields: readonly SortField[]): sort is string {
   if (!sort) {
     return false;
   }
   const [field, direction, ...rest] = sort.split(',');
   return (
     rest.length === 0 &&
-    SORT_FIELDS.some((f) => f === field) &&
+    fields.some((f) => f === field) &&
     (direction === 'asc' || direction === 'desc')
   );
 }

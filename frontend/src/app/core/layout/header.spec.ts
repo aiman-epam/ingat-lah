@@ -17,6 +17,8 @@ describe('Header', () => {
     const el = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
     expect(el.textContent).toContain('Aiman Razak');
+    const links = Array.from(el.querySelectorAll('nav a'), (a) => a.getAttribute('href'));
+    expect(links).toEqual(['/tasks', '/history']);
 
     el.querySelector<HTMLButtonElement>('button')?.click();
     TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(success());
@@ -35,5 +37,6 @@ describe('Header', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('nav')).toBeNull();
   });
 });
