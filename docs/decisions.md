@@ -1407,6 +1407,40 @@ The first run reviewed `main` by mistake and found nothing, so it was run again 
 - Both images were built and run on a throwaway network and database. Through nginx: `/api/health`, the CSRF cookie, register 201, login 200 and `GET /api/tasks` 200, and the deep link `/tasks`. After the Sonar fix, the new frontend image was run with a stand-in backend: it runs as the `nginx` user, and `/` goes to `/login?returnUrl=%2Ftasks`. `docker compose up` itself was run by the owner, not in this slice.
 - Running it in a browser found the white screen of FE 3.1 (#90).
 
+## Create, edit, status and delete (FE 5.0, #47)
+
+### What we built
+- `/tasks/new` and `/tasks/:id/edit` are child routes of the list. `TaskDialog` shows them in a native `<dialog>` over it. The filters stay in the URL.
+- `task-form.ts`: the form model, its rules and the two request builders.
+- Row buttons: Start, Done and Reopen (`PATCH .../status`), Edit, and Delete with a confirmation (`DeleteTask`).
+- `shared/modal.ts`: the `<dialog>` used by both pop-outs. `TaskChanges` tells the list to reload and what to say.
+- `server-errors.ts` moved from `features/auth/` to `shared/`, because the task form uses it too.
+
+### Why these choices
+| Topic | Choice | Why | Alternatives considered |
+|---|---|---|---|
+| Dialog | Native `<dialog>` with `showModal()` in one `Modal` component. Escape only asks (`cancel` is prevented), the router removes the dialog, and focus goes back to the opener | The browser traps focus and makes the list inert, with no library. The URL and the dialog cannot get out of step | A component library (a dependency for one element). A `div` with our own focus trap |
+| Stale version (409) | Load the task again, fill the form with the latest values and say so. What was typed is lost | It is what the issue asks, and nothing is overwritten without the person seeing it | Keep the edited fields and refresh the others (more code) |
+| Buttons by status | TODO: Start, Done. IN_PROGRESS: Done. DONE: Reopen, which goes to TODO | Only the moves that make sense are offered | Reopen to IN_PROGRESS |
+| Delete on team tasks | Delete shows on every row. A 403 is shown in the confirmation | The list does not say who leads the team | Load the members to hide the button (waits for FE 8.0) |
+| Reload after a change | The list marks itself stale and calls `reload()` when no load is running | `reload()` does nothing during a load, and that load may predate the change | Call `reload()` directly (the list could stay stale). A counter in the params (the list blinks to "Loading") |
+| Errors in a dialog | Every failure of a dialog call is shown in the dialog, and the shell banner is cleared | The banner is behind the backdrop and cannot be used | Leave 5xx to the banner, as the other forms do |
+| Busy buttons | `aria-disabled` and a guard, not `disabled` | A focused button that becomes `disabled` loses focus | `disabled` |
+| Dialog tests | `core/testing/dialog-shim.ts` adds `showModal()` and `close()` to jsdom | jsdom does not have them | A real browser for component tests (later, #49) |
+
+### Known limits
+- Escape and Cancel drop unsaved input without asking. Closing while a save is running does not cancel it.
+- After Start, Done or Reopen the clicked button goes away, and keyboard focus goes back to the start of the page.
+- A task that no longer matches the filters leaves the list, and only the success message says what happened.
+- New tasks are personal. The team and assignee fields come with FE 8.0.
+- A half-typed due date was not tried. Firefox, Safari and a screen reader were not tried.
+- No end-to-end test in CI (#49).
+
+### How it is tested
+- 125 Vitest tests (23 new), in `task-actions.spec.ts`, against the real task routes.
+- By hand, in headless Chromium against the real backend and a throwaway database: register, create by keyboard, Start, Done, Reopen, edit by URL, a 409 from a second tab, unknown ids, delete, the Back button and a 380 px screen. Focus stayed out of the list after 12 tabs. The cleared description and due date were checked in the database.
+- Checked by breaking it on purpose, each time with a test that failed: empty fields sent, the version not sent, no reload on 409, a blank title allowed, no title limit, server field errors dropped, 404 not special (on load and on save), the whole task in a status change, no double-click guard, `reload()` without waiting, delete without asking, a refused delete closing, no focus on the heading, no focus return, Escape not prevented, filters dropped on close, the banner also showing, and the title not focused on edit.
+
 ## Working agreements (2026-12-15)
 
 ## Working agreements (2026-12-15)
