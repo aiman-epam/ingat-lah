@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-23 (`main` at `236ba7b`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-23 (`main` at `7d75405`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (314 tests; CI on `main` passed for `236ba7b`). The teams backend is done.
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (314 tests; CI on `main` passed for `7d75405`). The teams backend is done.
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -34,23 +34,23 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 **Migrations:** V1 to V8 on `main`, V9 (`teams`, `team_members`) on `main`, V10 (`team_invites`) on `main`, V11 (`tasks.team_id`, nullable assignee, `idx_tasks_team_id`) on `main`, V12 (`task_history`) on `main`, V13 (`IN_REVIEW` status checks, BE 7.4, #95) on `main` (users, tasks, refresh tokens, soft delete, refresh-token parent, `user_credentials`, drop three unused task indexes, `tasks.version`, unique `lower(email)`).
 
 **Not built yet:**
-- Nothing is open on the teams backend. The frontend has the teams, join and board pages: no adding or assigning on the board (#109) or timeline (#106), no member management (left out on purpose), no phone-width pass and no end-to-end tests (both left out of #49 on purpose), and there is no deployment
+- Nothing is open on the teams backend. The frontend has the teams, join and board pages, with adding, editing and assigning on the board: no timeline (#106), no member management (left out on purpose), no phone-width pass and no end-to-end tests (both left out of #49 on purpose), and there is no deployment
 
 **CI:** `backend`, `frontend` and `SonarCloud Code Analysis` are required checks on `main`. Dependabot alerts, security updates and version updates are on.
 GitHub's dependency graph holds the full resolved Maven tree.
 
 **Frontend:** the app shell and the API client (FE 2.0, #44, merged in #83), the register, login and logout pages (FE 3.0, #45, merged in #85), the history page (FE 6.0, #48, merged in #97), the keyboard and screen reader polish (FE 7.0, #49, merged in #99), and a plan.
-- 214 tests. FE 8.3 (#105): `/teams/:id/board`, four columns that each load on their own, sort by priority or due date, a move by drag or by the Move choice, and In review in the list and the dialog for team tasks. FE 8.2 (#104): `/join#<code>`, and the code stays after `#` through log in and sign up (`returnTarget` in `guards.ts`). FE 8.1 (#103): `/teams`, your teams with your role, a create form, and the leader's invite link with a Copy button. `shared/` now holds the pager, the load error, the reload and announcement helpers. FE 7.0: a title for every page ("<page> · Ingat-lah"), a skip link, a one-line announcement in place of the live region around the list, and due dates in the browser's locale. `/history` (FE 6.0): finished personal tasks, last finished first, sort and page in the URL, a Reopen button, and "Tasks" and "History" links in the header. It shares `TaskRow` and `statusChanger` (in `features/tasks/`) and `Pager`, `LoadError` and `reloadAfterChange` (in `shared/`) with the list. Create, edit, status and delete for tasks (FE 5.0, #47, merged in #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
+- 226 tests. FE 8.5 (#109): New task and Edit on the board (child routes over it), an "Assigned to" choice in the edit dialog of a team task (save first, then assign), and the dialog closes to the page it was opened on. FE 8.3 (#105): `/teams/:id/board`, four columns that each load on their own, sort by priority or due date, a move by drag or by the Move choice, and In review in the list and the dialog for team tasks. FE 8.2 (#104): `/join#<code>`, and the code stays after `#` through log in and sign up (`returnTarget` in `guards.ts`). FE 8.1 (#103): `/teams`, your teams with your role, a create form, and the leader's invite link with a Copy button. `shared/` now holds the pager, the load error, the reload and announcement helpers. FE 7.0: a title for every page ("<page> · Ingat-lah"), a skip link, a one-line announcement in place of the live region around the list, and due dates in the browser's locale. `/history` (FE 6.0): finished personal tasks, last finished first, sort and page in the URL, a Reopen button, and "Tasks" and "History" links in the header. It shares `TaskRow` and `statusChanger` (in `features/tasks/`) and `Pager`, `LoadError` and `reloadAfterChange` (in `shared/`) with the list. Create, edit, status and delete for tasks (FE 5.0, #47, merged in #93): the pop-outs `/tasks/new` and `/tasks/:id/edit` over the list, row buttons, and a delete confirmation. The `frontend` CI job (CI 2.0, #17, required since 2026-12-15) runs `npm ci`, a Prettier check, the build and the tests. `ng serve` proxies `/api` to `localhost:8080`. The pages are `/login` and `/register` (signal forms, with a mapper for the API's field errors), `authGuard` and `guestGuard` with a return URL, a Log out button in the header, and `/tasks`, the task list (FE 4.0, #46, merged in #87: filters, sort and paging kept in the URL, `rxResource` over `ApiClient`, loading, error and empty states). Before that: the API client, the session with the 401 refresh, the error banner and a not-found page
 - The plan is the overview #42 (not a slice), with slices FE 2.0 to FE 6.0 (#44 to #48), a polish slice (#49, narrowed) and the teams screens (#50, no longer blocked: the teams backend is done). The one small endpoint the plan needed first (#43) is merged
 
 **Deployment:** none. Locally, `docker compose up --build` runs the database, backend and frontend (app on :4200, Swagger on :8080, CD 2.0, #88). The frontend image is nginx-unprivileged on 8080 inside, and `docker compose up -d postgres` starts the database alone. CD to DigitalOcean Kubernetes, reached with `kubectl port-forward`, is planned (#18).
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** FE 8.3 (#105), the team board, waiting for the owner to merge. FE 8.1 (#103) and FE 8.2 (#104) are merged in #107 and #108.
+**Open PRs:** FE 8.5 (#109), add and assign tasks on the board, waiting for the owner to merge. FE 8.1 to FE 8.3 (#103 to #105) are merged in #107, #108 and #110.
 
-**In progress:** FE 8.3 (#105) is built and in its PR. After the merge: check CI on `main`, then remove `../ingat-lah-wt/team-board` and its branch.
-  **Next step:** #109 (FE 8.5, add and assign tasks on the board). Read the issue, give a short plan and wait for the owner's OK. The task dialog always closes back to `/tasks` today, so it needs a return target first.
+**In progress:** FE 8.5 (#109) is built and in its PR. After the merge: check CI on `main`, then remove `../ingat-lah-wt/team-board-tasks` and its branch.
+  **Next step:** #106 (FE 8.4, the team task timeline). Read the issue, give a short plan and wait for the owner's OK. It is an info control on each board card that loads `GET /api/tasks/{id}/history` once, for every member (ADR-0003). The card now has Move and Edit controls, so check how it fits.
   What FE 7.0 left out, by the owner's choice: phone width (375 px; at 360 px the header puts the name on a second line, and the list rows were not checked), and end-to-end tests (see `docs/decisions.md`, revisit after FE 8.0 or before #18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -88,6 +88,7 @@ Full tables are in `docs/decisions.md`.
 | Task pop-outs (FE 5.0): a native `<dialog>` on child routes, a 409 refills the form with the latest values, a dialog shows its own errors | The browser traps focus with no library, the URL can be shared, nothing is overwritten unseen, and the shell banner is behind the backdrop (see `docs/decisions.md`) |
 | Invite code (FE 8.2): only ever after `#` or in the request body. `authGuard` keeps what follows `#` out of `returnUrl`, for every page, and log in and sign up put it back | A query string reaches the server on a reload. No browser storage holds the secret (see `docs/decisions.md`) |
 | Team board (FE 8.3): one request for each column, a move by the browser's drag and drop or by a select with a Move button, the page waits for the server before it moves a card | The API pages at 100, a closed select fires `change` on every arrow key, and a refusal must not leave a card in the wrong column (see `docs/decisions.md`) |
+| Assign on the board (FE 8.5): the dialog saves first and assigns second, and says so if only the first worked | Assigning changes the task's version, so a save after it would be refused as stale (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -156,8 +157,8 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 12. #50 FE 8.0: Add the teams screens (OPEN, an epic in four issues)
     - #103 FE 8.1: Add the teams page and invite links (DONE, #107)
     - #104 FE 8.2: Add the join team page (DONE, #108)
-    - #105 FE 8.3: Add the team kanban board (IN PR)
-    - #109 FE 8.5: Add and assign tasks on the team board (OPEN, put before #106 because both change the cards: the owner approved the split on 2026-12-23)
+    - #105 FE 8.3: Add the team kanban board (DONE, #110)
+    - #109 FE 8.5: Add and assign tasks on the team board (IN PR, put before #106 because both change the cards: the owner approved the split on 2026-12-23)
     - #106 FE 8.4: Add the team task timeline (OPEN)
 13. #60 BE 2.4: Add rate limiting to login and register (OPEN)
 14. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
