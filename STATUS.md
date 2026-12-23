@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-23 (`main` at `ea8f85a`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-23 (`main` at `3da4759`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -46,7 +46,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** #80 (Dependabot, backend minor and patch updates) and #81 (Dependabot, frontend minor and patch updates). The owner reviews them. #23 was closed.
+**Open PRs:** none. #80 and #81 (Dependabot) are merged, and #80 closed the critical Tomcat alert.
 
 **In progress:** nothing. FE 5.0 (#47) is done: merged in #93, CI on `main` passed, and its worktree and branch are removed. The owner rebuilt the frontend image after the merge and has reported no problem since.
   **Next step:** #48 (FE 6.0, the history page), not started. Read the issue, give a short plan and wait for the owner's OK.
@@ -124,7 +124,6 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Open questions
 
-- **Critical Dependabot alert (#1 in the Security tab):** `tomcat-embed-core` below 11.0.29. #80 brings Tomcat 11.0.30, so merging it should close the alert. Checked on 2026-12-23 on top of `main` with the Maven tree and `./mvnw verify`.
 - **Required checks:** should `dependency-review` become one? The owner decides.
 - **CodeQL:** not decided.
 - **Board wording:** the kanban board is for teams only, so only FE 8.0 (#50) is to be reworded for it when it is taken up. The backend for it exists now: `GET /api/tasks?teamId=`, `PATCH /api/tasks/{id}/status`, `PUT /api/tasks/{id}/assignee` and `GET /api/tasks/{id}/history`.
@@ -147,18 +146,19 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 8. #47 FE 5.0: Add create, edit, status and delete for tasks (DONE, #93)
 9. #48 FE 6.0: Add the history page (OPEN)
 10. #49 FE 7.0: Add responsive polish and end-to-end tests (OPEN)
-11. #50 FE 8.0: Add the teams screens (OPEN)
-12. #60 BE 2.4: Add rate limiting to login and register (OPEN)
-13. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
-14. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
-15. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
+11. #95 BE 7.4: Add the In review status for team tasks (OPEN)
+12. #50 FE 8.0: Add the teams screens (OPEN)
+13. #60 BE 2.4: Add rate limiting to login and register (OPEN)
+14. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
+15. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
+16. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
 
 Not placed: #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It goes with whichever slice first deletes users.
-Not settled by the owner: the order inside the frontend block (it follows the issue numbers), and the order of lines 12 to 14.
+Not settled by the owner: the order inside the frontend block (it follows the issue numbers), and the order of lines 13 to 15.
 
 Notes:
 - **BE 7.x split:** the session moved the board list into BE 7.2, because unassigning a leaver's tasks needs `tasks.team_id`, and made
   `task_history` its own slice (BE 7.3). Line 3 above stands for four issues taken in order, so the order of the list is unchanged.
-- **The board** is for teams only. It is a kanban like Jira: cards in status columns, dragged to change status, sorted by
+- **The board** is for teams only. It is a kanban like Jira: cards in the columns To do, In progress, In review and Done, dragged to change status, sorted by
   priority or due date (no stored order inside a column). It is FE 8.0, which is reworded for it when taken up. Personal
   tasks stay a list.

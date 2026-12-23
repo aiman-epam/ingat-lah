@@ -1488,3 +1488,7 @@ Decisions made in conversation that no slice entry covers.
 | Decision | Reason |
 |---|---|
 | The kanban board is for the teams feature only (FE 8.0, #50). Personal tasks stay the list built in FE 4.0 and FE 5.0. This narrows the board agreement of 2026-12-15 | The owner decided it. #50 is to be reworded for columns and drag when it is taken up |
+| The team board has four columns: To do, In progress, In review and Done | The owner decided it. The backend needs a new task status first, and #50 now says so |
+| #50 puts the invite code after `#` (`/join#<code>`), not in the path | The token must not reach server logs, and a browser does not send the part after `#` |
+| In review is for team tasks only, and a personal task refuses it (#95) | The owner decided it. The board is a teams feature |
+| #95 (BE 7.4) is built just before FE 8.0 (#50) | The owner decided it. The team board needs the status first |
