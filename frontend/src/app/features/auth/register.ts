@@ -13,7 +13,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-types';
 import { Auth, LoginAfterRegisterError } from '../../core/session/auth';
 import { FieldErrors } from '../../shared/field-errors';
-import { mapServerErrors } from './server-errors';
+import { mapServerErrors } from '../../shared/server-errors';
 
 const PASSWORD_MIN_BYTES = 8;
 const PASSWORD_MAX_BYTES = 72;

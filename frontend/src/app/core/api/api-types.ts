@@ -70,3 +70,17 @@ export interface LoginResult {
   /** Seconds until the access token expires. */
   expiresIn: number;
 }
+
+/** `POST /api/tasks`. Leave an optional field out rather than sending it empty. */
+export interface CreateTaskRequest {
+  title: string;
+  description?: string;
+  priority: TaskPriority;
+  dueDate?: string;
+}
+
+/** `PUT /api/tasks/{id}` replaces the fields: a missing description or due date is cleared. */
+export interface UpdateTaskRequest extends CreateTaskRequest {
+  version: number;
+  status: TaskStatus;
+}
