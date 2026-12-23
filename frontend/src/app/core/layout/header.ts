@@ -38,6 +38,7 @@ export class Header {
   protected readonly links = [
     { path: '/tasks', label: 'Tasks' },
     { path: '/history', label: 'History' },
+    { path: '/teams', label: 'Teams' },
   ];
   protected readonly session = inject(Session);
   private readonly auth = inject(Auth);

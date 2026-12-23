@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { ApiError } from '../../core/api/api-types';
+import { ApiError } from '../core/api/api-types';
 
 /** A list that did not load: what went wrong, and a button to try again. */
 @Component({

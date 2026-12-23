@@ -1,4 +1,5 @@
 import { TaskPriority, TaskStatus } from '../../core/api/api-types';
+import { PAGE_SIZE, parsePage } from '../../shared/paging';
 
 export const STATUSES: readonly TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE'];
 export const PRIORITIES: readonly TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH'];
@@ -25,7 +26,6 @@ export const SORT_FIELDS = [
 export type SortField = (typeof SORT_FIELDS)[number];
 export type SortDirection = 'asc' | 'desc';
 
-export const PAGE_SIZE = 20;
 /** The default: newest first. It is not written to the URL. */
 export const DEFAULT_SORT = 'createdAt,desc';
 
@@ -107,10 +107,6 @@ export function toHistoryUrlParams(query: HistoryQuery): Record<string, string |
 /** The request to `GET /api/tasks/history`. */
 export function toHistoryApiParams(query: HistoryQuery): Record<string, string | number> {
   return { sort: query.sort, page: query.page, size: PAGE_SIZE };
-}
-
-function parsePage(page: string | undefined): number {
-  return /^\d+$/.test(page ?? '') ? Number(page) : 0;
 }
 
 function validSort(sort: string | undefined, fields: readonly SortField[]): sort is string {

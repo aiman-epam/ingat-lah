@@ -20,6 +20,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/tasks/task-history').then((m) => m.TaskHistory),
   },
   {
+    path: 'teams',
+    title: 'Teams',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/teams/team-list').then((m) => m.TeamList),
+  },
+  {
     path: '**',
     title: 'Page not found',
     loadComponent: () => import('./core/layout/not-found').then((m) => m.NotFound),

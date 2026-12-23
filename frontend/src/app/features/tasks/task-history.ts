@@ -12,10 +12,10 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { Page, Task } from '../../core/api/api-types';
-import { announcement } from './announcement';
-import { LoadError } from './load-error';
-import { Pager } from './pager';
-import { reloadAfterChange } from './reload-after-change';
+import { announcement } from '../../shared/announcement';
+import { LoadError } from '../../shared/load-error';
+import { Pager } from '../../shared/pager';
+import { reloadAfterChange } from '../../shared/reload-after-change';
 import { statusChanger } from './status-changer';
 import {
   HistoryQuery,
