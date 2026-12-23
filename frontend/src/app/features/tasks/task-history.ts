@@ -12,6 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { Page, Task } from '../../core/api/api-types';
+import { announcement } from './announcement';
 import { LoadError } from './load-error';
 import { Pager } from './pager';
 import { reloadAfterChange } from './reload-after-change';
@@ -69,7 +70,8 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
       </select>
     </label>
 
-    <div class="mt-6" aria-live="polite">
+    <p class="sr-only" aria-live="polite" data-testid="announce">{{ announcement() }}</p>
+    <div class="mt-6">
       @if (tasks.error(); as error) {
         <app-load-error [error]="error" (retry)="tasks.reload()" />
       } @else if (tasks.isLoading() && !tasks.hasValue()) {
@@ -138,6 +140,7 @@ export class TaskHistory {
     params: () => toHistoryApiParams(this.query()),
     stream: ({ params }) => this.api.get<Page<Task>>('/api/tasks/history', params),
   });
+  protected readonly announcement = announcement(this.tasks, 'history');
 
   /** The last success message and error. A new sort or page clears them. */
   protected readonly notice = linkedSignal({ source: this.query, computation: () => '' });

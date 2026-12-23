@@ -164,6 +164,20 @@ describe('TaskList', () => {
       expect(rows(el)).toHaveLength(1);
     });
 
+    it('announces the result in a short line, and does not make the whole list a live region', async () => {
+      const { harness, http, el } = await setup();
+      harness.detectChanges();
+      const announce = () => el.querySelector('[data-testid="announce"]')!.textContent.trim();
+      expect(announce()).toBe('Loading your tasks…');
+
+      listRequest(http, DEFAULTS).flush(success(aPage([aTask()])));
+      await settle(harness);
+
+      expect(announce()).toBe('1 task, page 1 of 1');
+      expect(el.querySelector('[data-testid="loading"]')).toBeNull();
+      expect(el.querySelector('ul')!.closest('[aria-live]')).toBeNull();
+    });
+
     it('shows the error with a retry that asks again', async () => {
       const { harness, http, el } = await setup();
       listRequest(http, DEFAULTS).flush(failure('The server had a problem.'), {

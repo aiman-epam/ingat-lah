@@ -1,5 +1,12 @@
+<a
+  href="#main"
+  class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-slate-900 focus:shadow"
+  data-testid="skip"
+  (click)="skipToMain($event)"
+  >Skip to the content</a
+>
 <app-header />
 <app-error-banner />
-<main class="mx-auto max-w-5xl px-4 py-6">
+<main #main tabindex="-1" class="mx-auto max-w-5xl px-4 py-6 focus:outline-none">
   <router-outlet />
 </main>

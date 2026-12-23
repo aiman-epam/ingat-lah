@@ -15,11 +15,13 @@ export const routes: Routes = [
   },
   {
     path: 'history',
+    title: 'History',
     canActivate: [authGuard],
     loadComponent: () => import('./features/tasks/task-history').then((m) => m.TaskHistory),
   },
   {
     path: '**',
+    title: 'Page not found',
     loadComponent: () => import('./core/layout/not-found').then((m) => m.NotFound),
   },
 ];

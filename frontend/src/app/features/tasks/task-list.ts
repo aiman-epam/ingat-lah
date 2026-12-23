@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,6 +15,8 @@ import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskPriority, TaskStatus } from '../../core/api/api-types';
+import { announcement } from './announcement';
+import { formatDay } from './dates';
 import { Session } from '../../core/session/session';
 import {
   PRIORITIES,
@@ -78,7 +79,7 @@ function today(): string {
 
 @Component({
   selector: 'app-task-list',
-  imports: [DatePipe, RouterLink, RouterOutlet, DeleteTask, LoadError, Pager, TaskRow],
+  imports: [RouterLink, RouterOutlet, DeleteTask, LoadError, Pager, TaskRow],
   providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -145,7 +146,8 @@ function today(): string {
       </label>
     </form>
 
-    <div class="mt-6" aria-live="polite">
+    <p class="sr-only" aria-live="polite" data-testid="announce">{{ announcement() }}</p>
+    <div class="mt-6">
       @if (tasks.error(); as error) {
         <app-load-error [error]="error" (retry)="tasks.reload()" />
       } @else if (tasks.isLoading() && !tasks.hasValue()) {
@@ -191,8 +193,7 @@ function today(): string {
                     [class]="isOverdue(task) ? 'font-semibold text-red-700' : 'text-slate-600'"
                     [attr.data-overdue]="isOverdue(task)"
                     data-testid="due"
-                    >{{ isOverdue(task) ? 'Overdue: ' : 'Due '
-                    }}{{ task.dueDate | date: 'mediumDate' }}</span
+                    >{{ isOverdue(task) ? 'Overdue: ' : 'Due ' }}{{ day(task.dueDate) }}</span
                   >
                 }
                 @if (showOwner(task)) {
@@ -285,6 +286,7 @@ export class TaskList {
     params: () => toApiParams(this.query()),
     stream: ({ params }) => this.api.get<Page<Task>>('/api/tasks', params),
   });
+  protected readonly announcement = announcement(this.tasks, 'tasks');
 
   /** The last success message and error. A new filter, sort or page clears them. */
   protected readonly notice = linkedSignal({ source: this.query, computation: () => '' });
@@ -346,6 +348,10 @@ export class TaskList {
 
   protected asPriority(event: Event): TaskPriority | undefined {
     return PRIORITIES.find((p) => p === this.value(event));
+  }
+
+  protected day(date: string): string {
+    return formatDay(date);
   }
 
   protected isOverdue(task: Task): boolean {
