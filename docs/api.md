@@ -90,6 +90,7 @@ A page comes back as `{content, page, size, totalElements, totalPages}`.
 | 403 | The `X-XSRF-TOKEN` header is missing or wrong. Also an action you may not do on something you can see: deleting a team task that is not yours (and you are not the leader), or a leader-only team action | nothing |
 | 404 | No such task, team, member or invite. A task or team that belongs to someone else, or was deleted, gives the same 404, and so does a bad invite token | nothing |
 | 409 | The email is already registered, a task was changed since you loaded it (`PUT` with an old `version`), or the team leader tries to leave. Reload the task and try again | nothing |
+| 429 | Too many logins for one email: 5 in 15 minutes, counted by email. The `Retry-After` header says how many seconds to wait. The same answer whether or not the email has an account | nothing |
 | 500 | Our bug. The message is always generic, and the details stay in the server log | nothing |
 | 503 | `GET /api/health` when the database is down | `{status, database}` |
 

@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.auth;
 
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.TooManyRequestsException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthCookieManager;
 import com.aiman.ingat_lah.security.WebMvcSecurityTestConfig;
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -101,6 +103,22 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.msg").value("Invalid email or password"))
+                .andReturn();
+
+        assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).noneMatch(c -> c.startsWith("access_token"));
+    }
+
+    @Test
+    void login_overTheLimit_returns429_withRetryAfterInWholeSeconds_andNoCookies() throws Exception {
+        when(authService.login(any(LoginRequest.class), any()))
+                .thenThrow(new TooManyRequestsException("Too many login attempts. Try again later", Duration.ofMillis(899_200)));
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "900"))
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.msg").value("Too many login attempts. Try again later"))
                 .andReturn();
 
         assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).noneMatch(c -> c.startsWith("access_token"));

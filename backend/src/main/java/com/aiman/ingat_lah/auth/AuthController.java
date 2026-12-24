@@ -59,6 +59,7 @@ public class AuthController {
     @SecurityRequirements
     @ApiData(LoginResponse.class)
     @ApiResponse(responseCode = "401", description = "Wrong email or password.")
+    @ApiResponse(responseCode = "429", description = "Too many attempts for this email. Wait the `Retry-After` seconds.")
     @PostMapping("/login")
     public ResponseEntity<ResponseUtil> login(
             @Valid @RequestBody LoginRequest request,

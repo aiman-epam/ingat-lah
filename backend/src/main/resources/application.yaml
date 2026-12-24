@@ -46,6 +46,12 @@ app:
     # A just-rotated token is still accepted this long, so parallel refreshes (two tabs) don't look like theft.
     reuse-grace: PT10S
     purge-cron: "0 0 3 * * *"
+  login-rate-limit:
+    # Logins allowed per email in one window. Every attempt counts, a successful login clears the count.
+    attempts: 5
+    window: PT15M
+    # Emails tracked at once. Above this, the oldest are dropped (see docs/decisions.md for what that allows).
+    max-cache-size: 10000
   team-invite:
     # How long a new team invite link works.
     ttl: P7D

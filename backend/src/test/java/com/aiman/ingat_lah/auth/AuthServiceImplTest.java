@@ -5,6 +5,7 @@ import com.aiman.ingat_lah.auth.refresh.RefreshTokenService;
 import com.aiman.ingat_lah.auth.refresh.RotatedRefreshToken;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.TooManyRequestsException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthUser;
 import com.aiman.ingat_lah.security.JwtTokenProvider;
@@ -31,6 +32,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -74,7 +80,8 @@ class AuthServiceImplTest {
                 authenticationManager,
                 tokenProvider,
                 refreshTokenService,
-                new RefreshTokenProperties(Duration.ofDays(7), Duration.ofSeconds(10)));
+                new RefreshTokenProperties(Duration.ofDays(7), Duration.ofSeconds(10)),
+                new LoginRateLimiter(new LoginRateLimitProperties(5, Duration.ofMinutes(15), 1000)));
     }
 
     @Test
@@ -153,6 +160,125 @@ class AuthServiceImplTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("aiman@example.com", "wrong-pass"), "old-refresh"))
                 .isInstanceOf(BadCredentialsException.class);
         verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    void login_afterFiveWrongPasswords_isTooManyRequests_withoutCheckingThePassword() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        LoginRequest request = new LoginRequest("aiman@example.com", "wrong-pass");
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> authService.login(request, null)).isInstanceOf(BadCredentialsException.class);
+        }
+
+        assertThatThrownBy(() -> authService.login(request, null))
+                .isInstanceOf(TooManyRequestsException.class)
+                .hasMessage("Too many login attempts. Try again later");
+        // not even a right password gets through while blocked, and BCrypt is not run for it
+        verify(authenticationManager, times(5)).authenticate(any());
+    }
+
+    @Test
+    void login_countsAnEmailOnceWhateverItsCaseAndSpaces() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        String[] spellings = {"aiman@example.com", " AIMAN@example.com", "Aiman@Example.com ", "aiman@EXAMPLE.com", "  aiman@example.com  "};
+        for (String email : spellings) {
+            assertThatThrownBy(() -> authService.login(new LoginRequest(email, "wrong-pass"), null))
+                    .isInstanceOf(BadCredentialsException.class);
+        }
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("Aiman@example.com", "wrong-pass"), null))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void login_blocksAnEmailWithNoAccountTheSameWayAsOneWithAnAccount() {
+        // the repository is never asked, so the answer cannot depend on whether the account exists
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", "wrong-pass"), null))
+                    .isInstanceOf(BadCredentialsException.class);
+        }
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", "wrong-pass"), null))
+                .isInstanceOf(TooManyRequestsException.class)
+                .hasMessage("Too many login attempts. Try again later");
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void login_blockingOneEmail_doesNotBlockAnother() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        for (int i = 0; i < 6; i++) {
+            try {
+                authService.login(new LoginRequest("aiman@example.com", "wrong-pass"), null);
+            } catch (RuntimeException expected) {
+                // the sixth is the 429
+            }
+        }
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("other@example.com", "wrong-pass"), null))
+                .isInstanceOf(BadCredentialsException.class);
+    }
+
+    @Test
+    void login_aSuccessfulLogin_givesTheAttemptsBack() {
+        User user = existingUser();
+        when(authenticationManager.authenticate(any()))
+                .thenThrow(new BadCredentialsException("bad"))
+                .thenThrow(new BadCredentialsException("bad"))
+                .thenThrow(new BadCredentialsException("bad"))
+                .thenThrow(new BadCredentialsException("bad"))
+                .thenReturn(UsernamePasswordAuthenticationToken.authenticated(AuthUser.withoutPassword(user), null, List.of()))
+                .thenThrow(new BadCredentialsException("bad"));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(tokenProvider.generateToken(any(AuthUser.class))).thenReturn("access-jwt");
+        when(refreshTokenService.issue(user)).thenReturn("new-refresh");
+        LoginRequest request = new LoginRequest("aiman@example.com", "supersecret1");
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> authService.login(request, null)).isInstanceOf(BadCredentialsException.class);
+        }
+        authService.login(request, null);
+
+        // five more wrong ones fit again: the fifth is still a 401, not a 429
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> authService.login(request, null)).isInstanceOf(BadCredentialsException.class);
+        }
+    }
+
+    @Test
+    void login_withParallelWrongPasswords_letsOnlyFiveReachThePasswordCheck() throws Exception {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+        int threads = 40;
+        AtomicInteger unauthorized = new AtomicInteger();
+        AtomicInteger blocked = new AtomicInteger();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<java.util.concurrent.Future<?>> done = new java.util.ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                done.add(pool.submit(() -> {
+                    start.await();
+                    try {
+                        authService.login(new LoginRequest("aiman@example.com", "wrong-pass"), null);
+                    } catch (BadCredentialsException e) {
+                        unauthorized.incrementAndGet();
+                    } catch (TooManyRequestsException e) {
+                        blocked.incrementAndGet();
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (java.util.concurrent.Future<?> f : done) {
+                f.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(unauthorized.get()).isEqualTo(5);
+        assertThat(blocked.get()).isEqualTo(threads - 5);
+        verify(authenticationManager, times(5)).authenticate(any());
     }
 
     @Test
