@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-24 (`main` at `a7589a5`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-24 (`main` at `7c184d9`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (360 tests; CI on `main` passed for `a7589a5`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address, with a successful login giving one back (BE 2.4, #60, merged in #114).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (364 tests; CI on `main` passed for `7c184d9`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address, with a successful login giving one back (BE 2.4, #60, merged in #114). The service log is quieter: a health probe and an expected business exception log at DEBUG in the aspect (BE 2.6, #62, merged in #118).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -18,6 +18,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 - Team invite links: make, revoke, join with a token (BE 7.1, #71)
 - Team tasks: a task on a team board, assignment, the `teamId` filter, unassign on leave (BE 7.2, #72)
 - Team task timeline: `task_history` rows for every change, and the durations (BE 7.3, #73)
+- Quieter service log: a health probe and an expected business exception log at DEBUG in `ServiceLoggingAspect` (BE 2.6, #62)
 
 | Endpoint | Notes |
 |---|---|
@@ -47,10 +48,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** the BE 2.6 PR (#62). BE 2.4 (#60) is merged in #114. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
+**Open PRs:** none. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
-**In progress:** BE 2.6 (#62, `chore/logging-noise`): a health probe logs at DEBUG, and an expected business exception is logged once (by the handler). PR open, waiting for the owner. #61 (BE 2.5) is parked until a slice deletes users.
-  **Next step:** #63 (BE 2.7), after #62 merges. Read the issue, give a short plan and wait for the owner's OK. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
+**In progress:** nothing. BE 2.6 is merged in #118, CI on `main` passed, and its worktree and branch are removed. #61 (BE 2.5) is parked until a slice deletes users.
+  **Next step:** #63 (BE 2.7). Read the issue, give a short plan and wait for the owner's OK. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
   The owner's plan (2026-12-23): finish the hardening slices (#60, #62, #63), then review the whole UI with `docker compose up -d --build`, put the fixes in one issue ("FE 9.0: UI review fixes", not written yet), decide on the end-to-end tests that FE 7.0 postponed, and only then start CD (#18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -162,7 +163,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
     - #109 FE 8.5: Add and assign tasks on the team board (DONE, #111, put before #106 because both change the cards: the owner approved the split on 2026-12-23)
     - #106 FE 8.4: Add the team task timeline (DONE, #112)
 13. #60 BE 2.4: Add rate limiting to login and register (DONE, #114: per email on login, per address on login and register, Bucket4j and Caffeine)
-14. #62 BE 2.6: Reduce logging noise from the service aspect (DONE, PR open)
+14. #62 BE 2.6: Reduce logging noise from the service aspect (DONE, #118)
 15. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
 16. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
 
