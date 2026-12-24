@@ -1759,6 +1759,20 @@ Two layers. Per email: 5 login attempts in 15 minutes. Per client address: 60 lo
 - `docker compose config -q` accepts the compose file. The compose run itself was not tried.
 - Checked by breaking it on purpose, each time with tests that failed: no email `consume` (4), no `reset` (1), no normalization (1), email `consume` after the password check (4), no `@Size` on the login email (1), valve off (3), every sender trusted (1), no address check on login (4), a log line for every block (4), no refund (2), a refund that clears everything (1), a refund on registration (2), IPv6 counted whole (2), IPv4 grouped by /24 (10), a /48 instead of a /64 (2), and the pages' 4xx rule narrowed to below 429 (1 each).
 
+## Less noise from the service aspect (BE 2.6, #62)
+
+`ServiceLoggingAspect` wrote an INFO line for every service call and a WARN line for every exception. Two cases were noise.
+
+| Decision | Reason | Alternative |
+|---|---|---|
+| A health probe logs at DEBUG, not INFO. It is found by its target (`instanceof HealthService`) | Probes run every few seconds and say nothing new. Nothing else changes for other services | Skipping the pointcut for the health package: it hides the line in DEBUG too |
+| An expected business exception (404, 400, 401, 403, 409, 429) logs at DEBUG in the aspect, not WARN | `GlobalExceptionHandler` already logs "Request rejected" at WARN, and the rate limiter logs a block once. A second WARN said the same thing | Removing the handler's line: the handler is the one place that knows the HTTP status |
+| Any other exception still logs WARN in the aspect | A 500 is logged at ERROR with a stack trace by the handler, and the aspect line is the one with the timing | |
+
+Not covered: the handler's own line (`Request rejected`) and the rate limiter's are unchanged. The aspect does not log the arguments, as before.
+
+**Checked by** putting the old aspect back: the health test and the business exception test fail. `ServiceLoggingAspectTest` uses a log appender and a proxy with the real aspect, and adds 4 tests.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").

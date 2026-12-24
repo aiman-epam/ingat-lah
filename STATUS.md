@@ -47,10 +47,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** none. BE 2.4 (#60) is merged in #114. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
+**Open PRs:** the BE 2.6 PR (#62). BE 2.4 (#60) is merged in #114. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
-**In progress:** nothing. BE 2.4 is merged, CI on `main` passed, and its worktree is removed.
-  **Next step:** #62 (BE 2.6), then #63, in order. Read the issue, give a short plan and wait for the owner's OK. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
+**In progress:** BE 2.6 (#62, `chore/logging-noise`): a health probe logs at DEBUG, and an expected business exception is logged once (by the handler). PR open, waiting for the owner. #61 (BE 2.5) is parked until a slice deletes users.
+  **Next step:** #63 (BE 2.7), after #62 merges. Read the issue, give a short plan and wait for the owner's OK. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
   The owner's plan (2026-12-23): finish the hardening slices (#60, #62, #63), then review the whole UI with `docker compose up -d --build`, put the fixes in one issue ("FE 9.0: UI review fixes", not written yet), decide on the end-to-end tests that FE 7.0 postponed, and only then start CD (#18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -162,7 +162,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
     - #109 FE 8.5: Add and assign tasks on the team board (DONE, #111, put before #106 because both change the cards: the owner approved the split on 2026-12-23)
     - #106 FE 8.4: Add the team task timeline (DONE, #112)
 13. #60 BE 2.4: Add rate limiting to login and register (DONE, #114: per email on login, per address on login and register, Bucket4j and Caffeine)
-14. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
+14. #62 BE 2.6: Reduce logging noise from the service aspect (DONE, PR open)
 15. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
 16. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
 
