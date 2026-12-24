@@ -1,11 +1,11 @@
 # Status
 
-Last updated: 2026-12-24 (`main` at `7c184d9`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-24 (`main` at `43419d1`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (367 tests on the branch; CI on `main` passed for `7c184d9`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address, with a successful login giving one back (BE 2.4, #60, merged in #114). The service log is quieter: a health probe and an expected business exception log at DEBUG in the aspect (BE 2.6, #62, merged in #118). Small review findings: a method-validation error gives one message per field, `@SQLDelete` also sets `updated_at`, and `TaskServiceImpl` and `TeamServiceImpl` take an injected `Clock` (BE 2.7, #63, PR #120).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (367 tests; CI on `main` passed for `43419d1`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address, with a successful login giving one back (BE 2.4, #60, merged in #114). The service log is quieter: a health probe and an expected business exception log at DEBUG in the aspect (BE 2.6, #62, merged in #118). Small review findings: a method-validation error gives one message per field, `@SQLDelete` also sets `updated_at`, and `TaskServiceImpl` and `TeamServiceImpl` take an injected `Clock` (BE 2.7, #63, merged in #120).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -48,10 +48,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** BE 2.7 (#63) is in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
+**Open PRs:** none. BE 2.7 (#63) is merged in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
-**In progress:** BE 2.7 (#63) is built and in review in #120 (branch `refactor/small-review-findings`). #61 (BE 2.5) is parked until a slice deletes users.
-  **Next step:** after #120 merges, the owner's plan below: review the whole UI. The hardening slices are done. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
+**In progress:** nothing. BE 2.7 is merged in #120, CI on `main` passed, and its worktree and branch are removed. #61 (BE 2.5) is parked until a slice deletes users.
+  **Next step:** the hardening slices are done. The owner's plan below starts: review the whole UI with `docker compose up -d --build`. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
   The owner's plan (2026-12-23): finish the hardening slices (#60, #62, #63), then review the whole UI with `docker compose up -d --build`, put the fixes in one issue ("FE 9.0: UI review fixes", not written yet), decide on the end-to-end tests that FE 7.0 postponed, and only then start CD (#18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
