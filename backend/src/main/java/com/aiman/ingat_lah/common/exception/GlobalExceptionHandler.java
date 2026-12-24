@@ -72,6 +72,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return error(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    /**
+     * The wait is rounded up to whole seconds, and is at least 1, so a client never retries too early. Not logged here:
+     * the limiter logs the first block of each key in each window, and a log line per request would be a flood.
+     */
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ResponseUtil> handleTooManyRequests(TooManyRequestsException ex) {
+        long seconds = Math.max(1, (ex.getRetryAfter().toMillis() + 999) / 1000);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+                .body(ResponseUtil.createErrorResponse(ex.getMessage()));
+    }
+
     /** Two writes to one row from the same version: the later one lost the race. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ResponseUtil> handleOptimisticLock() {

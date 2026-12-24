@@ -34,6 +34,11 @@ services:
       JWT_EXPIRATION: ${JWT_EXPIRATION:-PT15M}
       REFRESH_TOKEN_EXPIRATION: ${REFRESH_TOKEN_EXPIRATION:-P7D}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Keep this equal to the frontend's ipv4_address below, which sits inside the subnet at the bottom. If that
+      # subnet clashes with another network on your machine, change all three together.
+      # Only the frontend's nginx (its fixed address below) may say who the client is, so the rate limit by address
+      # cannot be dodged with a made-up X-Forwarded-For sent straight to port 8080.
+      TRUSTED_PROXIES: 172\.30\.0\.10
     ports:
       # Swagger UI at http://localhost:8080/swagger-ui.html. Localhost only.
       - "127.0.0.1:8080:8080"
@@ -43,9 +48,19 @@ services:
     container_name: ingat-lah-frontend
     depends_on:
       - backend
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
     ports:
       # The app: http://localhost:4200. It sends /api to the backend.
       - "127.0.0.1:4200:8080"
+
+networks:
+  default:
+    # A fixed range, so nginx can have a fixed address that the backend trusts (see TRUSTED_PROXIES above).
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   postgres-data:

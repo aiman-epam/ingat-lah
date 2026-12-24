@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record LoginRequest(
-        @Schema(example = "aiman@example.com") @NotBlank @Email String email,
+        @Schema(example = "aiman@example.com") @NotBlank @Email @Size(max = 255) String email,
         @Schema(example = "a-long-password-1") @NotBlank @Size(max = 72) String password
 ) {
 

@@ -41,6 +41,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtTokenProvider tokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final RefreshTokenProperties refreshTokenProperties;
+    private final LoginRateLimiter loginRateLimiter;
 
     /**
      * Not transactional: BCrypt takes about 100 ms of CPU, and a transaction would hold a database connection for all of
@@ -65,15 +66,19 @@ public class AuthServiceImpl implements AuthService {
 
     /**
      * Bad credentials throw {@code BadCredentialsException}, which the exception handler turns into a 401.
+     * An attempt is taken from the email's limit before the password is checked, so an email with none left gets a 429
+     * whether or not the account exists. A successful login gives the attempts back.
      * Not transactional, for the same reason as {@link #register}: the password check must not hold a connection.
      */
     @Override
     public LoginResult login(LoginRequest request, String previousRefreshToken) {
+        loginRateLimiter.consume(request.email());
         Authentication authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(
                         request.email(), request.password()
                 ));
 
+        loginRateLimiter.reset(request.email());
         AuthUser authUser = (AuthUser) authentication.getPrincipal();
         User user = userRepository.findById(authUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));

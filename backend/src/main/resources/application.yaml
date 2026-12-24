@@ -33,6 +33,14 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Tomcat's remote IP valve: X-Forwarded-For is believed only on a request from an address matching internal-proxies,
+  # and then the client is the last address in it that is not a proxy, so an address a client invents at the front
+  # of the header is ignored. Any other request keeps its own address. The default trusts this machine only (the
+  # `ng serve` proxy). Set TRUSTED_PROXIES to the address of the proxy in front of the API (a regex).
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '${TRUSTED_PROXIES:127\.0\.0\.1|::1|0:0:0:0:0:0:0:1}'
 
 app:
   jwt:
@@ -46,6 +54,15 @@ app:
     # A just-rotated token is still accepted this long, so parallel refreshes (two tabs) don't look like theft.
     reuse-grace: PT10S
     purge-cron: "0 0 3 * * *"
+  login-rate-limit:
+    # Logins allowed per email in one window. Every attempt counts, a successful login clears the count.
+    attempts: 5
+    # Logins, and registrations, allowed per client address in one window, counted apart. Much higher than the
+    # email limit because one address can be an office. A success never clears it.
+    ip-attempts: 60
+    window: PT15M
+    # Emails, and addresses, tracked at once. Above this, the oldest are dropped (see docs/decisions.md for what that allows).
+    max-cache-size: 10000
   team-invite:
     # How long a new team invite link works.
     ttl: P7D

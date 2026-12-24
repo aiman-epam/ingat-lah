@@ -177,6 +177,22 @@ describe('Register', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('shows "Too many attempts, try again later" on a 429', async () => {
+    const { fixture, el, http, navigate, fill } = setup();
+    await fixture.whenStable();
+    fill();
+
+    submitForm(el);
+    http.expectOne('/api/auth/register').flush(failure('Too many attempts, try again later'), {
+      status: 429,
+      statusText: 'Too Many Requests',
+    });
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual(['Too many attempts, try again later']);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('shows the API field errors next to their inputs', async () => {
     const { fixture, el, http, fill } = setup();
     await fixture.whenStable();

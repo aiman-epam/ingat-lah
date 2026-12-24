@@ -1,12 +1,14 @@
 package com.aiman.ingat_lah.auth;
 
 import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.TooManyRequestsException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthCookieManager;
 import com.aiman.ingat_lah.security.WebMvcSecurityTestConfig;
 import com.aiman.ingat_lah.user.UserResponse;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -29,12 +31,16 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -51,6 +57,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private AddressRateLimiter addressRateLimiter;
 
     @Test
     void login_setsTwoHttpOnlyCookies_andNeverPutsATokenInTheBody() throws Exception {
@@ -107,12 +116,134 @@ class AuthControllerTest {
     }
 
     @Test
+    void login_overTheLimit_returns429_withRetryAfterInWholeSeconds_andNoCookies() throws Exception {
+        when(authService.login(any(LoginRequest.class), any()))
+                .thenThrow(new TooManyRequestsException("Too many attempts, try again later", Duration.ofMillis(899_200)));
+
+        MvcResult result = mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "900"))
+                .andExpect(jsonPath("$.result").value(false))
+                .andExpect(jsonPath("$.msg").value("Too many attempts, try again later"))
+                .andReturn();
+
+        assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).noneMatch(c -> c.startsWith("access_token"));
+    }
+
+    @Test
+    void login_checksTheAddressBeforeTheEmail_andCountsTheCallersAddress() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenReturn(loginResult());
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .with(request -> {
+                            request.setRemoteAddr("203.0.113.7");
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isOk());
+
+        InOrder order = inOrder(addressRateLimiter, authService);
+        order.verify(addressRateLimiter).consume(AddressRateLimiter.Endpoint.LOGIN, "203.0.113.7");
+        order.verify(authService).login(any(LoginRequest.class), any());
+    }
+
+    @Test
+    void login_succeeding_refundsOneAttemptToTheAddress() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenReturn(loginResult());
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .with(request -> {
+                            request.setRemoteAddr("203.0.113.7");
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isOk());
+
+        verify(addressRateLimiter).refund(AddressRateLimiter.Endpoint.LOGIN, "203.0.113.7");
+    }
+
+    @Test
+    void login_failing_refundsNothing() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenThrow(new BadCredentialsException("bad"));
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized());
+
+        verify(addressRateLimiter, never()).refund(any(), any());
+    }
+
+    @Test
+    void login_blockedByTheEmailLimit_refundsNothing() throws Exception {
+        when(authService.login(any(LoginRequest.class), any()))
+                .thenThrow(new TooManyRequestsException("Too many attempts, try again later", Duration.ofSeconds(30)));
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests());
+
+        verify(addressRateLimiter, never()).refund(any(), any());
+    }
+
+    @Test
+    void register_succeeding_refundsNothing() throws Exception {
+        when(authService.register(any(RegisterRequest.class))).thenReturn(userResponse());
+
+        mockMvc.perform(post("/api/auth/register").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"aiman@example.com\", \"password\": \"supersecret1\", \"fullName\": \"Aiman\"}"))
+                .andExpect(status().isCreated());
+
+        verify(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.REGISTER), any());
+        verify(addressRateLimiter, never()).refund(any(), any());
+    }
+
+    @Test
+    void login_fromAnAddressOverTheLimit_returns429_andNeverReachesTheService() throws Exception {
+        doThrow(new TooManyRequestsException("Too many attempts, try again later", Duration.ofSeconds(30)))
+                .when(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.LOGIN), any());
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"))
+                .andExpect(jsonPath("$.msg").value("Too many attempts, try again later"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void register_fromAnAddressOverTheLimit_returns429_andNeverReachesTheService() throws Exception {
+        doThrow(new TooManyRequestsException("Too many attempts, try again later", Duration.ofSeconds(30)))
+                .when(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.REGISTER), any());
+
+        mockMvc.perform(post("/api/auth/register").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"aiman@example.com\", \"password\": \"supersecret1\", \"fullName\": \"Aiman\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
     void login_withInvalidInput_returns400_withFieldErrors() throws Exception {
         mockMvc.perform(post("/api/auth/login").with(validCsrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"nope\", \"password\": \"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.email").exists())
                 .andExpect(jsonPath("$.data.password").exists());
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void login_withAnEmailOver255Characters_returns400_beforeTheLimiterCouldKeepIt() throws Exception {
+        // a valid address by @Email (local part 64, domain under 255), but over 255 characters in all
+        String longEmail = "a".repeat(64) + "@" + ("b".repeat(60) + ".").repeat(4) + "com";
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"" + longEmail + "\", \"password\": \"supersecret1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.email").exists());
         verifyNoInteractions(authService);
     }
 
