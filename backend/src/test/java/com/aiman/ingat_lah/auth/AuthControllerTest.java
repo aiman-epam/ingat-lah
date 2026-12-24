@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -145,6 +146,57 @@ class AuthControllerTest {
         InOrder order = inOrder(addressRateLimiter, authService);
         order.verify(addressRateLimiter).consume(AddressRateLimiter.Endpoint.LOGIN, "203.0.113.7");
         order.verify(authService).login(any(LoginRequest.class), any());
+    }
+
+    @Test
+    void login_succeeding_refundsOneAttemptToTheAddress() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenReturn(loginResult());
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .with(request -> {
+                            request.setRemoteAddr("203.0.113.7");
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isOk());
+
+        verify(addressRateLimiter).refund(AddressRateLimiter.Endpoint.LOGIN, "203.0.113.7");
+    }
+
+    @Test
+    void login_failing_refundsNothing() throws Exception {
+        when(authService.login(any(LoginRequest.class), any())).thenThrow(new BadCredentialsException("bad"));
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized());
+
+        verify(addressRateLimiter, never()).refund(any(), any());
+    }
+
+    @Test
+    void login_blockedByTheEmailLimit_refundsNothing() throws Exception {
+        when(authService.login(any(LoginRequest.class), any()))
+                .thenThrow(new TooManyRequestsException("Too many attempts, try again later", Duration.ofSeconds(30)));
+
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests());
+
+        verify(addressRateLimiter, never()).refund(any(), any());
+    }
+
+    @Test
+    void register_succeeding_refundsNothing() throws Exception {
+        when(authService.register(any(RegisterRequest.class))).thenReturn(userResponse());
+
+        mockMvc.perform(post("/api/auth/register").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"aiman@example.com\", \"password\": \"supersecret1\", \"fullName\": \"Aiman\"}"))
+                .andExpect(status().isCreated());
+
+        verify(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.REGISTER), any());
+        verify(addressRateLimiter, never()).refund(any(), any());
     }
 
     @Test

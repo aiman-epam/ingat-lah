@@ -74,6 +74,7 @@ public class AuthController {
         // The address first: a blocked address must not use up the attempts of the email it is guessing.
         addressRateLimiter.consume(AddressRateLimiter.Endpoint.LOGIN, httpRequest.getRemoteAddr());
         LoginResult result = authService.login(request, previousRefreshToken);
+        addressRateLimiter.refund(AddressRateLimiter.Endpoint.LOGIN, httpRequest.getRemoteAddr());
 
         authCookieManager.writeLoginCookies(result, httpRequest, httpResponse);
 

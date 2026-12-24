@@ -92,6 +92,61 @@ class AddressRateLimiterTest {
     }
 
     @Test
+    void refund_givesBackOneAttempt_notAll() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        for (int i = 0; i < 3; i++) {
+            limiter.consume(Endpoint.LOGIN, "203.0.113.7");
+        }
+
+        limiter.refund(Endpoint.LOGIN, "203.0.113.7");
+
+        assertThatCode(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.7")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.7"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void refund_neverGoesAboveTheLimit() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        limiter.consume(Endpoint.LOGIN, "203.0.113.7");
+
+        for (int i = 0; i < 10; i++) {
+            limiter.refund(Endpoint.LOGIN, "203.0.113.7");
+        }
+
+        assertThatCode(() -> {
+            for (int i = 0; i < 3; i++) {
+                limiter.consume(Endpoint.LOGIN, "203.0.113.7");
+            }
+        }).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.7"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void refund_ofOneAddressOrEndpoint_doesNotHelpAnother() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        for (int i = 0; i < 3; i++) {
+            limiter.consume(Endpoint.LOGIN, "203.0.113.7");
+        }
+
+        limiter.refund(Endpoint.LOGIN, "203.0.113.8");
+        limiter.refund(Endpoint.REGISTER, "203.0.113.7");
+
+        assertThatThrownBy(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.7"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void refund_ofAnAddressNeverSeen_isHarmless_andTracksNothing() {
+        AddressRateLimiter limiter = limiter(3, 100);
+
+        limiter.refund(Endpoint.LOGIN, "203.0.113.7");
+
+        assertThat(limiter.trackedAddresses()).isZero();
+    }
+
+    @Test
     void theCacheIsBounded() {
         AddressRateLimiter limiter = limiter(60, 50);
         for (int i = 0; i < 5_000; i++) {

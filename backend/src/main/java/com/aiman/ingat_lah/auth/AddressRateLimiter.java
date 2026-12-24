@@ -12,7 +12,8 @@ import java.util.function.UnaryOperator;
  * address (an office, a campus, a phone network). It catches one machine trying one password on many emails, which the
  * per-email limit cannot. Login and register have separate counts, so a flood of sign-ups does not block logins.
  * <p>
- * Every request counts and a success does not clear it: an address does not earn its attempts back.
+ * Every request counts. A successful login gives one attempt back, so honest logins are free and failed ones are not.
+ * Nothing ever clears the count, and registering is never refunded.
  * <p>
  * The address is {@code request.getRemoteAddr()}. It is the real client only when Tomcat's remote IP valve has
  * replaced it, which happens only for a request from {@code TRUSTED_PROXIES} (see {@code application.yaml}).
@@ -41,6 +42,14 @@ public class AddressRateLimiter {
      */
     public void consume(Endpoint endpoint, String address) {
         limiter.consume(endpoint + " " + address);
+    }
+
+    /**
+     * Gives one attempt back after a successful login, so people who log in fine do not use up the address's
+     * attempts. Only one, and never above the limit: it does not clear what failed attempts used.
+     */
+    public void refund(Endpoint endpoint, String address) {
+        limiter.refund(endpoint + " " + address);
     }
 
     long trackedAddresses() {

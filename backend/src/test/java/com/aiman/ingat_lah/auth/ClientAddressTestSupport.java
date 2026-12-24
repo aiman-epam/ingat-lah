@@ -35,12 +35,26 @@ final class ClientAddressTestSupport {
 
     /** The status of a wrong login that says it comes from {@code forwardedFor} (or sends no header when null). */
     int wrongLogin(String forwardedFor) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + "/api/auth/login"))
+        return login(UUID.randomUUID() + "@example.com", "wrong-password", forwardedFor);
+    }
+
+    int login(String email, String password, String forwardedFor) throws Exception {
+        return post("/api/auth/login", "{\"email\": \"" + email + "\", \"password\": \"" + password + "\"}",
+                forwardedFor);
+    }
+
+    int register(String email, String password, String forwardedFor) throws Exception {
+        return post("/api/auth/register",
+                "{\"email\": \"" + email + "\", \"password\": \"" + password + "\", \"fullName\": \"Aiman\"}",
+                forwardedFor);
+    }
+
+    private int post(String path, String json, String forwardedFor) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
                 .header("Content-Type", "application/json")
                 .header("Cookie", "XSRF-TOKEN=" + csrfToken)
                 .header("X-XSRF-TOKEN", csrfToken)
-                .POST(HttpRequest.BodyPublishers.ofString(
-                        "{\"email\": \"" + UUID.randomUUID() + "@example.com\", \"password\": \"wrong-password\"}"));
+                .POST(HttpRequest.BodyPublishers.ofString(json));
         if (forwardedFor != null) {
             request.header("X-Forwarded-For", forwardedFor);
         }

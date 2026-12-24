@@ -57,6 +57,35 @@ class TrustedProxyClientAddressTest {
     }
 
     @Test
+    void successfulLogins_doNotUseUpTheAddress_butFailedOnesStillDo() throws Exception {
+        String email = java.util.UUID.randomUUID() + "@example.com";
+        assertThat(server.register(email, "supersecret1", "203.0.113.21")).isEqualTo(201);
+
+        // ten good logins from an address that is allowed three: each one is refunded
+        for (int i = 0; i < 10; i++) {
+            assertThat(server.login(email, "supersecret1", "203.0.113.20")).isEqualTo(200);
+        }
+
+        // the refund gave back one attempt each time, not the failed ones' attempts
+        for (int i = 0; i < 3; i++) {
+            assertThat(server.wrongLogin("203.0.113.20")).isEqualTo(401);
+        }
+        assertThat(server.wrongLogin("203.0.113.20")).isEqualTo(429);
+        assertThat(server.login(email, "supersecret1", "203.0.113.20")).isEqualTo(429);
+    }
+
+    @Test
+    void registrations_areNeverRefunded() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            assertThat(server.register(java.util.UUID.randomUUID() + "@example.com", "supersecret1", "203.0.113.30"))
+                    .isEqualTo(201);
+        }
+
+        assertThat(server.register(java.util.UUID.randomUUID() + "@example.com", "supersecret1", "203.0.113.30"))
+                .isEqualTo(429);
+    }
+
+    @Test
     void withParallelRequests_exactlyTheLimitGetsThrough() throws Exception {
         int threads = 20;
         CountDownLatch start = new CountDownLatch(1);

@@ -70,6 +70,17 @@ class KeyedRateLimiter {
         }
     }
 
+    /**
+     * Gives the key one attempt back, never above the limit. Does nothing for a key that is not tracked, because its
+     * bucket is full already.
+     */
+    void refund(String key) {
+        Bucket bucket = buckets.getIfPresent(key);
+        if (bucket != null) {
+            bucket.addTokens(1);
+        }
+    }
+
     /** Gives the key all its attempts back. */
     void reset(String key) {
         buckets.invalidate(key);
