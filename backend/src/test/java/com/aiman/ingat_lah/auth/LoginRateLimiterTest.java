@@ -27,7 +27,7 @@ class LoginRateLimiterTest {
     };
 
     private LoginRateLimiter limiter(long maxCacheSize) {
-        return new LoginRateLimiter(new LoginRateLimitProperties(5, Duration.ofMinutes(15), maxCacheSize), clock);
+        return new LoginRateLimiter(new LoginRateLimitProperties(5, 60, Duration.ofMinutes(15), maxCacheSize), clock);
     }
 
     @Test

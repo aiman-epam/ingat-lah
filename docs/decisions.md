@@ -1700,48 +1700,61 @@ The last of the teams screens (#50). Every card on the team board has a small cl
 - By hand, in headless Chromium against `ng serve`, the backend and a throwaway PostgreSQL: no history request when the board loads, Tab to the icon and Enter, one request, the dialog holds focus, Escape closes it and focus returns to the icon. A leader and a member made a task, assigned it, moved it and finished it, and the timeline showed all four changes with names.
 - Checked by breaking it on purpose, each time with a test that failed: a null shown as a duration, a former member shown as an id, an unknown "on time" shown as No, and a 404 not handled.
 
-## Rate limiting for login (BE 2.4, #60)
+## Rate limiting for login and register (BE 2.4, #60)
 
-Five login attempts per email in 15 minutes. The sixth gets a 429 with a `Retry-After` header.
+Two layers. Per email: 5 login attempts in 15 minutes. Per client address: 60 logins and 60 registrations in 15 minutes, counted apart. Over a limit the answer is a 429 with a `Retry-After` header and the message "Too many attempts, try again later".
 
 ### What we built
-- `LoginRateLimiter`: one Bucket4j bucket per email (5 attempts, `refillIntervally`, 15 minutes), kept in a Caffeine cache.
-- `AuthServiceImpl.login` takes one attempt before it checks the password. A successful login clears the email's count.
-- The key is the email as sent, trimmed and lower-cased with `User.normalizeEmail`. `Aiman@x.com ` and `aiman@x.com` share one bucket.
-- The 429 is the same message for an email with an account and one without. The limiter runs before any database lookup.
-- `TooManyRequestsException` is turned into the 429 envelope in `GlobalExceptionHandler`. `Retry-After` is whole seconds, rounded up, at least 1.
-- Each blocked attempt is logged at WARN with a short SHA-256 fingerprint of the email and the seconds to wait. No email, no password.
-- Settings are under `app.login-rate-limit` (`attempts`, `window`, `max-cache-size`).
+- `KeyedRateLimiter`: one Bucket4j bucket per key (`refillIntervally`, all attempts come back together at the end of the window) in a bounded Caffeine cache. `LoginRateLimiter` (key: the email, trimmed and lower-cased) and `AddressRateLimiter` (key: endpoint and address) are built on it.
+- `AuthServiceImpl.login` takes an email attempt before it checks the password. A successful login clears the email's count.
+- `AuthController` takes an address attempt first on `login` and `register`, so a blocked address does not use up the attempts of the email it is guessing. A success never clears an address.
+- The 429 is the same message for an email with an account and one without, and for both layers. The limits run before any database lookup.
+- The client address is `request.getRemoteAddr()`. `X-Forwarded-For` is believed only from a proxy in `TRUSTED_PROXIES`, through Tomcat's remote IP valve (`server.forward-headers-strategy: native`). The default trusts this machine only. In `docker-compose.yml` the frontend's nginx has a fixed address (172.30.0.10) and is the only trusted proxy.
+- A blocked key is logged once per window, not once per request: a fingerprint for an email, the address for an address. No email, no password. The 429 handler does not log.
+- The login and register pages show the API's message. No countdown.
+- Settings: `app.login-rate-limit` (`attempts`, `ip-attempts`, `window`, `max-cache-size`).
 
 ### Why these choices
 | Topic | Choice | Why | Alternatives considered |
 |---|---|---|---|
 | Library | Bucket4j (local, in memory) with Caffeine | The refill and concurrency maths is already tested, and the same buckets can move to Redis or JDBC if there are several replicas | A hand-written counter map |
-| Where | In the login service, not a filter | The email is in the JSON body, and a filter would have to read and replay the body. The service also knows the outcome, so it can clear the count on success | A filter keyed on the address |
-| When | Before the password check | A guess must not cost a BCrypt run once the limit is hit. The take is atomic, so parallel guesses cannot go past 5 | Count after a failure |
-| Refill | `refillIntervally`: all 5 come back together after 15 minutes | Easy to say and to test: "5 per 15 minutes". A greedy refill would give one attempt every 3 minutes | `refillGreedy` |
-| Key | The normalized email, whether or not it exists | A 429 must not show which emails have an account | Only existing accounts |
-| Cache bound | At most 10,000 emails, dropped after at least 15 minutes without use | Keys come from the client, so an unbounded map is a memory attack. An entry is never dropped before its bucket has refilled, so dropping loses nothing | No bound |
-| Register's 409 | Kept | The form must say the email is taken, and hiding it needs an email confirmation flow, which the app does not have. The login 401 and 429 do not reveal an account | A generic answer on register |
-| Logging | A fingerprint, not the email | Repeated blocks on one account can be seen, and the log holds no email (a log is not as protected as the database) | The email. Nothing |
+| Email limit | In the login service, before the password check, 5 per 15 minutes | The email is in the body, and the service knows the outcome, so it can clear the count on success. A guess must not cost a BCrypt run once the limit is hit. The take is atomic, so parallel guesses cannot go past 5 | A filter. Count after a failure |
+| Address limit | In the controller, 60 per 15 minutes for each of login and register | See "The number" below | A filter. A shared count for both endpoints |
+| The number | 60 per 15 minutes, 12 times the email limit | One address can be a whole office, a campus or a phone network, and a login is rare for each person. 60 lets about 15 people behind one address each mistype a few times. One machine is held to 240 attempts an hour, so spraying one password over many emails reaches about 5,700 emails a day, not millions. A person at a keyboard never meets it | 20 (a busy office is blocked). 200 (one machine reaches about 19,000 emails a day) |
+| No reset on success | An address never earns its attempts back | A success from an address says nothing about the next request from it. A script with one real account could otherwise reset its own count | Clear on success, as for an email |
+| Login and register apart | Separate counts for each | A flood of sign-ups from one address must not block the logins of the people behind it | One shared count |
+| Trusting `X-Forwarded-For` | Only from `TRUSTED_PROXIES`, and the client is the last address in the header that is not a proxy | A client can send any header. Believing it would let an attacker choose a new address for every request. The nginx here adds the real address at the end, and what a client wrote before it is ignored | The first address in the header. Trust any private address (a pod next to the API could then invent one). Our own code instead of Tomcat's valve |
+| Where the address check sits | The controller, with the email check in the service | The request is there, and the 429 goes through the one exception handler. A filter would need its own copy of the envelope | A filter before the controller |
+| Refill | `refillIntervally` | Easy to say and to test: "5 per 15 minutes". A greedy refill would give one attempt every 3 minutes | `refillGreedy` |
+| Key for an email | The normalized email, whether or not it exists | A 429 must not show which emails have an account | Only existing accounts |
+| Cache bound | At most 10,000 emails and 10,000 addresses, dropped after at least 15 minutes without use | Keys come from the client, so an unbounded map is a memory attack. An entry is never dropped before its bucket has refilled, so dropping loses nothing. An email is at most 255 characters (`@Size`, from the review), so a key is small | No bound |
+| Register's 409 | Kept | The form must say the email is taken, and hiding it needs an email confirmation flow, which the app does not have (follow-up). The address limit now bounds the probing to 60 a window for each address | A generic answer on register |
+| Logging | Once per key per window. A fingerprint for an email, the address itself for an address | A flood of blocked requests must not become a flood of log lines. An address is also in the server's access log, and an email is not worth writing in a log | A line for each block. The email |
 
-### Known limits
-- **By email only.** There is no limit by address, so one machine can try one password on many emails. The issue named an address limit too, and the owner chose email only. Not covered, and a candidate for a follow-up.
-- **Register is not limited.** Its 409 can still be used to find which emails are registered, as often as someone likes.
-- **Lock-out by someone else.** Anyone can send 5 wrong passwords for an email and block that person's login for up to 15 minutes. A short window keeps this small. A correct password does not help while blocked.
-- **Per instance, and lost on restart.** With 3 replicas an email gets 15 attempts. After a restart every count is empty.
-- **A flood can reset a count.** Above 10,000 tracked emails Caffeine drops some, so a flood of random emails could free a bucket early. It costs the attacker about 10,000 requests for each reset, and a limit by address would bound it (the follow-up above). The email is at most 255 characters (`@Size` on `LoginRequest`, added in the review), so a key cannot be big.
-- **A count can be lost to a race.** A successful login for the same email, or an eviction, can drop a bucket while another request has just taken an attempt from it. That request's attempt is lost. One extra guess at most, and only when the attacker also has the right password.
-- **Every attempt counts until one succeeds.** Four typos and then a correct password still works, and clears the count.
-- **The log fingerprint is a plain 32-bit hash.** Someone who can read the logs can test a list of emails against it. Left as it is: they would learn only that an email was blocked, and a keyed hash needs a new secret.
-- **A log line per blocked attempt.** A flood is also a flood of log lines.
-- **The login page is unchanged.** It shows the API's message for any error. A countdown from `Retry-After` was not built.
+### Known limits (accepted)
+- **Lock-out by someone else.** Anyone can send 5 wrong passwords for an email and block that person's login for up to 15 minutes. A correct password does not help while blocked. A short window keeps it small, and a lock-out email or a CAPTCHA is out of scope.
+- **In memory and per instance.** After a restart every count is empty. With 3 replicas an email gets 15 attempts and an address 180. A shared store is needed before a second replica (follow-up).
+- **Many addresses get around the address limit.** A botnet has many addresses. The email limit still holds each account at 5 attempts per window.
+- **Many people behind one address share its 60.** A big office could block itself. The number is a setting.
+- **The proxy chain must be right.** If another proxy sits in front of nginx (for example a load balancer), nginx sees its address and every client looks the same, until that address is in the chain and trusted. This is for the deployment slice (#18) to set, with `TRUSTED_PROXIES`.
+- **The compose network is fixed.** `docker-compose.yml` uses 172.30.0.0/24. A machine that already uses it needs another range, in both places.
+- **A flood of keys can free a count.** Above 10,000 tracked keys Caffeine drops some. For emails that costs about 10,000 requests from addresses that are each held to 60 a window, so it takes many addresses.
+- **The email can still be probed.** Register's 409 shows which emails exist, 60 times a window for each address.
+- **A count can be lost to a race.** A successful login for the same email, or an eviction, can drop a bucket while another request has just taken an attempt from it. One extra guess at most, and only with the right password.
+- **Every email attempt counts until one succeeds.** Four typos and then a correct password still works, and clears the count.
+- **The log fingerprint is a plain 32-bit hash.** Someone who can read the logs can test a list of emails against it. They learn only that an email was blocked, and a keyed hash needs a new secret.
+- **No countdown.** The pages show the message, and `Retry-After` is for other clients.
 
 ### How it is tested
-- `LoginRateLimiterTest` (4, with a fake clock): the sixth attempt is refused with the time left, all 5 return together after the window, `reset` works, and 5,000 emails leave at most 50 tracked.
-- `AuthServiceImplTest` (5 new): a 429 after five wrong passwords, with the password check run only five times. Case and spaces share a bucket. An email with no account is blocked the same way and the repository is never asked. Another email is not affected. A successful login gives the attempts back. 40 parallel wrong passwords: exactly 5 reach the password check and 35 get a 429.
-- `AuthControllerTest` (1 new): 429, `Retry-After: 900` for 899.2 s, the message and no cookies.
-- Checked by breaking it on purpose, each time with tests that failed: no `consume` (4 tests), no `reset` (1), no normalization (1), `consume` after the password check (4).
+- `LoginRateLimiterTest` (4, fake clock): refused with the time left, all 5 come back together, `reset`, bounded cache.
+- `AddressRateLimiterTest` (6): refused with the time left, another address and the other endpoint are not affected, all attempts come back after the window, bounded cache, and 200 parallel requests let exactly 60 through.
+- `RateLimitLoggingTest` (4): 13 blocks of an address give one line, and a new window gives another. Each address and each email is logged once. The log holds no email. A successful login starts the email's logging over.
+- `AuthServiceImplTest` (5 new): 429 after five wrong passwords with the password checked only five times, case and spaces share a bucket, an email with no account is blocked the same way and the repository is never asked, another email is not affected, a success gives the attempts back, and 40 parallel wrong passwords let exactly 5 through.
+- `AuthControllerTest` (5 new): the address is checked first and is the caller's, a blocked address on login and on register is a 429 with `Retry-After` and never reaches the service, and a login email over 255 characters is a 400.
+- `TrustedProxyClientAddressTest` and `UntrustedProxyClientAddressTest` (4), against a real server and PostgreSQL, because only Tomcat reads `X-Forwarded-For`: from a trusted proxy each forwarded address has its own count, an address invented at the front of the header is ignored, and 20 parallel requests let exactly 3 through (limit 3 in the test). From an untrusted sender the header is ignored, so invented addresses do not give a fresh count.
+- Vitest (2 new): the login and register pages show "Too many attempts, try again later" on a 429.
+- `docker compose config -q` accepts the compose file. The compose run itself was not tried.
+- Checked by breaking it on purpose, each time with tests that failed: no email `consume` (4), no `reset` (1), no normalization (1), email `consume` after the password check (4), no `@Size` on the login email (1), valve off (3), every sender trusted (1), no address check on login (4), a log line for every block (4), and the pages' 4xx rule narrowed to below 429 (1 each).
 
 ## Working agreements (2026-12-15)
 

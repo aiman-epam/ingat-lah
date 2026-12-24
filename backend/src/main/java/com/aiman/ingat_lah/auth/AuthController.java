@@ -30,6 +30,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthCookieManager authCookieManager;
+    private final AddressRateLimiter addressRateLimiter;
 
     /**
      * Call once on app start-up, before any POST. The response carries the {@code XSRF-TOKEN} cookie
@@ -48,8 +49,11 @@ public class AuthController {
     @SecurityRequirements
     @ApiData(value = UserResponse.class, status = 201)
     @ApiResponse(responseCode = "409", description = "That email is already registered.")
+    @ApiResponse(responseCode = "429", description = "Too many sign-ups from this address. Wait the `Retry-After` seconds.")
     @PostMapping("/register")
-    public ResponseEntity<ResponseUtil> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<ResponseUtil> register(@Valid @RequestBody RegisterRequest request,
+                                                 HttpServletRequest httpRequest) {
+        addressRateLimiter.consume(AddressRateLimiter.Endpoint.REGISTER, httpRequest.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ResponseUtil.success(authService.register(request)));
     }
@@ -59,7 +63,7 @@ public class AuthController {
     @SecurityRequirements
     @ApiData(LoginResponse.class)
     @ApiResponse(responseCode = "401", description = "Wrong email or password.")
-    @ApiResponse(responseCode = "429", description = "Too many attempts for this email. Wait the `Retry-After` seconds.")
+    @ApiResponse(responseCode = "429", description = "Too many attempts for this email or from this address. Wait the `Retry-After` seconds.")
     @PostMapping("/login")
     public ResponseEntity<ResponseUtil> login(
             @Valid @RequestBody LoginRequest request,
@@ -67,6 +71,8 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
+        // The address first: a blocked address must not use up the attempts of the email it is guessing.
+        addressRateLimiter.consume(AddressRateLimiter.Endpoint.LOGIN, httpRequest.getRemoteAddr());
         LoginResult result = authService.login(request, previousRefreshToken);
 
         authCookieManager.writeLoginCookies(result, httpRequest, httpResponse);

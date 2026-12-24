@@ -81,7 +81,7 @@ class AuthServiceImplTest {
                 tokenProvider,
                 refreshTokenService,
                 new RefreshTokenProperties(Duration.ofDays(7), Duration.ofSeconds(10)),
-                new LoginRateLimiter(new LoginRateLimitProperties(5, Duration.ofMinutes(15), 1000)));
+                new LoginRateLimiter(new LoginRateLimitProperties(5, 60, Duration.ofMinutes(15), 1000)));
     }
 
     @Test
@@ -172,7 +172,7 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> authService.login(request, null))
                 .isInstanceOf(TooManyRequestsException.class)
-                .hasMessage("Too many login attempts. Try again later");
+                .hasMessage("Too many attempts, try again later");
         // not even a right password gets through while blocked, and BCrypt is not run for it
         verify(authenticationManager, times(5)).authenticate(any());
     }
@@ -201,7 +201,7 @@ class AuthServiceImplTest {
 
         assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", "wrong-pass"), null))
                 .isInstanceOf(TooManyRequestsException.class)
-                .hasMessage("Too many login attempts. Try again later");
+                .hasMessage("Too many attempts, try again later");
         verifyNoInteractions(userRepository);
     }
 
