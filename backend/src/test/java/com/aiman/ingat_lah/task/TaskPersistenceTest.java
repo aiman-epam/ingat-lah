@@ -82,6 +82,17 @@ class TaskPersistenceTest {
     }
 
     @Test
+    void anAccidentalRepositoryDelete_alsoMovesUpdatedAt_toTheSameInstantAsDeletedAt() {
+        UUID taskId = createTask();
+        Instant before = updatedAt(taskId);
+
+        inTransaction(em -> em.remove(em.find(Task.class, taskId)));
+
+        assertThat(updatedAt(taskId)).as("a delete is a change").isAfter(before);
+        assertThat(updatedAt(taskId)).isEqualTo(deletedAtInstant(taskId));
+    }
+
+    @Test
     void everyChangeAddsOneToTheVersion() {
         UUID taskId = createTask();
         assertThat(version(taskId)).isZero();
@@ -138,6 +149,14 @@ class TaskPersistenceTest {
 
     private long version(UUID taskId) {
         return jdbc.queryForObject("select version from tasks where id = ?", Long.class, taskId);
+    }
+
+    private Instant updatedAt(UUID taskId) {
+        return jdbc.queryForObject("select updated_at from tasks where id = ?", java.sql.Timestamp.class, taskId).toInstant();
+    }
+
+    private Instant deletedAtInstant(UUID taskId) {
+        return jdbc.queryForObject("select deleted_at from tasks where id = ?", java.sql.Timestamp.class, taskId).toInstant();
     }
 
     private Object deletedAt(UUID taskId) {

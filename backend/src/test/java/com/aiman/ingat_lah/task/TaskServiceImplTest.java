@@ -17,8 +17,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,6 +33,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TaskServiceImplTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-24T08:00:00Z"), ZoneOffset.UTC);
 
     @Mock
     private TaskRepository taskRepository;
@@ -56,7 +60,7 @@ class TaskServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        taskService = new TaskServiceImpl(taskRepository, userRepository, teamRepository, memberRepository, historyRecorder, historyRepository, new TaskMapperImpl());
+        taskService = new TaskServiceImpl(taskRepository, userRepository, teamRepository, memberRepository, historyRecorder, historyRepository, new TaskMapperImpl(), CLOCK);
         owner = user("Aiman");
     }
 
@@ -138,7 +142,7 @@ class TaskServiceImplTest {
         TaskResponse response = taskService.complete(task.getId(), owner.getId());
 
         assertThat(response.status()).isEqualTo(TaskStatus.DONE);
-        assertThat(response.completedAt()).isNotNull();
+        assertThat(response.completedAt()).isEqualTo(CLOCK.instant());
     }
 
     @Test
@@ -211,7 +215,7 @@ class TaskServiceImplTest {
 
         taskService.delete(task.getId(), owner.getId());
 
-        assertThat(task.getDeletedAt()).isNotNull();
+        assertThat(task.getDeletedAt()).isEqualTo(CLOCK.instant());
         verify(taskRepository, never()).delete(any(Task.class));
     }
 

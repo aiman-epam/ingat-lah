@@ -17,6 +17,9 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,6 +34,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TeamServiceImplTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-24T08:00:00Z"), ZoneOffset.UTC);
 
     @Mock
     private TeamRepository teamRepository;
@@ -55,7 +60,7 @@ class TeamServiceImplTest {
     @BeforeEach
     void setUp() {
         teamService = new TeamServiceImpl(teamRepository, memberRepository, userRepository, taskUnassigner,
-                new TeamAccess(teamRepository, memberRepository), new TeamMapperImpl());
+                new TeamAccess(teamRepository, memberRepository), new TeamMapperImpl(), CLOCK);
         team = new Team();
         team.setName("Kancil");
         leaderUser = user("Leader");
@@ -103,6 +108,7 @@ class TeamServiceImplTest {
         teamService.leave(team.getId(), memberUser.getId());
 
         verify(memberRepository).delete(member);
+        verify(taskUnassigner).unassignAll(team.getId(), memberUser.getId(), memberUser.getId(), CLOCK.instant());
     }
 
     @Test
@@ -122,6 +128,7 @@ class TeamServiceImplTest {
         teamService.removeMember(team.getId(), memberUser.getId(), leaderUser.getId());
 
         verify(memberRepository).delete(member);
+        verify(taskUnassigner).unassignAll(team.getId(), memberUser.getId(), leaderUser.getId(), CLOCK.instant());
     }
 
     @Test
@@ -201,7 +208,7 @@ class TeamServiceImplTest {
 
         teamService.delete(team.getId(), leaderUser.getId());
 
-        assertThat(team.getDeletedAt()).isNotNull();
+        assertThat(team.getDeletedAt()).isEqualTo(CLOCK.instant());
         verify(teamRepository).save(team);
     }
 

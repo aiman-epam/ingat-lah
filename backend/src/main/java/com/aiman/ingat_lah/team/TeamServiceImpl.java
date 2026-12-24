@@ -16,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -30,6 +31,7 @@ public class TeamServiceImpl implements TeamService {
     private final TeamTaskUnassigner taskUnassigner;
     private final TeamAccess access;
     private final TeamMapper teamMapper;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -75,7 +77,7 @@ public class TeamServiceImpl implements TeamService {
             throw new ConflictException("The leader cannot leave. Hand over the leadership or delete the team");
         }
         memberRepository.delete(membership);
-        unassignTasksOf(teamId, userId, userId);
+        unassignTasksOf(teamId, userId, userId, Instant.now(clock));
         log.info("User {} left team {}", userId, teamId);
     }
 
@@ -89,7 +91,7 @@ public class TeamServiceImpl implements TeamService {
         TeamMember target = memberRepository.findMembership(teamId, memberUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
         memberRepository.delete(target);
-        unassignTasksOf(teamId, memberUserId, userId);
+        unassignTasksOf(teamId, memberUserId, userId, Instant.now(clock));
         log.info("User {} removed user {} from team {}", userId, memberUserId, teamId);
     }
 
@@ -115,15 +117,15 @@ public class TeamServiceImpl implements TeamService {
     @Transactional
     public void delete(UUID teamId, UUID userId) {
         TeamMember membership = access.leaderForUpdate(teamId, userId);
-        membership.getTeam().markDeleted(Instant.now());
+        membership.getTeam().markDeleted(Instant.now(clock));
         teamRepository.save(membership.getTeam());
         log.info("User {} deleted team {}", userId, teamId);
     }
 
     /** A task of the team that was assigned to the person who is gone stays on the board, without an assignee. */
-    private void unassignTasksOf(UUID teamId, UUID formerAssigneeId, UUID changedBy) {
+    private void unassignTasksOf(UUID teamId, UUID formerAssigneeId, UUID changedBy, Instant now) {
         memberRepository.flush();
-        taskUnassigner.unassignAll(teamId, formerAssigneeId, changedBy);
+        taskUnassigner.unassignAll(teamId, formerAssigneeId, changedBy, now);
     }
 
     /** Lists have one fixed order, so a {@code sort} parameter is a 400. The id last keeps pages stable. */

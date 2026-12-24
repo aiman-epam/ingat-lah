@@ -93,6 +93,29 @@ class TeamRepositoryTest {
     }
 
     @Test
+    void anAccidentalRepositoryDelete_softDeletesTheTeam_andMovesUpdatedAtWithDeletedAt() {
+        // The test runs in one transaction, and now() is its start. Put updated_at back so a change is visible.
+        entityManager.createNativeQuery("update teams set updated_at = updated_at - interval '1 hour' where id = ?1")
+                .setParameter(1, team.getId()).executeUpdate();
+        entityManager.clear();
+        Instant before = (Instant) entityManager.createNativeQuery("select updated_at from teams where id = ?1", Instant.class)
+                .setParameter(1, team.getId()).getSingleResult();
+
+        teamRepository.delete(teamRepository.findById(team.getId()).orElseThrow());
+        teamRepository.flush();
+        entityManager.clear();
+
+        assertThat(teamRepository.findById(team.getId())).as("hidden from queries").isEmpty();
+        Object[] row = (Object[]) entityManager.createNativeQuery(
+                        "select deleted_at, updated_at from teams where id = ?1", Object[].class)
+                .setParameter(1, team.getId()).getSingleResult();
+        Instant deletedAt = (Instant) row[0];
+        Instant updatedAt = (Instant) row[1];
+        assertThat(deletedAt).as("the row is kept and marked deleted").isNotNull();
+        assertThat(updatedAt).as("a delete is a change").isAfter(before).isEqualTo(deletedAt);
+    }
+
+    @Test
     void aSecondLeader_isRejectedByTheDatabase() {
         User third = user("Third");
 

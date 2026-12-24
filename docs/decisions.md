@@ -1773,6 +1773,22 @@ Not covered: the handler's own line (`Request rejected`) and the rate limiter's 
 
 **Checked by** putting the old aspect back: the health test and the business exception test fail. `ServiceLoggingAspectTest` uses a log appender and a proxy with the real aspect, and adds 4 tests.
 
+## Small review findings (BE 2.7, #63)
+
+Three findings from the first reviews, none with a user-visible bug yet.
+
+| Decision | Reason | Alternative |
+|---|---|---|
+| `HandlerMethodValidationException` returns one entry per field. A validated object (`ParameterErrors`) gives `field -> message`, a plain parameter gives `name -> message`, and a parameter with no name gives `parameter` | It was one message per parameter, so a body with two bad fields showed one. Now it matches `MethodArgumentNotValidException`. It only happens on a method that also has a constraint on a plain parameter | Leaving it: a client that sends a bad `page` and a bad body would fix them one at a time |
+| `@SQLDelete` on `Task` and `Team` also sets `updated_at`. **It uses the database clock (`now()`)**, not the application `Clock` | `@SQLDelete` is a fixed SQL string, so it cannot take the injected `Clock`. It only runs on an accidental `repository.delete()`. The normal path is `markDeleted(Instant)`, which uses the app clock. In one statement `deleted_at` and `updated_at` are the same instant. The two clocks can differ by the clock skew between the app and the database | Removing `@SQLDelete`: a stray `delete()` would then remove the row |
+| One `Clock` bean (`ClockConfig`, `Clock.systemUTC()`), injected only into `TaskServiceImpl` and `TeamServiceImpl`. In those two classes every `Instant.now()` uses it. `leave` and `removeMember` take one instant and pass it to `TeamTaskUnassigner.unassignAll`, so the member row, the history rows and the unassign update of one call share one time | Tests can pin the time for completion, delete and the timeline. A class we did not change keeps `Instant.now()` | A `Clock` in every class (refresh tokens, invites, the JWT provider): a bigger diff with no test that needs it yet. Each takes the clock when it is next changed |
+
+Not covered: the other `Instant.now()` calls (`RefreshTokenServiceImpl`, `TeamInviteServiceImpl`, `JwtTokenProvider`). `TeamTaskUnassigner` no longer reads a clock: the team service gives it the time.
+
+**Known limit, name collision:** `data` is one `field -> message` map. If a plain parameter and a body field of the same method have the same name (a `title` parameter and a `title` field), `putIfAbsent` keeps the first message and the other is lost. No endpoint does this today. A prefix such as `body.title` would fix it but would differ from the other validation errors, so it waits until an endpoint needs it.
+
+**Checked by** breaking each fix: removing `updated_at` from the `Task` or `Team` SQL fails its persistence test (the `Team` test moves `updated_at` back an hour first, because `@DataJpaTest` runs in one transaction and `now()` is its start), going back to `Instant.now()` fails the task and team service tests (including the one that checks `unassignAll` gets the same instant), and skipping the `ParameterErrors` branch fails the handler test.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").
