@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.common.exception;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.sql.SQLException;
@@ -102,6 +104,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void methodValidation_returnsOneMessagePerField_notPerParameter() throws Exception {
+        mockMvc.perform(post("/test/validate-method").param("page", "0")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\": \" \", \"name\": \" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.msg").value("Validation failed"))
+                .andExpect(jsonPath("$.data.page").value("must be greater than or equal to 1"))
+                .andExpect(jsonPath("$.data.title").value("must not be blank"))
+                .andExpect(jsonPath("$.data.name").value("must not be blank"))
+                .andExpect(jsonPath("$.data.body").doesNotExist());
+    }
+
+    @Test
     void springMvcErrors_keepTheirStatus_inTheResponseUtilShape() throws Exception {
         mockMvc.perform(get("/nowhere/at-all"))
                 .andExpect(status().isNotFound())
@@ -126,6 +140,9 @@ class GlobalExceptionHandlerTest {
     record Body(@NotBlank String title) {
     }
 
+    record TwoFields(@NotBlank String title, @NotBlank String name) {
+    }
+
     @RestController
     static class ThrowingController {
 
@@ -146,6 +163,11 @@ class GlobalExceptionHandlerTest {
                         new SQLException("null value in column \"title\"", "23502"));
                 default -> throw new IllegalStateException("secret internals");
             }
+        }
+
+        @PostMapping("/test/validate-method")
+        String validateMethod(@RequestParam @Min(1) int page, @Valid @RequestBody TwoFields body) {
+            return body.title() + page;
         }
 
         @PostMapping("/test/validate")

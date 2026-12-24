@@ -45,7 +45,7 @@ import java.util.UUID;
 @Table(name = "tasks")
 @DynamicUpdate
 @SQLRestriction("deleted_at IS NULL")
-@SQLDelete(sql = "UPDATE tasks SET deleted_at = now(), version = version + 1 WHERE id = ? AND version = ?")
+@SQLDelete(sql = "UPDATE tasks SET deleted_at = now(), updated_at = now(), version = version + 1 WHERE id = ? AND version = ?")
 public class Task extends BaseEntity {
 
     @Setter(AccessLevel.NONE)

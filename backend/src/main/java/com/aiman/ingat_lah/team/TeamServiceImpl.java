@@ -16,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -30,6 +31,7 @@ public class TeamServiceImpl implements TeamService {
     private final TeamTaskUnassigner taskUnassigner;
     private final TeamAccess access;
     private final TeamMapper teamMapper;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -115,7 +117,7 @@ public class TeamServiceImpl implements TeamService {
     @Transactional
     public void delete(UUID teamId, UUID userId) {
         TeamMember membership = access.leaderForUpdate(teamId, userId);
-        membership.getTeam().markDeleted(Instant.now());
+        membership.getTeam().markDeleted(Instant.now(clock));
         teamRepository.save(membership.getTeam());
         log.info("User {} deleted team {}", userId, teamId);
     }

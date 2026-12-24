@@ -21,6 +21,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -217,8 +218,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ) {
         Map<String, String> errors = new LinkedHashMap<>();
         ex.getParameterValidationResults().forEach(result -> {
-            String name = result.getMethodParameter().getParameterName();
-            result.getResolvableErrors().forEach(error -> errors.putIfAbsent(name, error.getDefaultMessage()));
+            if (result instanceof ParameterErrors parameterErrors) {
+                // A validated object: one entry per field, like MethodArgumentNotValidException.
+                parameterErrors.getFieldErrors()
+                        .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+                parameterErrors.getGlobalErrors()
+                        .forEach(error -> errors.putIfAbsent(error.getObjectName(), error.getDefaultMessage()));
+            } else {
+                String name = result.getMethodParameter().getParameterName();
+                String key = name == null ? "parameter" : name;
+                result.getResolvableErrors().forEach(error -> errors.putIfAbsent(key, error.getDefaultMessage()));
+            }
         });
         log.warn("Validation failed: {}", errors);
         return ResponseEntity.status(status)

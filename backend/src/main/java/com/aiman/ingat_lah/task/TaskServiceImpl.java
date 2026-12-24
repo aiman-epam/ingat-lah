@@ -20,6 +20,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -40,6 +41,7 @@ public class TaskServiceImpl implements TaskService {
     private final TaskHistoryRecorder historyRecorder;
     private final TaskHistoryRepository historyRepository;
     private final TaskMapper taskMapper;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -58,7 +60,7 @@ public class TaskServiceImpl implements TaskService {
         task.setOwner(owner);
         task.setAssignee(owner);
         Task saved = taskRepository.saveAndFlush(task);
-        historyRecorder.created(saved, userId, Instant.now());
+        historyRecorder.created(saved, userId, Instant.now(clock));
 
         log.info("User {} created task {}", userId, saved.getId());
         return taskMapper.toResponse(saved);
@@ -104,7 +106,7 @@ public class TaskServiceImpl implements TaskService {
         requireStatusAllowed(task, request.status());
         TaskHistoryRecorder.Snapshot before = historyRecorder.snapshot(task);
         TaskStatus oldStatus = task.getStatus();
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
 
         taskMapper.applyUpdate(request, task);
         task.changeStatus(request.status(), now);
@@ -126,7 +128,7 @@ public class TaskServiceImpl implements TaskService {
 
         requireStatusAllowed(task, status);
         TaskStatus oldStatus = task.getStatus();
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         task.changeStatus(status, now);
         historyRecorder.statusChanged(task, oldStatus, status, userId, now);
         taskRepository.flush();
@@ -156,7 +158,7 @@ public class TaskServiceImpl implements TaskService {
         User assignee = findAssignee(task, assigneeId);
         UUID previousAssignee = task.getAssignee() == null ? null : task.getAssignee().getId();
         task.setAssignee(assignee);
-        historyRecorder.assigned(task, previousAssignee, assigneeId, userId, Instant.now());
+        historyRecorder.assigned(task, previousAssignee, assigneeId, userId, Instant.now(clock));
         taskRepository.flush();
 
         log.info("User {} assigned task {} to {}", userId, taskId, assigneeId);
@@ -188,7 +190,7 @@ public class TaskServiceImpl implements TaskService {
         Task task = findAccessibleTask(taskId, userId);
         requireMayDelete(task, userId);
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         task.markDeleted(now);
         historyRecorder.deleted(task, userId, now);
 

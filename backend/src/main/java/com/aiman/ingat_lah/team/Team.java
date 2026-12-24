@@ -23,7 +23,7 @@ import java.time.Instant;
 @Table(name = "teams")
 @DynamicUpdate
 @SQLRestriction("deleted_at IS NULL")
-@SQLDelete(sql = "UPDATE teams SET deleted_at = now() WHERE id = ?")
+@SQLDelete(sql = "UPDATE teams SET deleted_at = now(), updated_at = now() WHERE id = ?")
 public class Team extends BaseEntity {
 
     @Column(name = "name", nullable = false, length = 100)
