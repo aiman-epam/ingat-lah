@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (343 tests on the BE 2.4 branch; CI on `main` passed for `7d75405`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address (BE 2.4, #60, in its PR).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (343 tests on the BE 2.4 branch; CI on `main` passed for `7d75405`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address, with a successful login giving one back (BE 2.4, #60, in its PR).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -89,7 +89,7 @@ Full tables are in `docs/decisions.md`.
 | Invite code (FE 8.2): only ever after `#` or in the request body. `authGuard` keeps what follows `#` out of `returnUrl`, for every page, and log in and sign up put it back | A query string reaches the server on a reload. No browser storage holds the secret (see `docs/decisions.md`) |
 | Team board (FE 8.3): one request for each column, a move by the browser's drag and drop or by a select with a Move button, the page waits for the server before it moves a card | The API pages at 100, a closed select fires `change` on every arrow key, and a refusal must not leave a card in the wrong column (see `docs/decisions.md`) |
 | Assign on the board (FE 8.5): the dialog saves first and assigns second, and says so if only the first worked | Assigning changes the task's version, so a save after it would be refused as stale (see `docs/decisions.md`) |
-| Login rate limit (BE 2.4): Bucket4j and Caffeine. 5 attempts per email in 15 minutes, taken before the password check and cleared on success, and 60 per client address for login and for register, never cleared. `X-Forwarded-For` is trusted only from `TRUSTED_PROXIES`. In memory, per instance | The email is in the body and the service knows the outcome. A guess must not cost a BCrypt run, and parallel guesses must not pass the limit. An address can be a whole office, so its limit is 12 times higher, and a made-up header must not give a fresh count (see `docs/decisions.md`) |
+| Login rate limit (BE 2.4): Bucket4j and Caffeine. 5 attempts per email in 15 minutes, taken before the password check and cleared on success, and 60 per client address for login and for register, with one attempt refunded after a successful login. `X-Forwarded-For` is trusted only from `TRUSTED_PROXIES`. In memory, per instance | The email is in the body and the service knows the outcome. A guess must not cost a BCrypt run, and parallel guesses must not pass the limit. An address can be a whole office, so its limit is 12 times higher, and a made-up header must not give a fresh count (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
