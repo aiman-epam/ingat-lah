@@ -1136,6 +1136,7 @@ Design only, no code. The full rules are in [ADR-0003](decisions/0003-teams-desi
 - `TeamTasksTest` (PostgreSQL through the services): who sees what, search and the `teamId` filter, who may change, assign and delete, history, leave and remove, an owner who left, and a deleted team.
 - `MainFlowIntegrationTest` has one more flow through the real security chain: create a team, invite, join, share a task, assign, a refusal, leave.
 - `TeamTasksMigrationTest` migrates a V10 database that has a task to V11: the task stays personal, and the assignee may now be null.
+- `AuthControllerTest` (1 more, from the review): an email over 255 characters is a 400. Broken by removing the `@Size`, and the test failed.
 - Checked by breaking it on purpose, each time with a test that failed:
   - Remove the team clause from `visibleTo`: six tests fail.
   - Let the personal clause ignore `team_id`: the left-owner and deleted-team tests fail.
@@ -1729,8 +1730,10 @@ Five login attempts per email in 15 minutes. The sixth gets a 429 with a `Retry-
 - **Register is not limited.** Its 409 can still be used to find which emails are registered, as often as someone likes.
 - **Lock-out by someone else.** Anyone can send 5 wrong passwords for an email and block that person's login for up to 15 minutes. A short window keeps this small. A correct password does not help while blocked.
 - **Per instance, and lost on restart.** With 3 replicas an email gets 15 attempts. After a restart every count is empty.
-- **A flood can reset a count.** Above 10,000 tracked emails Caffeine drops some, so a flood of random emails could free a bucket early. It costs the attacker thousands of requests for each reset.
+- **A flood can reset a count.** Above 10,000 tracked emails Caffeine drops some, so a flood of random emails could free a bucket early. It costs the attacker about 10,000 requests for each reset, and a limit by address would bound it (the follow-up above). The email is at most 255 characters (`@Size` on `LoginRequest`, added in the review), so a key cannot be big.
+- **A count can be lost to a race.** A successful login for the same email, or an eviction, can drop a bucket while another request has just taken an attempt from it. That request's attempt is lost. One extra guess at most, and only when the attacker also has the right password.
 - **Every attempt counts until one succeeds.** Four typos and then a correct password still works, and clears the count.
+- **The log fingerprint is a plain 32-bit hash.** Someone who can read the logs can test a list of emails against it. Left as it is: they would learn only that an email was blocked, and a keyed hash needs a new secret.
 - **A log line per blocked attempt.** A flood is also a flood of log lines.
 - **The login page is unchanged.** It shows the API's message for any error. A countdown from `Retry-After` was not built.
 

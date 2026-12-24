@@ -135,6 +135,18 @@ class AuthControllerTest {
     }
 
     @Test
+    void login_withAnEmailOver255Characters_returns400_beforeTheLimiterCouldKeepIt() throws Exception {
+        // a valid address by @Email (local part 64, domain under 255), but over 255 characters in all
+        String longEmail = "a".repeat(64) + "@" + ("b".repeat(60) + ".").repeat(4) + "com";
+        mockMvc.perform(post("/api/auth/login").with(validCsrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"" + longEmail + "\", \"password\": \"supersecret1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.email").exists());
+        verifyNoInteractions(authService);
+    }
+
+    @Test
     void register_returns201_andTheUserWithoutAPassword() throws Exception {
         when(authService.register(any(RegisterRequest.class))).thenReturn(userResponse());
 

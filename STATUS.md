@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (325 tests on the BE 2.4 branch; CI on `main` passed for `7d75405`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes (BE 2.4, #60, in its PR).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (326 tests on the BE 2.4 branch; CI on `main` passed for `7d75405`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes (BE 2.4, #60, in its PR).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
