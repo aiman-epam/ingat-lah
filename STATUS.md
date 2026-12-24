@@ -5,7 +5,7 @@ Details live in the linked issues and in `docs/decisions.md`. This file only say
 
 ## Current state
 
-**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (326 tests on the BE 2.4 branch; CI on `main` passed for `7d75405`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes (BE 2.4, #60, in its PR).
+**Backend: slices 1 to 6, the credentials split (#26), the status endpoint (#43) and optimistic locking (#58) and case-insensitive email uniqueness (#59) and teams, members, invite links, team tasks and the team task timeline (BE 7.0 to 7.3, #8, #71 to #73) are merged** (343 tests on the BE 2.4 branch; CI on `main` passed for `7d75405`). The teams backend is done. Login is limited to 5 attempts per email in 15 minutes, and login and register to 60 each per client address (BE 2.4, #60, in its PR).
 - Foundation (#1)
 - Auth: register, login, cookie JWT, CSRF, refresh tokens (#2)
 - Personal task CRUD (#3)
@@ -50,7 +50,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 **Open PRs:** BE 2.4 (#60), rate limiting for login, waiting for review and the owner's merge. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
 **In progress:** BE 2.4 (#60) is built and in its PR (worktree `../ingat-lah-wt/auth-rate-limit`). After the merge: check CI on `main`, then remove the worktree and branch.
-  **Next step:** #62 (BE 2.6), then #63, in order. Read the issue, give a short plan and wait for the owner's OK. #60 covers login by email only: a limit by address and a limit on register were left out (see `docs/decisions.md`, "Rate limiting for login"). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
+  **Next step:** #62 (BE 2.6), then #63, in order. Read the issue, give a short plan and wait for the owner's OK. #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy before #18 (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups drafted, not yet filed: email verification, and a shared store before a second replica. After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
   The owner's plan (2026-12-23): finish the hardening slices (#60, #62, #63), then review the whole UI with `docker compose up -d --build`, put the fixes in one issue ("FE 9.0: UI review fixes", not written yet), decide on the end-to-end tests that FE 7.0 postponed, and only then start CD (#18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -89,7 +89,7 @@ Full tables are in `docs/decisions.md`.
 | Invite code (FE 8.2): only ever after `#` or in the request body. `authGuard` keeps what follows `#` out of `returnUrl`, for every page, and log in and sign up put it back | A query string reaches the server on a reload. No browser storage holds the secret (see `docs/decisions.md`) |
 | Team board (FE 8.3): one request for each column, a move by the browser's drag and drop or by a select with a Move button, the page waits for the server before it moves a card | The API pages at 100, a closed select fires `change` on every arrow key, and a refusal must not leave a card in the wrong column (see `docs/decisions.md`) |
 | Assign on the board (FE 8.5): the dialog saves first and assigns second, and says so if only the first worked | Assigning changes the task's version, so a save after it would be refused as stale (see `docs/decisions.md`) |
-| Login rate limit (BE 2.4): Bucket4j and Caffeine in the login service, 5 attempts per email in 15 minutes, taken before the password check and cleared on success. In memory, per instance | The email is in the body and the service knows the outcome, so a filter does not fit. A guess must not cost a BCrypt run, and parallel guesses must not pass 5. A limit by address and on register are left out (see `docs/decisions.md`) |
+| Login rate limit (BE 2.4): Bucket4j and Caffeine. 5 attempts per email in 15 minutes, taken before the password check and cleared on success, and 60 per client address for login and for register, never cleared. `X-Forwarded-For` is trusted only from `TRUSTED_PROXIES`. In memory, per instance | The email is in the body and the service knows the outcome. A guess must not cost a BCrypt run, and parallel guesses must not pass the limit. An address can be a whole office, so its limit is 12 times higher, and a made-up header must not give a fresh count (see `docs/decisions.md`) |
 | Squash-only merges into a protected `main` (ADR-0001) | Linear history, and a PR can't merge without passing checks |
 
 ## Dead ends (don't retry)
@@ -161,7 +161,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
     - #105 FE 8.3: Add the team kanban board (DONE, #110)
     - #109 FE 8.5: Add and assign tasks on the team board (DONE, #111, put before #106 because both change the cards: the owner approved the split on 2026-12-23)
     - #106 FE 8.4: Add the team task timeline (DONE, #112)
-13. #60 BE 2.4: Add rate limiting to login and register (IN PR: by email on login only, Bucket4j and Caffeine)
+13. #60 BE 2.4: Add rate limiting to login and register (IN PR: per email on login, per address on login and register, Bucket4j and Caffeine)
 14. #62 BE 2.6: Reduce logging noise from the service aspect (OPEN)
 15. #63 BE 2.7: Fix small validation, soft-delete and clock issues (OPEN)
 16. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
