@@ -147,6 +147,70 @@ class AddressRateLimiterTest {
     }
 
     @Test
+    void anIpv6Address_isCountedByItsSlash64_howeverItIsWritten() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        limiter.consume(Endpoint.LOGIN, "2001:db8:1:2::1");
+        limiter.consume(Endpoint.LOGIN, "2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd");
+        limiter.consume(Endpoint.LOGIN, "2001:DB8:1:2:ffff:ffff:ffff:ffff");
+
+        assertThatThrownBy(() -> limiter.consume(Endpoint.LOGIN, "2001:db8:1:2:1234:5678:9abc:def0"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void anotherIpv6Slash64_isNotAffected() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        for (int i = 0; i < 3; i++) {
+            limiter.consume(Endpoint.LOGIN, "2001:db8:1:2::" + (i + 1));
+        }
+
+        assertThatCode(() -> limiter.consume(Endpoint.LOGIN, "2001:db8:1:3::1")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.consume(Endpoint.LOGIN, "2001:db8:2:2::1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void anIpv4Address_isCountedWhole_notAsAPrefix() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        for (int i = 0; i < 3; i++) {
+            limiter.consume(Endpoint.LOGIN, "203.0.113.7");
+        }
+
+        assertThatCode(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.8")).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.consume(Endpoint.LOGIN, "203.0.114.7")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.7"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void anIpv4AddressWrittenInIpv6_isTheSameClientAsItsIpv4Form() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        limiter.consume(Endpoint.LOGIN, "203.0.113.7");
+        limiter.consume(Endpoint.LOGIN, "::ffff:203.0.113.7");
+        limiter.consume(Endpoint.LOGIN, "::ffff:cb00:7107");
+
+        assertThatThrownBy(() -> limiter.consume(Endpoint.LOGIN, "203.0.113.7"))
+                .isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void refund_followsTheSameKeyAsConsume_forIpv6() {
+        AddressRateLimiter limiter = limiter(3, 100);
+        for (int i = 0; i < 3; i++) {
+            limiter.consume(Endpoint.LOGIN, "2001:db8:1:2::1");
+        }
+
+        limiter.refund(Endpoint.LOGIN, "2001:db8:1:2:9::9");
+
+        assertThatCode(() -> limiter.consume(Endpoint.LOGIN, "2001:db8:1:2::7")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void anAddressThatIsNotAnAddress_isKeptAsItIs_withoutALookup() {
+        assertThat(AddressRateLimiter.clientOf("not:an:address:at:all:zz")).isEqualTo("not:an:address:at:all:zz");
+        assertThat(AddressRateLimiter.clientOf(null)).isEqualTo("null");
+    }
+
+    @Test
     void theCacheIsBounded() {
         AddressRateLimiter limiter = limiter(60, 50);
         for (int i = 0; i < 5_000; i++) {

@@ -47,6 +47,16 @@ class TrustedProxyClientAddressTest {
     }
 
     @Test
+    void anIpv6ClientRotatingInsideItsSlash64_isStillOneClient() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            assertThat(server.wrongLogin("2001:db8:aa:bb::" + i)).isEqualTo(401);
+        }
+
+        assertThat(server.wrongLogin("2001:db8:aa:bb:1234:5678:9abc:def0")).isEqualTo(429);
+        assertThat(server.wrongLogin("2001:db8:aa:cc::1")).isEqualTo(401);
+    }
+
+    @Test
     void anAddressMadeUpAtTheFrontOfTheHeader_isIgnored() throws Exception {
         // a proxy adds the real address at the end, so what a client puts before it does not change who it is
         for (int i = 0; i < 3; i++) {
