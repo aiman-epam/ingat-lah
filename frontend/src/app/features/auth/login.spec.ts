@@ -141,6 +141,23 @@ describe('Login', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('shows "Too many attempts, try again later" on a 429, and stays put', async () => {
+    const { fixture, el, http, navigate } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'wrong-pass');
+
+    submitForm(el);
+    http.expectOne('/api/auth/login').flush(failure('Too many attempts, try again later'), {
+      status: 429,
+      statusText: 'Too Many Requests',
+    });
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual(['Too many attempts, try again later']);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('puts a server field error next to its input', async () => {
     const { fixture, el, http } = setup();
     await fixture.whenStable();
