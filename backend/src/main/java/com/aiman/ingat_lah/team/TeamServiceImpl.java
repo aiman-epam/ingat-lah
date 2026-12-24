@@ -77,7 +77,7 @@ public class TeamServiceImpl implements TeamService {
             throw new ConflictException("The leader cannot leave. Hand over the leadership or delete the team");
         }
         memberRepository.delete(membership);
-        unassignTasksOf(teamId, userId, userId);
+        unassignTasksOf(teamId, userId, userId, Instant.now(clock));
         log.info("User {} left team {}", userId, teamId);
     }
 
@@ -91,7 +91,7 @@ public class TeamServiceImpl implements TeamService {
         TeamMember target = memberRepository.findMembership(teamId, memberUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
         memberRepository.delete(target);
-        unassignTasksOf(teamId, memberUserId, userId);
+        unassignTasksOf(teamId, memberUserId, userId, Instant.now(clock));
         log.info("User {} removed user {} from team {}", userId, memberUserId, teamId);
     }
 
@@ -123,9 +123,9 @@ public class TeamServiceImpl implements TeamService {
     }
 
     /** A task of the team that was assigned to the person who is gone stays on the board, without an assignee. */
-    private void unassignTasksOf(UUID teamId, UUID formerAssigneeId, UUID changedBy) {
+    private void unassignTasksOf(UUID teamId, UUID formerAssigneeId, UUID changedBy, Instant now) {
         memberRepository.flush();
-        taskUnassigner.unassignAll(teamId, formerAssigneeId, changedBy);
+        taskUnassigner.unassignAll(teamId, formerAssigneeId, changedBy, now);
     }
 
     /** Lists have one fixed order, so a {@code sort} parameter is a 400. The id last keeps pages stable. */

@@ -108,6 +108,7 @@ class TeamServiceImplTest {
         teamService.leave(team.getId(), memberUser.getId());
 
         verify(memberRepository).delete(member);
+        verify(taskUnassigner).unassignAll(team.getId(), memberUser.getId(), memberUser.getId(), CLOCK.instant());
     }
 
     @Test
@@ -127,6 +128,7 @@ class TeamServiceImplTest {
         teamService.removeMember(team.getId(), memberUser.getId(), leaderUser.getId());
 
         verify(memberRepository).delete(member);
+        verify(taskUnassigner).unassignAll(team.getId(), memberUser.getId(), leaderUser.getId(), CLOCK.instant());
     }
 
     @Test
