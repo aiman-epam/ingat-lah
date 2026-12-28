@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.user;
 
 import com.aiman.ingat_lah.BrowserSession;
+import com.aiman.ingat_lah.RecordingEmailSender;
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.hibernate.cfg.AvailableSettings;
@@ -49,6 +50,9 @@ class PasswordHashAccessTest {
     @Autowired
     private SqlRecorder sql;
 
+    @Autowired
+    private RecordingEmailSender mailbox;
+
     private BrowserSession browser;
 
     @BeforeEach
@@ -64,10 +68,23 @@ class PasswordHashAccessTest {
         sql.clear();
         MvcResult register = browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content(BrowserSession.json("email", email, "password", "supersecret1", "fullName", "Test User")));
-        assertThat(register.getResponse().getStatus()).isEqualTo(201);
+        assertThat(register.getResponse().getStatus()).isEqualTo(202);
         List<String> registerHash = statementsMentioningTheHash();
         assertThat(registerHash).as("register").hasSize(1);
         assertThat(registerHash.getFirst()).startsWith("insert into user_credentials");
+
+        // Registering the same email again, while it waits for its link, replaces the hash: still register only.
+        sql.clear();
+        assertThat(browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("email", email, "password", "supersecret1", "fullName", "Test User")))
+                .getResponse().getStatus()).isEqualTo(202);
+        assertThat(statementsMentioningTheHash()).as("register of a waiting email")
+                .allMatch(statement -> statement.contains("user_credentials"));
+
+        sql.clear();
+        assertThat(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("token", mailbox.verificationToken(email)))).getResponse().getStatus()).isEqualTo(200);
+        assertThat(statementsMentioningTheHash()).as("verify").isEmpty();
 
         sql.clear();
         MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)

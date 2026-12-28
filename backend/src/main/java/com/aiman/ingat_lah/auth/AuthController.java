@@ -2,7 +2,6 @@ package com.aiman.ingat_lah.auth;
 
 import com.aiman.ingat_lah.common.ResponseUtil;
 import com.aiman.ingat_lah.common.openapi.ApiData;
-import com.aiman.ingat_lah.user.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -45,17 +44,43 @@ public class AuthController {
         return ResponseEntity.ok(ResponseUtil.success());
     }
 
-    @Operation(summary = "Create an account")
+    @Operation(summary = "Create an account", description = "Always answers the same, whether the email is new, waiting "
+            + "for its link or taken, so it cannot be used to find out who has an account. A new email gets a verification "
+            + "link by email, and the account can log in only after it is used.")
     @SecurityRequirements
-    @ApiData(value = UserResponse.class, status = 201)
-    @ApiResponse(responseCode = "409", description = "That email is already registered.")
+    @ApiData(status = 202)
     @ApiResponse(responseCode = "429", description = "Too many sign-ups from this address. Wait the `Retry-After` seconds.")
     @PostMapping("/register")
     public ResponseEntity<ResponseUtil> register(@Valid @RequestBody RegisterRequest request,
                                                  HttpServletRequest httpRequest) {
         addressRateLimiter.consume(AddressRateLimiter.Endpoint.REGISTER, httpRequest.getRemoteAddr());
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ResponseUtil.success(authService.register(request)));
+        authService.register(request);
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(ResponseUtil.success());
+    }
+
+    @Operation(summary = "Send the verification link again", description = "Always answers the same, for any email. "
+            + "Only an account that is not verified gets a mail, and not more often than once a minute.")
+    @SecurityRequirements
+    @ApiData
+    @ApiResponse(responseCode = "429", description = "Too many requests from this address. Wait the `Retry-After` seconds.")
+    @PostMapping("/verify/resend")
+    public ResponseEntity<ResponseUtil> resendVerification(@Valid @RequestBody ResendVerificationRequest request,
+                                                           HttpServletRequest httpRequest) {
+        addressRateLimiter.consume(AddressRateLimiter.Endpoint.RESEND, httpRequest.getRemoteAddr());
+        authService.resendVerification(request.email());
+        return ResponseEntity.ok(ResponseUtil.success());
+    }
+
+    @Operation(summary = "Verify an email", description = "Uses the link from the email. It works once. The account can "
+            + "log in after this.")
+    @SecurityRequirements
+    @ApiData
+    @ApiResponse(responseCode = "404", description = "The link is unknown, expired or already used.")
+    @PostMapping("/verify")
+    public ResponseEntity<ResponseUtil> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        authService.verifyEmail(request.token());
+        return ResponseEntity.ok(ResponseUtil.success());
     }
 
     @Operation(summary = "Log in", description = "Sets the `access_token` and `refresh_token` cookies. If the browser still sends a "
@@ -63,6 +88,7 @@ public class AuthController {
     @SecurityRequirements
     @ApiData(LoginResponse.class)
     @ApiResponse(responseCode = "401", description = "Wrong email or password.")
+    @ApiResponse(responseCode = "403", description = "The password is right but the email is not verified yet.")
     @ApiResponse(responseCode = "429", description = "Too many attempts for this email or from this address. Wait the `Retry-After` seconds.")
     @PostMapping("/login")
     public ResponseEntity<ResponseUtil> login(

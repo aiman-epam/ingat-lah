@@ -97,6 +97,13 @@ app:
     ai-timeout: PT10S
     # No default on purpose: the key must come from the environment.
     ai-api-key: ${AI_API_KEY}
+  email-verification:
+    # How long the link in the verification email works.
+    ttl: PT24H
+    # No new link is sent to a user within this time of the last one.
+    resend-cooldown: PT1M
+    # Where the app is served: the link in the email is <frontend-url>/verify#<token>.
+    frontend-url: ${APP_FRONTEND_URL:http://localhost:4200}
   team-invite:
     # How long a new team invite link works.
     ttl: P7D

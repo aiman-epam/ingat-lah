@@ -4,7 +4,8 @@ import com.aiman.ingat_lah.auth.refresh.RefreshTokenProperties;
 import com.aiman.ingat_lah.auth.refresh.RefreshTokenService;
 import com.aiman.ingat_lah.auth.refresh.RotatedRefreshToken;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
-import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.auth.verification.EmailVerificationService;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.TooManyRequestsException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthUser;
@@ -21,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -41,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -66,6 +70,9 @@ class AuthServiceImplTest {
     @Mock
     private RefreshTokenService refreshTokenService;
 
+    @Mock
+    private EmailVerificationService emailVerificationService;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     private AuthServiceImpl authService;
@@ -81,16 +88,51 @@ class AuthServiceImplTest {
                 tokenProvider,
                 refreshTokenService,
                 new RefreshTokenProperties(Duration.ofDays(7), Duration.ofSeconds(10)),
-                new LoginRateLimiter(new LoginRateLimitProperties(5, 60, Duration.ofMinutes(15), 1000)));
+                new LoginRateLimiter(new LoginRateLimitProperties(5, 60, Duration.ofMinutes(15), 1000)),
+                emailVerificationService);
+    }
+
+    private AuthServiceImpl serviceWith(PasswordEncoder encoder) {
+        return new AuthServiceImpl(userRepository, userService, new UserMapperImpl(), encoder, authenticationManager,
+                tokenProvider, refreshTokenService, new RefreshTokenProperties(Duration.ofDays(7), Duration.ofSeconds(10)),
+                new LoginRateLimiter(new LoginRateLimitProperties(5, 60, Duration.ofMinutes(15), 1000)),
+                emailVerificationService);
     }
 
     @Test
-    void register_withAnEmailThatIsTaken_isAConflict_evenWithDifferentCaseAndSpaces() {
+    void register_withAVerifiedEmail_changesNothing_sendsNothing_andStillHashesThePassword() {
+        when(userService.replacePendingRegistration(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
         when(userRepository.existsByEmail("aiman@example.com")).thenReturn(true);
+        PasswordEncoder spyEncoder = spy(passwordEncoder);
+        AuthServiceImpl service = serviceWith(spyEncoder);
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman")))
-                .isInstanceOf(ConflictException.class);
+        service.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
+
+        verify(spyEncoder).encode("supersecret1");
         verify(userService, never()).create(any(), any());
+        verifyNoInteractions(emailVerificationService);
+    }
+
+    @Test
+    void register_withAnEmailWaitingForItsLink_replacesTheRegistration_andSendsANewLink() {
+        UserResponse pending = new UserResponse(UUID.randomUUID(), "aiman@example.com", "Aiman", Instant.now());
+        when(userService.replacePendingRegistration(eq("  Aiman@Example.com "), eq("Aiman"), anyString()))
+                .thenReturn(Optional.of(pending));
+
+        authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
+
+        verify(emailVerificationService).sendLink(pending);
+        verify(userService, never()).create(any(), any());
+    }
+
+    @Test
+    void register_whenTheEmailIsTakenAtTheSameMoment_answersLikeTheOthers() {
+        when(userService.replacePendingRegistration(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(userService.create(any(User.class), anyString())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
+
+        authService.register(new RegisterRequest("aiman@example.com", "supersecret1", "Aiman"));
+
+        verifyNoInteractions(emailVerificationService);
     }
 
     @Test
@@ -103,11 +145,12 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void register_storesAHashNotThePassword_andALowercaseEmail() {
+    void register_withAFreeEmail_storesAHashNotThePassword_aLowercaseEmail_andSendsTheLink() {
         UserResponse created = new UserResponse(UUID.randomUUID(), "aiman@example.com", "Aiman", Instant.now());
+        when(userService.replacePendingRegistration(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
         when(userService.create(any(User.class), anyString())).thenReturn(created);
 
-        UserResponse response = authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
+        authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
 
         ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
         ArgumentCaptor<String> savedHash = ArgumentCaptor.forClass(String.class);
@@ -116,7 +159,28 @@ class AuthServiceImplTest {
         assertThat(passwordEncoder.matches("supersecret1", savedHash.getValue())).isTrue();
         assertThat(savedUser.getValue().getEmail()).isEqualTo("aiman@example.com");
         assertThat(savedUser.getValue().getFullName()).isEqualTo("Aiman");
-        assertThat(response).isSameAs(created);
+        assertThat(savedUser.getValue().isEmailVerified()).as("a new account starts unverified").isFalse();
+        verify(emailVerificationService).sendLink(created);
+    }
+
+    @Test
+    void login_withTheRightPasswordButAnUnverifiedEmail_isForbidden_andIssuesNothing() {
+        User user = existingUser();
+        user.setEmailVerifiedAt(null);
+        givenValidCredentialsFor(user);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("aiman@example.com", "supersecret1"), "old-refresh"))
+                .isInstanceOf(ForbiddenException.class);
+        verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    void login_withTheWrongPasswordOnAnUnverifiedEmail_isTheSame401AsAnyWrongPassword() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("Bad credentials"));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("aiman@example.com", "wrong-pass"), null))
+                .isInstanceOf(BadCredentialsException.class);
     }
 
     @Test
@@ -323,6 +387,7 @@ class AuthServiceImplTest {
         User user = new User();
         user.setEmail("aiman@example.com");
         user.setFullName("Aiman");
+        user.setEmailVerifiedAt(Instant.now());
         return user;
     }
 }

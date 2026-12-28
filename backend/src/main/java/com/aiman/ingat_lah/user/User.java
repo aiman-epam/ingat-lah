@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.Instant;
 import java.util.Locale;
 
 @Getter
@@ -20,6 +21,14 @@ public class User extends BaseEntity {
 
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
+
+    /** When the owner proved the email with the link we sent. NULL means not verified, and the account cannot log in. */
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
 
     /** Emails are stored trimmed and lowercased, so the unique constraint is effectively case-insensitive. */
     public void setEmail(String email) {

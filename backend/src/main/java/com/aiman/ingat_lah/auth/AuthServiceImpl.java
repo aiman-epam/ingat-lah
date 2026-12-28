@@ -3,8 +3,9 @@ package com.aiman.ingat_lah.auth;
 import com.aiman.ingat_lah.auth.refresh.RefreshTokenProperties;
 import com.aiman.ingat_lah.auth.refresh.RefreshTokenService;
 import com.aiman.ingat_lah.auth.refresh.RotatedRefreshToken;
+import com.aiman.ingat_lah.auth.verification.EmailVerificationService;
 import com.aiman.ingat_lah.common.exception.BadRequestException;
-import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthUser;
@@ -16,6 +17,7 @@ import com.aiman.ingat_lah.user.UserResponse;
 import com.aiman.ingat_lah.user.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -42,26 +45,48 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenService refreshTokenService;
     private final RefreshTokenProperties refreshTokenProperties;
     private final LoginRateLimiter loginRateLimiter;
+    private final EmailVerificationService emailVerificationService;
 
     /**
      * Not transactional: BCrypt takes about 100 ms of CPU, and a transaction would hold a database connection for all of
-     * it. {@code UserService.create} saves the user and the hash in its own short transaction. If two requests race
-     * past the existence check, the unique key still rejects the second one and the exception handler turns it into a 409.
+     * it. The password is hashed on every path, so a taken email costs the same BCrypt run as a free one. The mail is
+     * sent on another thread (see {@code EmailVerificationService}), so it does not show in the time either.
+     * {@code UserService.create} saves the user and the hash in its own short transaction. If two requests race past
+     * the existence check, the unique key rejects the second one, and it answers like the others.
      */
     @Override
-    public UserResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
-            throw new ConflictException("Email is already registered");
-        }
+    public void register(RegisterRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw new BadRequestException("Password must be at most 72 bytes");
         }
-
         String passwordHash = passwordEncoder.encode(request.password());
-        UserResponse created = userService.create(userMapper.toEntity(request), passwordHash);
 
-        log.info("Registered user {}", created.id());
-        return created;
+        Optional<UserResponse> pending = userService.replacePendingRegistration(
+                request.email(), request.fullName(), passwordHash);
+        if (pending.isPresent()) {
+            emailVerificationService.sendLink(pending.get());
+            return;
+        }
+        if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
+            return;
+        }
+        try {
+            UserResponse created = userService.create(userMapper.toEntity(request), passwordHash);
+            log.info("Registered user {}", created.id());
+            emailVerificationService.sendLink(created);
+        } catch (DataIntegrityViolationException e) {
+            // The same email was registered at the same moment.
+        }
+    }
+
+    @Override
+    public void resendVerification(String email) {
+        emailVerificationService.resend(email);
+    }
+
+    @Override
+    public void verifyEmail(String token) {
+        emailVerificationService.verify(token);
     }
 
     /**
@@ -78,10 +103,14 @@ public class AuthServiceImpl implements AuthService {
                         request.email(), request.password()
                 ));
 
-        loginRateLimiter.reset(request.email());
         AuthUser authUser = (AuthUser) authentication.getPrincipal();
         User user = userRepository.findById(authUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        // After the password check, so only someone who knows the password learns that the account exists and waits.
+        if (!user.isEmailVerified()) {
+            throw new ForbiddenException("Verify your email first. We sent you a link");
+        }
+        loginRateLimiter.reset(request.email());
 
         if (StringUtils.hasText(previousRefreshToken)) {
             refreshTokenService.revoke(previousRefreshToken);

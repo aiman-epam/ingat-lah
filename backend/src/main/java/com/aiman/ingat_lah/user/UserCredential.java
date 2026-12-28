@@ -56,6 +56,10 @@ public class UserCredential implements Persistable<UUID> {
         this.passwordHash = passwordHash;
     }
 
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
     @Override
     public UUID getId() {
         return userId;

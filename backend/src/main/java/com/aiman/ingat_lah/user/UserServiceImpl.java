@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -29,5 +30,20 @@ public class UserServiceImpl implements UserService {
         User saved = userRepository.saveAndFlush(user);
         credentialRepository.save(new UserCredential(saved.getId(), passwordHash));
         return userMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public Optional<UserResponse> replacePendingRegistration(String email, String fullName, String passwordHash) {
+        return userRepository.findIdByEmail(User.normalizeEmail(email))
+                .flatMap(userRepository::findByIdForUpdate)
+                .filter(user -> !user.isEmailVerified())
+                .map(user -> {
+                    user.setFullName(fullName);
+                    credentialRepository.findById(user.getId())
+                            .orElseThrow(() -> new IllegalStateException("A user has no credential: " + user.getId()))
+                            .changePasswordHash(passwordHash);
+                    return userMapper.toResponse(user);
+                });
     }
 }
