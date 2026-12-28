@@ -121,7 +121,8 @@ class AuthServiceImplTest {
 
         authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
 
-        verify(emailVerificationService).sendLink(pending);
+        verify(emailVerificationService).sendReplacementLink(pending);
+        verify(emailVerificationService, never()).sendLink(any());
         verify(userService, never()).create(any(), any());
     }
 
@@ -173,6 +174,19 @@ class AuthServiceImplTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("aiman@example.com", "supersecret1"), "old-refresh"))
                 .isInstanceOf(ForbiddenException.class);
         verifyNoInteractions(refreshTokenService);
+    }
+
+    @Test
+    void login_withTheRightPasswordButAnUnverifiedEmail_givesTheAttemptsBack() {
+        User user = existingUser();
+        user.setEmailVerifiedAt(null);
+        givenValidCredentialsFor(user);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        LoginRequest request = new LoginRequest("aiman@example.com", "supersecret1");
+
+        for (int i = 0; i < 8; i++) {
+            assertThatThrownBy(() -> authService.login(request, null)).isInstanceOf(ForbiddenException.class);
+        }
     }
 
     @Test

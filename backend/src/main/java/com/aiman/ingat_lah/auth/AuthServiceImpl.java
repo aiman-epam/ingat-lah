@@ -36,6 +36,9 @@ public class AuthServiceImpl implements AuthService {
     // @Size counts characters; BCrypt's limit is bytes, so multi-byte passwords need this extra check.
     private static final int BCRYPT_MAX_BYTES = 72;
 
+    /** The frontend tells this 403 from a CSRF 403 by this text (see login.ts). */
+    public static final String UNVERIFIED_MESSAGE = "Verify your email first. We sent you a link";
+
     private final UserRepository userRepository;
     private final UserService userService;
     private final UserMapper userMapper;
@@ -64,7 +67,7 @@ public class AuthServiceImpl implements AuthService {
         Optional<UserResponse> pending = userService.replacePendingRegistration(
                 request.email(), request.fullName(), passwordHash);
         if (pending.isPresent()) {
-            emailVerificationService.sendLink(pending.get());
+            emailVerificationService.sendReplacementLink(pending.get());
             return;
         }
         if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
@@ -106,11 +109,12 @@ public class AuthServiceImpl implements AuthService {
         AuthUser authUser = (AuthUser) authentication.getPrincipal();
         User user = userRepository.findById(authUser.id())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        // The password is right, so these attempts were not guesses: give them back, verified or not.
+        loginRateLimiter.reset(request.email());
         // After the password check, so only someone who knows the password learns that the account exists and waits.
         if (!user.isEmailVerified()) {
-            throw new ForbiddenException("Verify your email first. We sent you a link");
+            throw new ForbiddenException(UNVERIFIED_MESSAGE);
         }
-        loginRateLimiter.reset(request.email());
 
         if (StringUtils.hasText(previousRefreshToken)) {
             refreshTokenService.revoke(previousRefreshToken);

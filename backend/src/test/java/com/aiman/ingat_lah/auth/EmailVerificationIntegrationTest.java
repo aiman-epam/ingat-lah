@@ -94,9 +94,12 @@ class EmailVerificationIntegrationTest {
     void registeringAgainBeforeVerifying_lastRegistrationWins_soAStrangerCannotKeepAPassword() throws Exception {
         String email = newEmail();
         register(email, "strangers-password-1");
+        String firstLink = mailbox.verificationToken(email);
         register(email, PASSWORD);
+        String secondLink = mailbox.verificationToken(email, 1);
 
-        verifyWithMailedLink(email);
+        assertThat(verify(firstLink).getResponse().getStatus()).as("the link of the replaced registration").isEqualTo(404);
+        assertThat(verify(secondLink).getResponse().getStatus()).isEqualTo(200);
 
         assertThat(login(email, "strangers-password-1").getResponse().getStatus()).isEqualTo(401);
         assertThat(login(email, PASSWORD).getResponse().getStatus()).isEqualTo(200);

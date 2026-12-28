@@ -164,6 +164,21 @@ describe('Login', () => {
     resend.flush(success());
   });
 
+  it('offers no new link for a 403 that is not about the email (a bad CSRF token)', async () => {
+    const { fixture, el, http } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'a-long-password-1');
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/login')
+      .flush(failure('Access denied'), { status: 403, statusText: 'Forbidden' });
+    await fixture.whenStable();
+
+    expect(el.querySelector('[data-testid="resend"]')).toBeNull();
+  });
+
   it('offers no new link after a wrong password', async () => {
     const { fixture, el, http } = setup();
     await fixture.whenStable();

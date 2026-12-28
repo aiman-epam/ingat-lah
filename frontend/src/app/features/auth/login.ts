@@ -9,6 +9,9 @@ import { FieldErrors } from '../../shared/field-errors';
 import { ResendVerification } from '../../shared/resend-verification';
 import { mapServerErrors } from '../../shared/server-errors';
 
+/** The start of the API's message for a login with the right password and an email that is not verified. */
+const UNVERIFIED_MESSAGE_START = 'Verify your email first';
+
 @Component({
   selector: 'app-login',
   imports: [FormField, FieldErrors, RouterLink, ResendVerification],
@@ -108,7 +111,8 @@ export class Login {
       { email: this.form.email, password: this.form.password },
       error.fieldErrors,
     );
-    if (error.status === 403) {
+    // A 403 is also what a missing or stale CSRF cookie gets, and that one is not about the email.
+    if (error.status === 403 && error.message.startsWith(UNVERIFIED_MESSAGE_START)) {
       this.unverifiedEmail.set(this.model().email.trim());
     }
     if (errors.length === 0 && unmapped.length === 0 && error.status > 0 && error.status < 500) {

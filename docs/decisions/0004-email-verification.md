@@ -23,11 +23,11 @@ data model, the login rule and what the API promises.
    `isEnabled()` check runs before the password and would answer the same way to a wrong password.
 3. **The link.** A 256-bit random token, stored as a SHA-256 hash, one per user, 24 hours, deleted when used. Used, expired
    and unknown are one 404. It travels in the body of `POST /api/auth/verify` and after `#` in the mailed URL.
-4. **A waiting registration is replaced by the next one.** Same email while unverified: the new name and password win, a
-   new link is sent, under the user row lock that `verify` also takes. Otherwise a stranger who registers someone's email
+4. **A waiting registration is replaced by the next one.** Same email while unverified: the new name and password win, the
+   old link is deleted and a new one is always sent (even inside the cooldown), under the user row lock that `verify` also takes. Otherwise a stranger who registers someone's email
    would keep a password that works on the account the owner later verifies.
-5. **No mail to a verified address, and a one minute gap between links to a waiting one** (stored in the database), so
-   register and resend cannot be used to fill someone's inbox.
+5. **No mail to a verified address, and a one minute gap between resends to a waiting one** (stored in the database), so
+   resend cannot be used to fill someone's inbox. A replacing sign-up always sends, and the register limit per address bounds it.
 6. **Accounts that exist at the migration (V15) count as verified.**
 
 ## Alternatives
@@ -46,4 +46,6 @@ data model, the login rule and what the API promises.
 - An unverified account holds its email until someone registers it again. Deleting old unverified accounts is not built.
 - Rolling back one release is safe: V15 only adds a column and a table. The old app ignores them, and its new accounts
   would stay unverified for the next version.
+- Whoever registers last holds the password until password reset exists. If a stranger registers an email after its owner,
+  and the owner uses the stranger's link, the account has the stranger's password. It holds no data.
 - Password reset and changing an email are not built and must reuse the same token design.

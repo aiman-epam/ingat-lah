@@ -3,7 +3,6 @@ package com.aiman.ingat_lah.auth.verification;
 import com.aiman.ingat_lah.common.OpaqueTokens;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.mail.MailExecutorConfig;
-import com.aiman.ingat_lah.mail.MailTemplates;
 import com.aiman.ingat_lah.reminder.EmailSender;
 import com.aiman.ingat_lah.user.User;
 import com.aiman.ingat_lah.user.UserRepository;
@@ -17,7 +16,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -34,21 +32,21 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
     private final UserRepository userRepository;
     private final EmailVerificationProperties properties;
     private final EmailSender emailSender;
-    private final MailTemplates templates;
+    private final VerificationEmailRenderer renderer;
     private final Executor mailExecutor;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
     public EmailVerificationServiceImpl(EmailVerificationRepository repository, UserRepository userRepository,
                                         EmailVerificationProperties properties, EmailSender emailSender,
-                                        MailTemplates templates,
+                                        VerificationEmailRenderer renderer,
                                         @Qualifier(MailExecutorConfig.MAIL_EXECUTOR) Executor mailExecutor,
                                         Clock clock, PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.properties = properties;
         this.emailSender = emailSender;
-        this.templates = templates;
+        this.renderer = renderer;
         this.mailExecutor = mailExecutor;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -56,9 +54,18 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
 
     @Override
     public void sendLink(UserResponse user) {
+        send(user, true);
+    }
+
+    @Override
+    public void sendReplacementLink(UserResponse user) {
+        send(user, false);
+    }
+
+    private void send(UserResponse user, boolean respectCooldown) {
         Optional<String> token;
         try {
-            token = transactions.execute(status -> issue(user.id()));
+            token = transactions.execute(status -> issue(user.id(), respectCooldown));
         } catch (DataIntegrityViolationException e) {
             // Another request gave this user a link at the same moment. That one sends the mail.
             return;
@@ -102,10 +109,10 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
         return deleted == null ? 0 : deleted;
     }
 
-    /** Replaces the user's link with a new one, or returns empty when one was made within the cooldown. */
-    private Optional<String> issue(UUID userId) {
+    /** Replaces the user's link with a new one, or returns empty when one was made within the cooldown (if it counts). */
+    private Optional<String> issue(UUID userId, boolean respectCooldown) {
         Instant now = clock.instant();
-        if (repository.existsSentAfter(userId, now.minus(properties.resendCooldown()))) {
+        if (respectCooldown && repository.existsSentAfter(userId, now.minus(properties.resendCooldown()))) {
             return Optional.empty();
         }
         String token = OpaqueTokens.generate();
@@ -122,23 +129,14 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
         try {
             mailExecutor.execute(() -> send(user, link, hours));
         } catch (RuntimeException e) {
-            log.error("Verification mail for user {} dropped: the mail queue is full", user.id());
+            log.error("Verification mail for user {} dropped: {}", user.id(), e.getClass().getSimpleName());
         }
     }
 
     private void send(UserResponse user, String link, long hours) {
         try {
-            String subject = "Confirm your email for Ingat-lah";
-            String text = "Hi " + user.fullName() + ",\n\nConfirm your email to start using Ingat-lah:\n" + link
-                    + "\n\nThe link works once and expires in " + hours + " hours.\n\n-- Ingat-lah";
-            String html = templates.render("verify", Map.of(
-                    "pageTitle", subject,
-                    "heading", "Confirm your email",
-                    "footer", "You got this because this address was used to sign up for Ingat-lah. If it was not you, ignore this email.",
-                    "name", user.fullName(),
-                    "link", link,
-                    "hours", String.valueOf(hours)));
-            emailSender.send(user.email(), subject, text, html);
+            VerificationEmail email = renderer.render(user.fullName(), link, hours);
+            emailSender.send(user.email(), email.subject(), email.text(), email.html());
         } catch (RuntimeException e) {
             // Never the address or the link: both are secrets of the user.
             log.warn("Verification mail for user {} was not sent: {}", user.id(), e.getClass().getSimpleName());

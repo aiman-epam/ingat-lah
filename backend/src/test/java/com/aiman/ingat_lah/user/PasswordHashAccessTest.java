@@ -83,7 +83,7 @@ class PasswordHashAccessTest {
 
         sql.clear();
         assertThat(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
-                .content(BrowserSession.json("token", mailbox.verificationToken(email)))).getResponse().getStatus()).isEqualTo(200);
+                .content(BrowserSession.json("token", mailbox.verificationToken(email, 1)))).getResponse().getStatus()).isEqualTo(200);
         assertThat(statementsMentioningTheHash()).as("verify").isEmpty();
 
         sql.clear();

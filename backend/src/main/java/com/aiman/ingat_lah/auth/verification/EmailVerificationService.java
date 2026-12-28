@@ -12,6 +12,13 @@ public interface EmailVerificationService {
     void sendLink(UserResponse user);
 
     /**
+     * Like {@link #sendLink}, for an account whose registration was just replaced (new password): the old link is
+     * deleted and a new one is always sent, even inside the cooldown. Otherwise the link mailed for the first
+     * registration would still verify an account that now holds someone else's password.
+     */
+    void sendReplacementLink(UserResponse user);
+
+    /**
      * Sends a new link to the account with this email if it exists and is not verified. Does nothing otherwise, and
      * says nothing about which case it was.
      */

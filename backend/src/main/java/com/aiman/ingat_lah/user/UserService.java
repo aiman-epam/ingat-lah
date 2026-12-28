@@ -1,5 +1,6 @@
 package com.aiman.ingat_lah.user;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public interface UserService {
@@ -18,5 +19,5 @@ public interface UserService {
      * person's email cannot keep a password on it once the real owner registers. Returns empty, and changes nothing,
      * when there is no such account or it is verified already.
      */
-    java.util.Optional<UserResponse> replacePendingRegistration(String email, String fullName, String passwordHash);
+    Optional<UserResponse> replacePendingRegistration(String email, String fullName, String passwordHash);
 }

@@ -41,7 +41,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 |---|---|---|---|
 | `GET /api/health` | no | 200, or 503 when the database is down | `{status, database}` |
 | `GET /api/auth/csrf` | no | 200 | none |
-| `POST /api/auth/register` | no | 202 | none. The same answer for a new, a waiting and a taken email |
+| `POST /api/auth/register` | no | 202 | none. The same answer for a new, a waiting and a taken email. A waiting one gets its name and password replaced, and its old link stops working |
 | `POST /api/auth/verify` | no | 200 | none. The body is `{token}`, the part after `#` in the link. A used, expired or unknown link is a 404 |
 | `POST /api/auth/verify/resend` | no | 200 | none. The body is `{email}`. The same answer for any email |
 | `POST /api/auth/login` | no | 200 | `{user, expiresIn}` |
