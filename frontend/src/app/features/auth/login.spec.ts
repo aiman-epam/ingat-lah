@@ -141,6 +141,44 @@ describe('Login', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('says to verify the email on a 403, and offers a new link', async () => {
+    const { fixture, el, http, navigate } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'a-long-password-1');
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/login')
+      .flush(failure('Verify your email first. We sent you a link'), {
+        status: 403,
+        statusText: 'Forbidden',
+      });
+    await fixture.whenStable();
+
+    expect(alerts(el)).toEqual(['Verify your email first. We sent you a link']);
+    expect(navigate).not.toHaveBeenCalled();
+    (el.querySelector('[data-testid="resend"]') as HTMLElement).click();
+    const resend = http.expectOne('/api/auth/verify/resend');
+    expect(resend.request.body).toEqual({ email: 'aiman@example.com' });
+    resend.flush(success());
+  });
+
+  it('offers no new link after a wrong password', async () => {
+    const { fixture, el, http } = setup();
+    await fixture.whenStable();
+    type(el, '#email', 'aiman@example.com');
+    type(el, '#password', 'wrong-pass');
+
+    submitForm(el);
+    http
+      .expectOne('/api/auth/login')
+      .flush(failure('Invalid email or password'), { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+
+    expect(el.querySelector('[data-testid="resend"]')).toBeNull();
+  });
+
   it('shows "Too many attempts, try again later" on a 429, and stays put', async () => {
     const { fixture, el, http, navigate } = setup();
     await fixture.whenStable();

@@ -14,4 +14,10 @@ export const authRoutes: Routes = [
     canActivate: [guestGuard],
     loadComponent: () => import('./register').then((m) => m.Register),
   },
+  {
+    // Not behind a guard: the link may be opened logged in or out, and it only uses a token.
+    path: 'verify',
+    title: 'Confirm your email',
+    loadComponent: () => import('./verify-email').then((m) => m.VerifyEmail),
+  },
 ];
