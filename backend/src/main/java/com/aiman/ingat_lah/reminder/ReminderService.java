@@ -58,7 +58,7 @@ public class ReminderService {
 
     private boolean remind(Task task, LocalDate today) {
         Instant claimedAt = clock.instant();
-        if (taskRepository.claimReminder(task.getId(), today, claimedAt) == 0) {
+        if (taskRepository.claimReminder(task.getId(), task.getAssignee().getId(), today, claimedAt) == 0) {
             return false;
         }
         try {
@@ -68,10 +68,19 @@ public class ReminderService {
             emailSender.send(task.getAssignee().getEmail(), message.subject(), greeting + message.body());
             return true;
         } catch (RuntimeException e) {
-            taskRepository.releaseReminder(task.getId(), claimedAt);
             // Not the exception message: a mail error can hold the address.
             log.warn("Reminder for task {} was not sent: {}", task.getId(), e.getClass().getSimpleName());
+            release(task, claimedAt);
             return false;
+        }
+    }
+
+    /** A release that fails (the database is down) must not stop the rest of the run. */
+    private void release(Task task, Instant claimedAt) {
+        try {
+            taskRepository.releaseReminder(task.getId(), claimedAt);
+        } catch (RuntimeException e) {
+            log.error("Reminder claim of task {} was not released: {}", task.getId(), e.getClass().getSimpleName());
         }
     }
 

@@ -140,8 +140,8 @@ class ReminderServiceTest {
     void twoClaimsOfOneTask_giveOneWinner() {
         Task task = task(TODAY, TaskStatus.TODO, assignee);
 
-        int first = taskRepository.claimReminder(task.getId(), TODAY, TEN_AM);
-        int second = taskRepository.claimReminder(task.getId(), TODAY, TEN_AM);
+        int first = taskRepository.claimReminder(task.getId(), assignee.getId(), TODAY, TEN_AM);
+        int second = taskRepository.claimReminder(task.getId(), assignee.getId(), TODAY, TEN_AM);
 
         assertThat(first).isEqualTo(1);
         assertThat(second).isZero();
@@ -152,7 +152,61 @@ class ReminderServiceTest {
         Task task = task(TODAY, TaskStatus.TODO, assignee);
         jdbc.update("update tasks set status = 'DONE' where id = ?", task.getId());
 
-        assertThat(taskRepository.claimReminder(task.getId(), TODAY, TEN_AM)).isZero();
+        assertThat(taskRepository.claimReminder(task.getId(), assignee.getId(), TODAY, TEN_AM)).isZero();
+    }
+
+    @Test
+    void aTaskReassignedAfterItWasListed_isNotClaimed_soTheOldAssigneeGetsNoMail() {
+        Task task = task(TODAY, TaskStatus.TODO, assignee);
+        User other = user("Other");
+        jdbc.update("update tasks set assignee_id = ? where id = ?", other.getId(), task.getId());
+
+        assertThat(taskRepository.claimReminder(task.getId(), assignee.getId(), TODAY, TEN_AM)).isZero();
+        assertThat(taskRepository.claimReminder(task.getId(), other.getId(), TODAY, TEN_AM)).isEqualTo(1);
+    }
+
+    @Test
+    void aTaskWhoseMailKeepsFailing_isGivenUpAfterThreeTries_andDoesNotFillTheBatch() {
+        task(TODAY, TaskStatus.TODO, assignee);
+        doThrow(new IllegalStateException("bad address")).when(emailSender).send(anyString(), anyString(), anyString());
+        ReminderService service = service(TEN_AM, 100);
+
+        service.sendDueReminders();
+        service.sendDueReminders();
+        service.sendDueReminders();
+        service.sendDueReminders();
+
+        verify(emailSender, times(3)).send(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void aReleaseThatFails_doesNotStopTheRestOfTheRun() {
+        // The mail fails, and the release throws too: the second task must still be reminded.
+        TaskRepository repo = mock(TaskRepository.class, org.mockito.AdditionalAnswers.delegatesTo(taskRepository));
+        task(TODAY, TaskStatus.TODO, assignee);
+        task(TODAY, TaskStatus.TODO, assignee);
+        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString());
+        doThrow(new IllegalStateException("database down")).when(repo).releaseReminder(any(), any());
+        ReminderProperties properties = new ReminderProperties(true, LocalTime.of(10, 0), 100, Duration.ofSeconds(10),
+                "claude-haiku-5-5", "test");
+
+        int sent = new ReminderService(repo, emailSender, aiWriter, new TemplateReminderWriter(), properties,
+                Clock.fixed(TEN_AM, ZoneOffset.UTC)).sendDueReminders();
+
+        assertThat(sent).isEqualTo(1);
+    }
+
+    @Test
+    void aLineBreakInTheTitle_neverReachesTheSubject_whenTheTemplateIsUsed() {
+        Task task = task(TODAY, TaskStatus.TODO, assignee);
+        jdbc.update("update tasks set title = ? where id = ?", "Pay\r\nBcc: x", task.getId());
+        when(aiWriter.write(any())).thenThrow(new IllegalStateException("AI down"));
+
+        service(TEN_AM, 100).sendDueReminders();
+
+        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).send(anyString(), subject.capture(), anyString());
+        assertThat(subject.getValue()).doesNotContain("\r").doesNotContain("\n");
     }
 
     @Test
@@ -196,6 +250,18 @@ class ReminderServiceTest {
 
         assertThat(service.sendDueReminders()).isEqualTo(2);
         assertThat(service.sendDueReminders()).isEqualTo(1);
+    }
+
+    @Test
+    void aNewDueDate_alsoResetsTheFailureCount() {
+        Task task = task(TODAY, TaskStatus.TODO, assignee);
+        jdbc.update("update tasks set reminder_failures = 3 where id = ?", task.getId());
+
+        Task reloaded = taskRepository.findById(task.getId()).orElseThrow();
+        reloaded.setDueDate(TODAY.plusDays(2));
+        taskRepository.saveAndFlush(reloaded);
+
+        assertThat(taskRepository.findById(task.getId()).orElseThrow().getReminderFailures()).isZero();
     }
 
     @Test

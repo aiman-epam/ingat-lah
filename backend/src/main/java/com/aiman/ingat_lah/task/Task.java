@@ -81,6 +81,11 @@ public class Task extends BaseEntity {
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
 
+    /** Mails that failed for this due date. Changed only by {@link TaskRepository#releaseReminder}. */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "reminder_failures", nullable = false)
+    private short reminderFailures;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false, updatable = false)
     private User owner;
@@ -123,6 +128,7 @@ public class Task extends BaseEntity {
     public void setDueDate(LocalDate dueDate) {
         if (!Objects.equals(this.dueDate, dueDate)) {
             this.reminderSentAt = null;
+            this.reminderFailures = 0;
         }
         this.dueDate = dueDate;
     }
