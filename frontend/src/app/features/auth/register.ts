@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import {
   FormField,
   email,
@@ -8,12 +8,12 @@ import {
   submit,
   validate,
 } from '@angular/forms/signals';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-types';
-import { Auth, LoginAfterRegisterError } from '../../core/session/auth';
-import { returnTarget } from '../../core/session/guards';
+import { Auth } from '../../core/session/auth';
 import { FieldErrors } from '../../shared/field-errors';
+import { ResendVerification } from '../../shared/resend-verification';
 import { mapServerErrors } from '../../shared/server-errors';
 
 const PASSWORD_MIN_BYTES = 8;
@@ -28,68 +28,93 @@ function byteLength(value: string): number {
 
 @Component({
   selector: 'app-register',
-  imports: [FormField, FieldErrors, RouterLink],
+  imports: [FormField, FieldErrors, RouterLink, ResendVerification],
   template: `
-    <section class="mx-auto max-w-sm">
-      <h1 class="text-2xl font-semibold text-slate-900">Make an account</h1>
-      <p class="mt-1 text-sm text-slate-600">Free, and it takes a minute.</p>
-
-      <form class="mt-6 space-y-4" novalidate (submit)="onSubmit($event)">
-        <div>
-          <label class="block text-sm font-medium text-slate-700" for="fullName">Full name</label>
-          <input id="fullName" autocomplete="name" class="field" [formField]="form.fullName" />
-          <app-field-errors [field]="form.fullName" />
+    @if (sentTo(); as address) {
+      <section class="mx-auto max-w-sm">
+        <h1 #sentHeading tabindex="-1" class="text-2xl font-semibold text-slate-900">
+          Check your email
+        </h1>
+        <p role="status" class="mt-3 text-sm text-slate-700" data-testid="check-email">
+          If {{ address }} can sign up, a link is on its way. Open it to turn your account on, then
+          log in. It works once and expires in 24 hours.
+        </p>
+        <div class="mt-4 text-sm">
+          <app-resend-verification [email]="address" />
         </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-700" for="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            autocomplete="email"
-            class="field"
-            [formField]="form.email"
-          />
-          <app-field-errors [field]="form.email" />
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-700" for="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            autocomplete="new-password"
-            class="field"
-            [formField]="form.password"
-          />
-          <p class="mt-1 text-xs text-slate-500">
-            8 to 72 bytes. A long one in another script counts more per letter.
-          </p>
-          <app-field-errors [field]="form.password" />
-        </div>
+        <p class="mt-4 text-sm text-slate-600">
+          <a
+            routerLink="/login"
+            queryParamsHandling="preserve"
+            [preserveFragment]="true"
+            class="underline"
+            >Go to log in</a
+          >
+        </p>
+      </section>
+    } @else {
+      <section class="mx-auto max-w-sm">
+        <h1 class="text-2xl font-semibold text-slate-900">Make an account</h1>
+        <p class="mt-1 text-sm text-slate-600">Free, and it takes a minute.</p>
 
-        @if (formError()) {
-          <p class="text-sm text-red-700" role="alert">{{ formError() }}</p>
-        }
+        <form class="mt-6 space-y-4" novalidate (submit)="onSubmit($event)">
+          <div>
+            <label class="block text-sm font-medium text-slate-700" for="fullName">Full name</label>
+            <input id="fullName" autocomplete="name" class="field" [formField]="form.fullName" />
+            <app-field-errors [field]="form.fullName" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700" for="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              autocomplete="email"
+              class="field"
+              [formField]="form.email"
+            />
+            <app-field-errors [field]="form.email" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700" for="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              autocomplete="new-password"
+              class="field"
+              [formField]="form.password"
+            />
+            <p class="mt-1 text-xs text-slate-500">
+              8 to 72 bytes. A long one in another script counts more per letter.
+            </p>
+            <app-field-errors [field]="form.password" />
+          </div>
 
-        <button type="submit" class="btn-primary w-full" [disabled]="submitting()">Sign up</button>
-      </form>
+          @if (formError()) {
+            <p class="text-sm text-red-700" role="alert">{{ formError() }}</p>
+          }
 
-      <p class="mt-4 text-sm text-slate-600">
-        Already have one?
-        <a
-          routerLink="/login"
-          queryParamsHandling="preserve"
-          [preserveFragment]="true"
-          class="underline"
-          >Log in</a
-        >
-      </p>
-    </section>
+          <button type="submit" class="btn-primary w-full" [disabled]="submitting()">
+            Sign up
+          </button>
+        </form>
+
+        <p class="mt-4 text-sm text-slate-600">
+          Already have one?
+          <a
+            routerLink="/login"
+            queryParamsHandling="preserve"
+            [preserveFragment]="true"
+            class="underline"
+            >Log in</a
+          >
+        </p>
+      </section>
+    }
   `,
 })
 export class Register {
   private readonly auth = inject(Auth);
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
+  private readonly sentHeading = viewChild<ElementRef<HTMLElement>>('sentHeading');
 
   protected readonly model = signal({ fullName: '', email: '', password: '' });
   protected readonly form = form(this.model, (path) => {
@@ -119,6 +144,8 @@ export class Register {
   });
   protected readonly formError = signal('');
   protected readonly submitting = signal(false);
+  /** The address the link was asked for. Set once the API accepted the sign-up, taken or not: the answer is the same. */
+  protected readonly sentTo = signal('');
 
   protected async onSubmit(event: Event): Promise<void> {
     event.preventDefault();
@@ -129,15 +156,11 @@ export class Register {
         try {
           await firstValueFrom(this.auth.register(this.model()));
         } catch (caught) {
-          if (caught instanceof LoginAfterRegisterError) {
-            this.formError.set(
-              'Your account is ready, but logging in failed. Log in with the same details.',
-            );
-            return undefined;
-          }
           return this.fail(caught as ApiError);
         }
-        await this.router.navigateByUrl(returnTarget(this.route.snapshot));
+        this.sentTo.set(this.model().email.trim());
+        // The form is about to go: focus moves to the new heading, so a screen reader reads it.
+        queueMicrotask(() => this.sentHeading()?.nativeElement.focus());
         return undefined;
       });
     } finally {
@@ -151,9 +174,8 @@ export class Register {
       email: this.form.email,
       password: this.form.password,
     };
-    // A 409 is a taken email and carries no field map: it belongs on the email input.
-    const fieldErrors = error.status === 409 ? { email: error.message } : error.fieldErrors;
-    const { errors, unmapped } = mapServerErrors(fields, fieldErrors);
+    // There is no 409: a taken email gets the same answer as a free one.
+    const { errors, unmapped } = mapServerErrors(fields, error.fieldErrors);
     if (unmapped.length > 0) {
       this.formError.set(unmapped.join(' '));
     } else if (errors.length === 0 && error.status > 0 && error.status < 500) {

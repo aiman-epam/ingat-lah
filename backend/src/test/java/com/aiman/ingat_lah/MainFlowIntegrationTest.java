@@ -44,6 +44,9 @@ class MainFlowIntegrationTest {
     @Autowired
     private JwtProperties jwtProperties;
 
+    @Autowired
+    private RecordingEmailSender mailbox;
+
     @Test
     void register_login_createTask_completeIt_andItShowsUpInTheHistory() throws Exception {
         BrowserSession browser = new BrowserSession(mockMvc);
@@ -52,8 +55,17 @@ class MainFlowIntegrationTest {
 
         MvcResult register = browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD, "fullName", "Aiman")));
-        assertThat(status(register)).isEqualTo(201);
-        assertThat(read(register, "$.data.email")).isEqualTo(email);
+        assertThat(status(register)).isEqualTo(202);
+        assertThat(browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", PASSWORD))).getResponse().getStatus())
+                .as("the right password, but the email is not verified").isEqualTo(403);
+        assertThat(browser.cookie(AuthCookieManager.ACCESS_TOKEN_COOKIE)).isNull();
+
+        String token = mailbox.verificationToken(email);
+        assertThat(status(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(json("token", token, "password", PASSWORD))))).isEqualTo(200);
+        assertThat(status(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(json("token", token, "password", PASSWORD))))).as("a link works once").isEqualTo(404);
 
         MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD)));
@@ -294,7 +306,9 @@ class MainFlowIntegrationTest {
         String email = UUID.randomUUID() + "@example.com";
         browser.send(get("/api/auth/csrf"));
         assertThat(status(browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content(json("email", email, "password", PASSWORD, "fullName", fullName))))).isEqualTo(201);
+                .content(json("email", email, "password", PASSWORD, "fullName", fullName))))).isEqualTo(202);
+        assertThat(status(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(json("token", mailbox.verificationToken(email), "password", PASSWORD))))).isEqualTo(200);
         assertThat(status(browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD))))).isEqualTo(200);
         return browser;

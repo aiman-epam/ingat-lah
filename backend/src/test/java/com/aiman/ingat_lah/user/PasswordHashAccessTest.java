@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.user;
 
 import com.aiman.ingat_lah.BrowserSession;
+import com.aiman.ingat_lah.RecordingEmailSender;
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import org.hibernate.cfg.AvailableSettings;
@@ -30,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
- * The password hash is read by login and written by register, and by nothing else. This drives the whole API like a
+ * The password hash is read by login and by verifying an email, and written by register, and by nothing else. This drives the whole API like a
  * browser (CSRF cookie, then cookies on every call) against a real PostgreSQL, records every SQL statement Hibernate
  * sends, and checks which ones mention {@code password_hash}.
  * <p>
@@ -49,6 +50,9 @@ class PasswordHashAccessTest {
     @Autowired
     private SqlRecorder sql;
 
+    @Autowired
+    private RecordingEmailSender mailbox;
+
     private BrowserSession browser;
 
     @BeforeEach
@@ -57,17 +61,33 @@ class PasswordHashAccessTest {
     }
 
     @Test
-    void onlyRegisterWritesTheHash_onlyLoginReadsIt_andNothingElseTouchesIt() throws Exception {
+    void onlyRegisterWritesTheHash_onlyLoginAndVerifyReadIt_andNothingElseTouchesIt() throws Exception {
         String email = UUID.randomUUID() + "@example.com";
         assertThat(browser.send(get("/api/auth/csrf")).getResponse().getStatus()).isEqualTo(200);
 
         sql.clear();
         MvcResult register = browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content(BrowserSession.json("email", email, "password", "supersecret1", "fullName", "Test User")));
-        assertThat(register.getResponse().getStatus()).isEqualTo(201);
+        assertThat(register.getResponse().getStatus()).isEqualTo(202);
         List<String> registerHash = statementsMentioningTheHash();
         assertThat(registerHash).as("register").hasSize(1);
         assertThat(registerHash.getFirst()).startsWith("insert into user_credentials");
+
+        // Registering the same email again, while it waits for its link, replaces the hash: still register only.
+        sql.clear();
+        assertThat(browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("email", email, "password", "supersecret1", "fullName", "Test User")))
+                .getResponse().getStatus()).isEqualTo(202);
+        assertThat(statementsMentioningTheHash()).as("register of a waiting email")
+                .allMatch(statement -> statement.contains("user_credentials"));
+
+        sql.clear();
+        assertThat(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(BrowserSession.json("token", mailbox.verificationToken(email, 1), "password", "supersecret1")))
+                .getResponse().getStatus()).isEqualTo(200);
+        List<String> verifyHash = statementsMentioningTheHash();
+        assertThat(verifyHash).as("verify reads the hash once, to check the password").hasSize(1);
+        assertThat(verifyHash.getFirst()).startsWith("select").contains("from user_credentials");
 
         sql.clear();
         MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)

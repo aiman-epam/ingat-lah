@@ -1,6 +1,7 @@
 package com.aiman.ingat_lah.auth;
 
-import com.aiman.ingat_lah.common.exception.ConflictException;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
+import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.common.exception.TooManyRequestsException;
 import com.aiman.ingat_lah.common.exception.UnauthorizedException;
 import com.aiman.ingat_lah.security.AuthCookieManager;
@@ -188,12 +189,10 @@ class AuthControllerTest {
 
     @Test
     void register_succeeding_refundsNothing() throws Exception {
-        when(authService.register(any(RegisterRequest.class))).thenReturn(userResponse());
-
         mockMvc.perform(post("/api/auth/register").with(validCsrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\": \"aiman@example.com\", \"password\": \"supersecret1\", \"fullName\": \"Aiman\"}"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
 
         verify(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.REGISTER), any());
         verify(addressRateLimiter, never()).refund(any(), any());
@@ -248,29 +247,68 @@ class AuthControllerTest {
     }
 
     @Test
-    void register_returns201_andTheUserWithoutAPassword() throws Exception {
-        when(authService.register(any(RegisterRequest.class))).thenReturn(userResponse());
-
+    void register_returns202_andNothingAboutTheAccount() throws Exception {
         mockMvc.perform(post("/api/auth/register").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email": "aiman@example.com", "password": "supersecret1", "fullName": "Aiman"}
                                 """))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.email").value("aiman@example.com"))
-                .andExpect(content().string(not(containsString("supersecret1"))))
-                .andExpect(content().string(not(containsString("passwordHash"))));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(content().string(not(containsString("aiman@example.com"))))
+                .andExpect(content().string(not(containsString("supersecret1"))));
     }
 
     @Test
-    void register_withATakenEmail_returns409() throws Exception {
-        when(authService.register(any(RegisterRequest.class))).thenThrow(new ConflictException("Email is already registered"));
+    void login_withAnUnverifiedEmail_returns403() throws Exception {
+        when(authService.login(any(LoginRequest.class), any()))
+                .thenThrow(new ForbiddenException("Verify your email first. We sent you a link"));
 
-        mockMvc.perform(post("/api/auth/register").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post("/api/auth/login").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email": "aiman@example.com", "password": "supersecret1", "fullName": "Aiman"}
+                                {"email": "aiman@example.com", "password": "supersecret1"}
                                 """))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.msg").value("Email is already registered"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.msg").value("Verify your email first. We sent you a link"));
+        verify(addressRateLimiter, never()).refund(any(), any());
+    }
+
+    @Test
+    void verify_withAGoodToken_returns200_andPublic() throws Exception {
+        mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\": \"abc\", \"password\": \"supersecret1\"}"))
+                .andExpect(status().isOk());
+        verify(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.VERIFY), any());
+        verify(authService).verifyEmail("abc", "supersecret1");
+    }
+
+    @Test
+    void verify_withABadLink_returns404() throws Exception {
+        doThrow(new ResourceNotFoundException("This link is not valid")).when(authService).verifyEmail("bad", "supersecret1");
+
+        mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\": \"bad\", \"password\": \"supersecret1\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void verify_withoutATokenOrAPassword_returns400() throws Exception {
+        mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\": \"abc\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"supersecret1\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void resend_alwaysAnswers200_andUsesItsOwnAddressLimit() throws Exception {
+        mockMvc.perform(post("/api/auth/verify/resend").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"nobody@example.com\"}"))
+                .andExpect(status().isOk());
+
+        verify(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.RESEND), any());
+        verify(authService).resendVerification("nobody@example.com");
     }
 
     @Test

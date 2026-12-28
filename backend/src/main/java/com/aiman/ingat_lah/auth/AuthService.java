@@ -4,7 +4,19 @@ import com.aiman.ingat_lah.user.UserResponse;
 
 public interface AuthService {
 
-    UserResponse register(RegisterRequest request);
+    /**
+     * Gives the same answer (nothing, then 202 from the controller) whether the email is free, waiting to be verified
+     * or taken, and takes about the same time. A free email gets a new account and a verification link. A waiting one
+     * gets the new name and password, and a new link. A verified one gets nothing: the owner is not emailed by a
+     * stranger's sign-up.
+     */
+    void register(RegisterRequest request);
+
+    /** Sends a new verification link to an account that is not verified. Does nothing, quietly, for any other email. */
+    void resendVerification(String email);
+
+    /** Uses a verification link. A link that is unknown, expired or used, or a password that is not the account's, is a 404, all the same. */
+    void verifyEmail(String token, String password);
 
     /**
      * @param previousRefreshToken the {@code refresh_token} cookie the browser sent, or null. Its session is revoked,

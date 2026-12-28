@@ -3,7 +3,9 @@ package com.aiman.ingat_lah.auth;
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
@@ -28,6 +30,9 @@ class TrustedProxyClientAddressTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private ClientAddressTestSupport server;
 
@@ -69,7 +74,8 @@ class TrustedProxyClientAddressTest {
     @Test
     void successfulLogins_doNotUseUpTheAddress_butFailedOnesStillDo() throws Exception {
         String email = java.util.UUID.randomUUID() + "@example.com";
-        assertThat(server.register(email, "supersecret1", "203.0.113.21")).isEqualTo(201);
+        assertThat(server.register(email, "supersecret1", "203.0.113.21")).isEqualTo(202);
+        jdbc.update("update users set email_verified_at = now() where email = ?", email);
 
         // ten good logins from an address that is allowed three: each one is refunded
         for (int i = 0; i < 10; i++) {
@@ -88,7 +94,7 @@ class TrustedProxyClientAddressTest {
     void registrations_areNeverRefunded() throws Exception {
         for (int i = 0; i < 3; i++) {
             assertThat(server.register(java.util.UUID.randomUUID() + "@example.com", "supersecret1", "203.0.113.30"))
-                    .isEqualTo(201);
+                    .isEqualTo(202);
         }
 
         assertThat(server.register(java.util.UUID.randomUUID() + "@example.com", "supersecret1", "203.0.113.30"))

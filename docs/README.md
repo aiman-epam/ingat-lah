@@ -9,6 +9,7 @@ Where to look, by what you want to know.
 | [`decisions/0001-protect-main-branch.md`](decisions/0001-protect-main-branch.md) | ADR-0001: the GitHub ruleset on `main`, squash-only merges, and the required checks | You are changing branch protection or CI checks |
 | [`decisions/0002-task-history-personal-and-team.md`](decisions/0002-task-history-personal-and-team.md) | ADR-0002: personal history is a list of finished tasks, team history is a change log. Some details are marked as proposed | You are starting the teams slice (#8) |
 | [`decisions/0003-teams-design.md`](decisions/0003-teams-design.md) | ADR-0003: teams, members, invite links, who can do what, and the timeline on the board. Settles most open questions of ADR-0002 | You are building any BE 7.x slice |
+| [`decisions/0004-email-verification.md`](decisions/0004-email-verification.md) | ADR-0004: email verification, a register that answers the same for every email, and the 403 at login | You are changing register, login or anything that sends a link |
 | [`issues-faced.md`](issues-faced.md) | The problems we hit, grouped by area: what happened, why, the fix, why that fix, and other options | Something breaks and you want to know if it has happened before |
 
 Two other files live at the repository root:

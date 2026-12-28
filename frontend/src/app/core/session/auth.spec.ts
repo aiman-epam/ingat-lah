@@ -36,32 +36,31 @@ describe('Auth', () => {
     expect(session.status()).toBe('authenticated');
   });
 
-  it('register logs in with the same credentials right after', async () => {
+  it('register sends the sign-up and logs nobody in', async () => {
     const registration = { email: 'a@b.co', password: 'secret-pass', fullName: 'Aiman' };
     const result = firstValueFrom(auth.register(registration));
 
-    http
-      .expectOne('/api/auth/register')
-      .flush(success(aUser), { status: 201, statusText: 'Created' });
-    const login = http.expectOne('/api/auth/login');
-    expect(login.request.body).toEqual({ email: 'a@b.co', password: 'secret-pass' });
-    login.flush(success(aLoginResult));
+    const request = http.expectOne('/api/auth/register');
+    expect(request.request.body).toEqual(registration);
+    request.flush(success(), { status: 202, statusText: 'Accepted' });
 
     await result;
-    expect(session.user()).toEqual(aUser);
+    http.expectNone('/api/auth/login');
+    expect(session.status()).toBe('unknown');
   });
 
-  it('register does not log in when register fails', async () => {
-    const result = firstValueFrom(
-      auth.register({ email: 'a@b.co', password: 'secret-pass', fullName: 'Aiman' }),
-    );
+  it('resendVerification and verifyEmail post what the API expects', async () => {
+    const resent = firstValueFrom(auth.resendVerification('a@b.co'));
+    const resend = http.expectOne('/api/auth/verify/resend');
+    expect(resend.request.body).toEqual({ email: 'a@b.co' });
+    resend.flush(success());
+    await resent;
 
-    http
-      .expectOne('/api/auth/register')
-      .flush(failure('Email is already registered'), { status: 409, statusText: 'Conflict' });
-
-    await expect(result).rejects.toMatchObject({ status: 409 });
-    expect(session.status()).toBe('unknown');
+    const verified = firstValueFrom(auth.verifyEmail('the-token', 'secret-pass'));
+    const verify = http.expectOne('/api/auth/verify');
+    expect(verify.request.body).toEqual({ token: 'the-token', password: 'secret-pass' });
+    verify.flush(success());
+    await verified;
   });
 
   it('logout calls the server, clears the session and goes to /login', async () => {

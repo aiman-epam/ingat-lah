@@ -39,6 +39,7 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:?MAIL_USERNAME must be set (copy .env.example to .env)}
       MAIL_PASSWORD: ${MAIL_PASSWORD:?MAIL_PASSWORD must be set (copy .env.example to .env)}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM must be set (copy .env.example to .env)}
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:4200}
       AI_API_KEY: ${AI_API_KEY:?AI_API_KEY must be set (copy .env.example to .env)}
       AI_MODEL: ${AI_MODEL:-claude-haiku-5-5}
       # Keep this equal to the frontend's ipv4_address below, which sits inside the subnet at the bottom. If that

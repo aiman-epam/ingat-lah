@@ -78,8 +78,8 @@ Every feature is Controller → Service interface → `*ServiceImpl` → Spring 
 - **CSRF:** double-submit. The `XSRF-TOKEN` cookie is echoed in the `X-XSRF-TOKEN` header on every
   POST/PUT/PATCH/DELETE, login and register included.
 - **Current user:** comes from `@AuthenticationPrincipal AuthUser`, never from the request body.
-- **Password hash:** lives in `user_credentials`, not on `User`. Only login (`AuthUserDetailsService`) reads it and
-  register writes it. `PasswordHashAccessTest` fails if any other query touches it.
+- **Password hash:** lives in `user_credentials`, not on `User`. Only login (`AuthUserDetailsService`) and
+  verifying an email (`EmailVerificationServiceImpl.verify`) read it, and register writes it. `PasswordHashAccessTest` fails if any other query touches it.
 
 **Tasks and teams.**
 - A personal task (no `team_id`) is for its owner only. A team task is for every current member of its team, and a

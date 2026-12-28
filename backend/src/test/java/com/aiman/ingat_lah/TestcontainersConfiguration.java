@@ -3,6 +3,7 @@ package com.aiman.ingat_lah;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -19,6 +20,13 @@ public class TestcontainersConfiguration {
     @Bean
     DynamicPropertyRegistrar jwtSecretRegistrar() {
         return TestJwtSecrets.randomSecretRegistrar();
+    }
+
+    /** No test sends mail: this keeps what would be sent, for the tests that read a verification link. */
+    @Bean
+    @Primary
+    RecordingEmailSender recordingEmailSender() {
+        return new RecordingEmailSender();
     }
 
     /**
