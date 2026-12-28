@@ -20,4 +20,19 @@ public class TestcontainersConfiguration {
     DynamicPropertyRegistrar jwtSecretRegistrar() {
         return TestJwtSecrets.randomSecretRegistrar();
     }
+
+    /**
+     * The mail and AI settings have no defaults, so every test context gets harmless ones. The reminder job is off:
+     * a test that needs it builds the service itself, and no test sends mail or calls the AI.
+     */
+    @Bean
+    DynamicPropertyRegistrar reminderRegistrar() {
+        return registry -> {
+            registry.add("spring.mail.username", () -> "test");
+            registry.add("spring.mail.password", () -> "test");
+            registry.add("app.mail.from", () -> "reminders@example.test");
+            registry.add("app.reminder.ai-api-key", () -> "test");
+            registry.add("app.reminder.enabled", () -> "false");
+        };
+    }
 }

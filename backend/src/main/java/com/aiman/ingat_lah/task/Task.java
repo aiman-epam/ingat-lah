@@ -21,6 +21,7 @@ import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -68,8 +69,17 @@ public class Task extends BaseEntity {
     @Column(name = "priority", nullable = false, length = 10)
     private TaskPriority priority = TaskPriority.MEDIUM;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "due_date")
     private LocalDate dueDate;
+
+    /**
+     * When the reminder email for the due date was claimed, or null. Only the reminder job sets it (one UPDATE in
+     * {@link TaskRepository#claimReminder}), so it has no setter. {@link #setDueDate} clears it.
+     */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false, updatable = false)
@@ -108,6 +118,14 @@ public class Task extends BaseEntity {
     @Setter(AccessLevel.NONE)
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    /** A new due date gets its own reminder, so a changed date clears {@code reminderSentAt}. */
+    public void setDueDate(LocalDate dueDate) {
+        if (!Objects.equals(this.dueDate, dueDate)) {
+            this.reminderSentAt = null;
+        }
+        this.dueDate = dueDate;
+    }
 
     /** {@code completedAt} is set when the task becomes DONE and cleared when it leaves DONE. */
     public void changeStatus(TaskStatus newStatus, Instant now) {

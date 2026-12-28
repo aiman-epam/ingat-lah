@@ -8,8 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,4 +47,38 @@ public interface TaskRepository extends JpaRepository<Task, UUID>, JpaSpecificat
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Task t set t.assignee = null, t.version = t.version + 1, t.updatedAt = :now where t.teamId = :teamId and t.assignee.id = :userId")
     int unassignInTeam(UUID teamId, UUID userId, Instant now);
+
+    /**
+     * Tasks whose reminder is due: due on {@code today}, not DONE, not reminded yet, with an assignee (a personal task's
+     * assignee is its owner). A team task of a deleted team is left out. Only today counts, so a task that was due
+     * yesterday is never reminded late. The caller passes the page size as the cap on one run.
+     */
+    @Query("""
+            select t from Task t join fetch t.assignee
+            where t.dueDate = :today and t.status <> com.aiman.ingat_lah.task.TaskStatus.DONE
+              and t.reminderSentAt is null
+              and (t.teamId is null or exists (select 1 from Team tm where tm.id = t.teamId))
+            order by t.createdAt, t.id
+            """)
+    List<Task> findDueForReminder(LocalDate today, Pageable pageable);
+
+    /**
+     * Claim the reminder of one task. One UPDATE that still checks every condition, so of two instances only one gets
+     * 1, and a task that was finished, deleted or moved to another day a moment ago gets 0. It does not change
+     * {@code version} or {@code updated_at}: a reminder must not fail the edit of a person who has the task open.
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Task t set t.reminderSentAt = :now
+            where t.id = :id and t.dueDate = :today and t.reminderSentAt is null
+              and t.status <> com.aiman.ingat_lah.task.TaskStatus.DONE
+            """)
+    int claimReminder(UUID id, LocalDate today, Instant now);
+
+    /** The mail could not be sent: give the claim back, so the next run tries again (the same day only). */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Task t set t.reminderSentAt = null where t.id = :id and t.reminderSentAt = :claimedAt")
+    int releaseReminder(UUID id, Instant claimedAt);
 }
