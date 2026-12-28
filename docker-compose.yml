@@ -34,6 +34,13 @@ services:
       JWT_EXPIRATION: ${JWT_EXPIRATION:-PT15M}
       REFRESH_TOKEN_EXPIRATION: ${REFRESH_TOKEN_EXPIRATION:-P7D}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      MAIL_HOST: ${MAIL_HOST:-smtp-relay.brevo.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:?MAIL_USERNAME must be set (copy .env.example to .env)}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?MAIL_PASSWORD must be set (copy .env.example to .env)}
+      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM must be set (copy .env.example to .env)}
+      AI_API_KEY: ${AI_API_KEY:?AI_API_KEY must be set (copy .env.example to .env)}
+      AI_MODEL: ${AI_MODEL:-claude-haiku-5-5}
       # Keep this equal to the frontend's ipv4_address below, which sits inside the subnet at the bottom. If that
       # subnet clashes with another network on your machine, change all three together.
       # Only the frontend's nginx (its fixed address below) may say who the client is, so the rate limit by address
