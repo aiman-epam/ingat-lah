@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-28 (`main` at `84c1bd1`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-28 (`main` at `84c1bd1`, #126 not merged yet). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -48,10 +48,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** none. BE 2.7 (#63) is merged in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
+**Open PRs:** BE 8.0 (#115) is in #126 (branch `feat/email-verification`, head `82d6f40`): `backend`, `frontend`, `SonarCloud Code Analysis` and `dependency-review` pass, and the owner merges. BE 2.7 (#63) is merged in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
-**In progress:** BE 8.0 (#115) is built and in review (branch `feat/email-verification`). BE 10.0 is merged in #125 and BE 2.7 in #120. #61 (BE 2.5) is parked until a slice deletes users.
-  **Next step (2026-12-28):** the owner dropped the UI review for now. The epics #13, #42 and #50 are closed. BE 8.0 (#115, email verification) is built and in review. After it merges: #18 (CD, last), which must set `APP_FRONTEND_URL` (the link in the verification email) and the mail settings. #116 comes only if a second replica is run. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
+**In progress:** nothing is being built. BE 8.0 (#115) is **finished and waiting for the owner to merge #126**. BE 10.0 is merged in #125 and BE 2.7 in #120. #61 (BE 2.5) is parked until a slice deletes users.
+  **Next step (2026-12-28):** the owner dropped the UI review for now. The epics #13, #42 and #50 are closed. Merge #126 (BE 8.0), then remove its worktree `ingat-lah-wt/email-verification` and the local branch, and update this file (BE 8.0 to merged). The next slice is #18 (CD, last), which must set `APP_FRONTEND_URL` (the link in the verification email) and the mail settings (`MAIL_*`, `MAIL_FROM`), besides `TRUSTED_PROXIES`. #116 comes only if a second replica is run. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
   The owner's plan (2026-12-23): finish the hardening slices (#60, #62, #63), then review the whole UI with `docker compose up -d --build`, put the fixes in one issue ("FE 9.0: UI review fixes", not written yet), decide on the end-to-end tests that FE 7.0 postponed, and only then start CD (#18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -99,12 +99,14 @@ Full tables are in `docs/decisions.md`.
 The full list of problems we hit, with causes and fixes, is in `docs/issues-faced.md`.
 
 **Tests**
+- **A `UPDATE` with no `WHERE` in a migration, and a test whose only check is `expectOne`:** SonarCloud rates each a BLOCKER (`plsql:DeleteOrUpdateWithoutWhereCheck`, `typescript:S2699`) and the gate fails. Add `WHERE col IS NULL` to a backfill that means every row, and put an `expect` on what the request carried. Read the PR's issues, not only the gate (found in #126).
 - **`csrf()` from spring-security-test in tests that check cookies:** it leaks into later tests in the same context.
 - **A logout-race test that starts two threads at once:** it passed without the fix. Hold a transaction open instead.
 
 - **A concurrency test that cleans up with `delete from <table>` for the whole table:** the test database is shared by every test class, so it breaks (or is broken by) other tests' rows. Delete only the rows the test made, in foreign-key order.
 
 **Auth**
+- **Re-running `/code-review` on #126 after the password check and the mail cap:** the owner said no more review. The review of the first head is in a comment on #126. The two later changes (the password on verify, the cap of 5 mails per address per hour) were checked by breaking each rule, by the tests and in a browser, but not reviewed.
 - **Blocking an unverified login with `UserDetails.isEnabled()`:** Spring checks it before the password, so a wrong password gets the "not verified" answer too, and anyone can find which emails exist. The check is in `AuthServiceImpl.login`, after `authenticate` (ADR-0004).
 - **Sending the verification mail inside the register request:** SMTP takes hundreds of milliseconds, so a free email is visibly slower than a taken one. The mail goes out on the `mailExecutor` thread.
 
@@ -171,7 +173,7 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 14. #62 BE 2.6: Reduce logging noise from the service aspect (DONE, #118)
 15. #63 BE 2.7: Fix small validation, soft-delete and clock issues (DONE, #120: per-field validation messages, `updated_at` in `@SQLDelete`, `Clock` in the task and team services)
 16. #123 BE 10.0: Add due date reminder emails (DONE, #125, 10:00 Malaysia time, assignee or owner only, AI text with a template fallback, Brevo SMTP; builds the mail sender #115 reuses)
-17. #115 BE 8.0: Add email verification and stop leaking emails on register (IN REVIEW: no login before the link, 403 for the right password, a resend endpoint and a page for the link that asks for the password, a cap of 5 mails per address per hour. The owner chose this over limited access for unverified accounts on 2026-12-28. ADR-0004)
+17. #115 BE 8.0: Add email verification and stop leaking emails on register (DONE, built and checked in #126, waiting for the owner to merge: no login before the link, 403 for the right password, a resend endpoint and a page for the link that asks for the password, a cap of 5 mails per address per hour. The owner chose this over limited access for unverified accounts on 2026-12-28. ADR-0004)
 18. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
 
 Not placed: #116 BE 9.0 (shared rate limit store: only before a second replica is run, so after #18 if at all). #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It goes with whichever slice first deletes users.
