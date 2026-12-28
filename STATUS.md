@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-24 (`main` at `43419d1`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-28 (`main` at `ec963f0`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -51,7 +51,7 @@ GitHub's dependency graph holds the full resolved Maven tree.
 **Open PRs:** none. BE 2.7 (#63) is merged in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
 **In progress:** nothing. BE 2.7 is merged in #120, CI on `main` passed, and its worktree and branch are removed. #61 (BE 2.5) is parked until a slice deletes users.
-  **Next step:** the hardening slices are done. The owner's plan below starts: review the whole UI with `docker compose up -d --build`. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
+  **Next step (2026-12-28):** the owner dropped the UI review for now. The epics #13, #42 and #50 are closed. Next is BE 10.0 (#123, due date reminder emails by Brevo and the Anthropic Java SDK), then #115, then #18 (CD, last). #116 comes only if a second replica is run. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-ups: email verification (#115, BE 8.0) and a shared store before a second replica (#116, BE 9.0). After the frontend slices, close #50 (epic) and #42 (overview) once the owner has checked them.
   The owner's plan (2026-12-23): finish the hardening slices (#60, #62, #63), then review the whole UI with `docker compose up -d --build`, put the fixes in one issue ("FE 9.0: UI review fixes", not written yet), decide on the end-to-end tests that FE 7.0 postponed, and only then start CD (#18).
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -165,9 +165,11 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 13. #60 BE 2.4: Add rate limiting to login and register (DONE, #114: per email on login, per address on login and register, Bucket4j and Caffeine)
 14. #62 BE 2.6: Reduce logging noise from the service aspect (DONE, #118)
 15. #63 BE 2.7: Fix small validation, soft-delete and clock issues (DONE, #120: per-field validation messages, `updated_at` in `@SQLDelete`, `Clock` in the task and team services)
-16. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
+16. #123 BE 10.0: Add due date reminder emails (OPEN, 10:00 Malaysia time, assignee or owner only, AI text with a template fallback, Brevo SMTP; builds the mail sender #115 reuses)
+17. #115 BE 8.0: Add email verification and stop leaking emails on register (OPEN, after #123 because it reuses the mail sender)
+18. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
 
-Not placed: #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It goes with whichever slice first deletes users.
+Not placed: #116 BE 9.0 (shared rate limit store: only before a second replica is run, so after #18 if at all). #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It goes with whichever slice first deletes users.
 Not settled by the owner: the order inside the frontend block (it follows the issue numbers), and the order of lines 13 to 15.
 
 Notes:
