@@ -92,7 +92,7 @@ class ReminderServiceTest {
 
         assertThat(sent).isEqualTo(1);
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).send(eq(assignee.getEmail()), eq("AI subject"), text.capture());
+        verify(emailSender).send(eq(assignee.getEmail()), eq("AI subject"), text.capture(), any());
         assertThat(text.getValue()).startsWith("Hi Aiman,").contains("AI body");
     }
 
@@ -103,7 +103,7 @@ class ReminderServiceTest {
         int sent = service(TEN_AM.minusSeconds(1), 100).sendDueReminders();
 
         assertThat(sent).isZero();
-        verify(emailSender, never()).send(anyString(), anyString(), anyString());
+        verify(emailSender, never()).send(anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -123,7 +123,7 @@ class ReminderServiceTest {
         task(TODAY, TaskStatus.TODO, null);
 
         assertThat(service(TEN_AM, 100).sendDueReminders()).isZero();
-        verify(emailSender, never()).send(anyString(), anyString(), anyString());
+        verify(emailSender, never()).send(anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -133,7 +133,7 @@ class ReminderServiceTest {
 
         assertThat(service.sendDueReminders()).isEqualTo(1);
         assertThat(service.sendDueReminders()).isZero();
-        verify(emailSender, times(1)).send(anyString(), anyString(), anyString());
+        verify(emailSender, times(1)).send(anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -168,7 +168,7 @@ class ReminderServiceTest {
     @Test
     void aTaskWhoseMailKeepsFailing_isGivenUpAfterThreeTries_andDoesNotFillTheBatch() {
         task(TODAY, TaskStatus.TODO, assignee);
-        doThrow(new IllegalStateException("bad address")).when(emailSender).send(anyString(), anyString(), anyString());
+        doThrow(new IllegalStateException("bad address")).when(emailSender).send(anyString(), anyString(), anyString(), any());
         ReminderService service = service(TEN_AM, 100);
 
         service.sendDueReminders();
@@ -176,7 +176,7 @@ class ReminderServiceTest {
         service.sendDueReminders();
         service.sendDueReminders();
 
-        verify(emailSender, times(3)).send(anyString(), anyString(), anyString());
+        verify(emailSender, times(3)).send(anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -185,12 +185,12 @@ class ReminderServiceTest {
         TaskRepository repo = mock(TaskRepository.class, org.mockito.AdditionalAnswers.delegatesTo(taskRepository));
         task(TODAY, TaskStatus.TODO, assignee);
         task(TODAY, TaskStatus.TODO, assignee);
-        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString());
+        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString(), any());
         doThrow(new IllegalStateException("database down")).when(repo).releaseReminder(any(), any());
         ReminderProperties properties = new ReminderProperties(true, LocalTime.of(10, 0), 100, Duration.ofSeconds(10),
                 "claude-haiku-5-5", "test");
 
-        int sent = new ReminderService(repo, emailSender, aiWriter, new TemplateReminderWriter(), properties,
+        int sent = new ReminderService(repo, emailSender, aiWriter, new TemplateReminderWriter(), new ReminderEmailRenderer(), properties,
                 Clock.fixed(TEN_AM, ZoneOffset.UTC)).sendDueReminders();
 
         assertThat(sent).isEqualTo(1);
@@ -205,7 +205,7 @@ class ReminderServiceTest {
         service(TEN_AM, 100).sendDueReminders();
 
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).send(anyString(), subject.capture(), anyString());
+        verify(emailSender).send(anyString(), subject.capture(), anyString(), any());
         assertThat(subject.getValue()).doesNotContain("\r").doesNotContain("\n");
     }
 
@@ -218,7 +218,7 @@ class ReminderServiceTest {
 
         assertThat(sent).isEqualTo(1);
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).send(eq(assignee.getEmail()), subject.capture(), anyString());
+        verify(emailSender).send(eq(assignee.getEmail()), subject.capture(), anyString(), any());
         assertThat(subject.getValue()).isEqualTo("Reminder: \"A task\" is due today");
     }
 
@@ -226,7 +226,7 @@ class ReminderServiceTest {
     void whenTheMailFails_theClaimIsGivenBack_andTheNextRunSendsIt() {
         task(TODAY, TaskStatus.TODO, assignee);
         ReminderService service = service(TEN_AM, 100);
-        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString());
+        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString(), any());
 
         assertThat(service.sendDueReminders()).isZero();
         assertThat(service.sendDueReminders()).isEqualTo(1);
@@ -236,7 +236,7 @@ class ReminderServiceTest {
     void oneFailedMail_doesNotStopTheRestOfTheRun() {
         task(TODAY, TaskStatus.TODO, assignee);
         task(TODAY, TaskStatus.TODO, assignee);
-        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString());
+        doThrow(new IllegalStateException("SMTP down")).doNothing().when(emailSender).send(anyString(), anyString(), anyString(), any());
 
         assertThat(service(TEN_AM, 100).sendDueReminders()).isEqualTo(1);
     }
@@ -303,7 +303,7 @@ class ReminderServiceTest {
     private ReminderService service(Instant now, int batchSize) {
         ReminderProperties properties = new ReminderProperties(true, LocalTime.of(10, 0), batchSize, Duration.ofSeconds(10),
                 "claude-haiku-5-5", "test");
-        return new ReminderService(taskRepository, emailSender, aiWriter, new TemplateReminderWriter(), properties,
+        return new ReminderService(taskRepository, emailSender, aiWriter, new TemplateReminderWriter(), new ReminderEmailRenderer(), properties,
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 

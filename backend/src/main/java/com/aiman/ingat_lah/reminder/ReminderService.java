@@ -33,6 +33,7 @@ public class ReminderService {
     private final EmailSender emailSender;
     private final AnthropicReminderWriter aiWriter;
     private final TemplateReminderWriter templateWriter;
+    private final ReminderEmailRenderer renderer;
     private final ReminderProperties properties;
     private final Clock clock;
 
@@ -64,8 +65,8 @@ public class ReminderService {
         try {
             ReminderContext context = new ReminderContext(task.getTitle(), task.getPriority());
             ReminderMessage message = write(context);
-            String greeting = "Hi " + task.getAssignee().getFullName() + ",\n\n";
-            emailSender.send(task.getAssignee().getEmail(), message.subject(), greeting + message.body());
+            ReminderEmail email = renderer.render(task.getAssignee().getFullName(), task.getTitle(), task.getPriority(), message);
+            emailSender.send(task.getAssignee().getEmail(), email.subject(), email.text(), email.html());
             return true;
         } catch (RuntimeException e) {
             // Not the exception message: a mail error can hold the address.

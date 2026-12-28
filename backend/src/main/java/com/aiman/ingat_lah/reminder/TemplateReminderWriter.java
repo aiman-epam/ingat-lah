@@ -14,7 +14,6 @@ public class TemplateReminderWriter implements ReminderWriter {
         String title = context.title().replaceAll("[\\r\\n]+", " ");
         return new ReminderMessage(
                 "Reminder: \"" + title + "\" is due today",
-                "Your task \"" + title + "\" (" + context.priority().name().toLowerCase(Locale.ROOT) + " priority) is due today.\n"
-                        + "Open Ingat-lah to finish it or to move the date.");
+                "This one is due today. Finish it, or move the date in Ingat-lah.");
     }
 }

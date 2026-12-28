@@ -99,6 +99,14 @@ class AnthropicReminderWriterTest {
     }
 
     @Test
+    void aBodyLabelOrASubjectLabelFromTheAi_isTakenOut() {
+        ReminderMessage message = AnthropicReminderWriter.parse("Subject: Rent day\n\nBody: Pay it today.");
+
+        assertThat(message.subject()).isEqualTo("Rent day");
+        assertThat(message.body()).isEqualTo("Pay it today.");
+    }
+
+    @Test
     void anAnswerWithoutABody_isRefused() {
         assertThatThrownBy(() -> AnthropicReminderWriter.parse("Only a subject")).isInstanceOf(IllegalStateException.class);
     }
