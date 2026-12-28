@@ -7,7 +7,8 @@
 -- current window (send_count since window_started_at), which caps the mail to one address, and last_sent_at, which spaces them.
 
 ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMPTZ;
-UPDATE users SET email_verified_at = created_at;
+-- Every row has NULL here, so the WHERE changes nothing: it only says the update is meant for all existing users.
+UPDATE users SET email_verified_at = created_at WHERE email_verified_at IS NULL;
 
 CREATE TABLE email_verifications
 (

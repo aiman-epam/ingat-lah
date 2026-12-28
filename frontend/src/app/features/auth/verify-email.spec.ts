@@ -105,7 +105,10 @@ describe('VerifyEmail', () => {
     submitForm(el);
     await settle(harness);
 
-    request().flush(success());
+    // `expectOne` fails if there were two requests.
+    const sent = request();
+    expect(sent.request.body).toEqual({ token: 'a-token_123', password: 'a-long-password-1' });
+    sent.flush(success());
   });
 
   it('shows a refusal that is not a bad link, and lets the person try again', async () => {
