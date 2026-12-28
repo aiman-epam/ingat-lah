@@ -15,8 +15,8 @@ public interface AuthService {
     /** Sends a new verification link to an account that is not verified. Does nothing, quietly, for any other email. */
     void resendVerification(String email);
 
-    /** Uses a verification link. A link that is unknown, expired or used is a 404, all the same. */
-    void verifyEmail(String token);
+    /** Uses a verification link. A link that is unknown, expired or used, or a password that is not the account's, is a 404, all the same. */
+    void verifyEmail(String token, String password);
 
     /**
      * @param previousRefreshToken the {@code refresh_token} cookie the browser sent, or null. Its session is revoked,

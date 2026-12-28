@@ -63,9 +63,9 @@ class MainFlowIntegrationTest {
 
         String token = mailbox.verificationToken(email);
         assertThat(status(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
-                .content(json("token", token))))).isEqualTo(200);
+                .content(json("token", token, "password", PASSWORD))))).isEqualTo(200);
         assertThat(status(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
-                .content(json("token", token))))).as("a link works once").isEqualTo(404);
+                .content(json("token", token, "password", PASSWORD))))).as("a link works once").isEqualTo(404);
 
         MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD)));
@@ -308,7 +308,7 @@ class MainFlowIntegrationTest {
         assertThat(status(browser.send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD, "fullName", fullName))))).isEqualTo(202);
         assertThat(status(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
-                .content(json("token", mailbox.verificationToken(email)))))).isEqualTo(200);
+                .content(json("token", mailbox.verificationToken(email), "password", PASSWORD))))).isEqualTo(200);
         assertThat(status(browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json("email", email, "password", PASSWORD))))).isEqualTo(200);
         return browser;

@@ -101,7 +101,8 @@ class AuthServiceImplTest {
 
     @Test
     void register_withAVerifiedEmail_changesNothing_sendsNothing_andStillHashesThePassword() {
-        when(userService.replacePendingRegistration(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(emailVerificationService.replacePendingRegistration(anyString(), anyString(), anyString()))
+                .thenReturn(EmailVerificationService.PendingOutcome.NONE);
         when(userRepository.existsByEmail("aiman@example.com")).thenReturn(true);
         PasswordEncoder spyEncoder = spy(passwordEncoder);
         AuthServiceImpl service = serviceWith(spyEncoder);
@@ -110,30 +111,43 @@ class AuthServiceImplTest {
 
         verify(spyEncoder).encode("supersecret1");
         verify(userService, never()).create(any(), any());
-        verifyNoInteractions(emailVerificationService);
+        verify(emailVerificationService, never()).sendLink(any());
     }
 
     @Test
-    void register_withAnEmailWaitingForItsLink_replacesTheRegistration_andSendsANewLink() {
-        UserResponse pending = new UserResponse(UUID.randomUUID(), "aiman@example.com", "Aiman", Instant.now());
-        when(userService.replacePendingRegistration(eq("  Aiman@Example.com "), eq("Aiman"), anyString()))
-                .thenReturn(Optional.of(pending));
+    void register_withAnEmailWaitingForItsLink_handsTheNewPasswordHashToTheVerificationService_andCreatesNothing() {
+        when(emailVerificationService.replacePendingRegistration(eq("  Aiman@Example.com "), eq("Aiman"), anyString()))
+                .thenReturn(EmailVerificationService.PendingOutcome.REPLACED);
 
         authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));
 
-        verify(emailVerificationService).sendReplacementLink(pending);
-        verify(emailVerificationService, never()).sendLink(any());
+        ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
+        verify(emailVerificationService).replacePendingRegistration(anyString(), anyString(), hash.capture());
+        assertThat(passwordEncoder.matches("supersecret1", hash.getValue())).isTrue();
         verify(userService, never()).create(any(), any());
+        verify(emailVerificationService, never()).sendLink(any());
+    }
+
+    @Test
+    void register_whenTheMailCapIsReached_answersLikeTheOthers_andCreatesNothing() {
+        when(emailVerificationService.replacePendingRegistration(anyString(), anyString(), anyString()))
+                .thenReturn(EmailVerificationService.PendingOutcome.CAPPED);
+
+        authService.register(new RegisterRequest("aiman@example.com", "supersecret1", "Aiman"));
+
+        verify(userService, never()).create(any(), any());
+        verify(emailVerificationService, never()).sendLink(any());
     }
 
     @Test
     void register_whenTheEmailIsTakenAtTheSameMoment_answersLikeTheOthers() {
-        when(userService.replacePendingRegistration(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(emailVerificationService.replacePendingRegistration(anyString(), anyString(), anyString()))
+                .thenReturn(EmailVerificationService.PendingOutcome.NONE);
         when(userService.create(any(User.class), anyString())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
 
         authService.register(new RegisterRequest("aiman@example.com", "supersecret1", "Aiman"));
 
-        verifyNoInteractions(emailVerificationService);
+        verify(emailVerificationService, never()).sendLink(any());
     }
 
     @Test
@@ -148,7 +162,8 @@ class AuthServiceImplTest {
     @Test
     void register_withAFreeEmail_storesAHashNotThePassword_aLowercaseEmail_andSendsTheLink() {
         UserResponse created = new UserResponse(UUID.randomUUID(), "aiman@example.com", "Aiman", Instant.now());
-        when(userService.replacePendingRegistration(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(emailVerificationService.replacePendingRegistration(anyString(), anyString(), anyString()))
+                .thenReturn(EmailVerificationService.PendingOutcome.NONE);
         when(userService.create(any(User.class), anyString())).thenReturn(created);
 
         authService.register(new RegisterRequest("  Aiman@Example.com ", "supersecret1", "Aiman"));

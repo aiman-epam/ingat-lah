@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
- * The password hash is read by login and written by register, and by nothing else. This drives the whole API like a
+ * The password hash is read by login and by verifying an email, and written by register, and by nothing else. This drives the whole API like a
  * browser (CSRF cookie, then cookies on every call) against a real PostgreSQL, records every SQL statement Hibernate
  * sends, and checks which ones mention {@code password_hash}.
  * <p>
@@ -61,7 +61,7 @@ class PasswordHashAccessTest {
     }
 
     @Test
-    void onlyRegisterWritesTheHash_onlyLoginReadsIt_andNothingElseTouchesIt() throws Exception {
+    void onlyRegisterWritesTheHash_onlyLoginAndVerifyReadIt_andNothingElseTouchesIt() throws Exception {
         String email = UUID.randomUUID() + "@example.com";
         assertThat(browser.send(get("/api/auth/csrf")).getResponse().getStatus()).isEqualTo(200);
 
@@ -83,8 +83,11 @@ class PasswordHashAccessTest {
 
         sql.clear();
         assertThat(browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
-                .content(BrowserSession.json("token", mailbox.verificationToken(email, 1)))).getResponse().getStatus()).isEqualTo(200);
-        assertThat(statementsMentioningTheHash()).as("verify").isEmpty();
+                .content(BrowserSession.json("token", mailbox.verificationToken(email, 1), "password", "supersecret1")))
+                .getResponse().getStatus()).isEqualTo(200);
+        List<String> verifyHash = statementsMentioningTheHash();
+        assertThat(verifyHash).as("verify reads the hash once, to check the password").hasSize(1);
+        assertThat(verifyHash.getFirst()).startsWith("select").contains("from user_credentials");
 
         sql.clear();
         MvcResult login = browser.send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)

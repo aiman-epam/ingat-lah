@@ -26,7 +26,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 
 @Slf4j
 @Service
@@ -64,10 +63,9 @@ public class AuthServiceImpl implements AuthService {
         }
         String passwordHash = passwordEncoder.encode(request.password());
 
-        Optional<UserResponse> pending = userService.replacePendingRegistration(
-                request.email(), request.fullName(), passwordHash);
-        if (pending.isPresent()) {
-            emailVerificationService.sendReplacementLink(pending.get());
+        // A waiting account is replaced by this sign-up, unless five mails already went to this address this hour.
+        if (emailVerificationService.replacePendingRegistration(request.email(), request.fullName(), passwordHash)
+                != EmailVerificationService.PendingOutcome.NONE) {
             return;
         }
         if (userRepository.existsByEmail(User.normalizeEmail(request.email()))) {
@@ -88,8 +86,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void verifyEmail(String token) {
-        emailVerificationService.verify(token);
+    public void verifyEmail(String token, String password) {
+        emailVerificationService.verify(token, password);
     }
 
     /**

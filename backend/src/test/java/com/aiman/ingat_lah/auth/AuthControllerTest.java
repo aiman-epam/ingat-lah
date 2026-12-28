@@ -275,24 +275,28 @@ class AuthControllerTest {
     @Test
     void verify_withAGoodToken_returns200_andPublic() throws Exception {
         mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\": \"abc\"}"))
+                        .content("{\"token\": \"abc\", \"password\": \"supersecret1\"}"))
                 .andExpect(status().isOk());
-        verify(authService).verifyEmail("abc");
+        verify(addressRateLimiter).consume(eq(AddressRateLimiter.Endpoint.VERIFY), any());
+        verify(authService).verifyEmail("abc", "supersecret1");
     }
 
     @Test
     void verify_withABadLink_returns404() throws Exception {
-        doThrow(new ResourceNotFoundException("This link is not valid")).when(authService).verifyEmail("bad");
+        doThrow(new ResourceNotFoundException("This link is not valid")).when(authService).verifyEmail("bad", "supersecret1");
 
         mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\": \"bad\"}"))
+                        .content("{\"token\": \"bad\", \"password\": \"supersecret1\"}"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void verify_withoutAToken_returns400() throws Exception {
+    void verify_withoutATokenOrAPassword_returns400() throws Exception {
         mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content("{\"token\": \"abc\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/verify").with(validCsrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"supersecret1\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(authService);
     }

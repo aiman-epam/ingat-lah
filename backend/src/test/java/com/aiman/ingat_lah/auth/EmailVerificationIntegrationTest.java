@@ -91,18 +91,53 @@ class EmailVerificationIntegrationTest {
     }
 
     @Test
-    void registeringAgainBeforeVerifying_lastRegistrationWins_soAStrangerCannotKeepAPassword() throws Exception {
+    void registeringAgainBeforeVerifying_lastRegistrationWins_andTheFirstLinkDies() throws Exception {
         String email = newEmail();
-        register(email, "strangers-password-1");
+        register(email, "first-password-1");
         String firstLink = mailbox.verificationToken(email);
         register(email, PASSWORD);
         String secondLink = mailbox.verificationToken(email, 1);
 
-        assertThat(verify(firstLink).getResponse().getStatus()).as("the link of the replaced registration").isEqualTo(404);
+        assertThat(verify(firstLink, "first-password-1").getResponse().getStatus()).as("the link of the replaced sign-up").isEqualTo(404);
         assertThat(verify(secondLink).getResponse().getStatus()).isEqualTo(200);
-
-        assertThat(login(email, "strangers-password-1").getResponse().getStatus()).isEqualTo(401);
+        assertThat(login(email, "first-password-1").getResponse().getStatus()).isEqualTo(401);
         assertThat(login(email, PASSWORD).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void whenAStrangerRegistersSecond_theOwnerCannotVerifyWithTheirOwnPassword_andRegisteringAgainFixesIt() throws Exception {
+        String email = newEmail();
+        register(email, PASSWORD);
+        String ownersLink = mailbox.verificationToken(email);
+        register(email, "strangers-password-1");
+        String linkOfTheStrangersSignUp = mailbox.verificationToken(email, 1);
+
+        assertThat(verify(ownersLink).getResponse().getStatus()).as("the owner's own link, killed by the replacement").isEqualTo(404);
+        assertThat(verify(linkOfTheStrangersSignUp).getResponse().getStatus())
+                .as("the owner follows the mailed link with their own password: it is not the account's").isEqualTo(404);
+        assertThat(login(email, PASSWORD).getResponse().getStatus()).as("still not verified, and not logged in").isEqualTo(401);
+
+        register(email, PASSWORD);
+        String freshLink = mailbox.verificationToken(email, 2);
+        assertThat(verify(linkOfTheStrangersSignUp, "strangers-password-1").getResponse().getStatus())
+                .as("the stranger's link died with the new sign-up").isEqualTo(404);
+        assertThat(verify(freshLink).getResponse().getStatus()).isEqualTo(200);
+        assertThat(login(email, PASSWORD).getResponse().getStatus()).isEqualTo(200);
+        assertThat(login(email, "strangers-password-1").getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void aWrongPassword_isTheSame404_andDoesNotUseUpTheLink() throws Exception {
+        String email = newEmail();
+        register(email, PASSWORD);
+        String token = mailbox.verificationToken(email);
+
+        MvcResult wrong = verify(token, "not-the-password-9");
+        MvcResult unknown = verify("no-such-token");
+
+        assertThat(wrong.getResponse().getStatus()).isEqualTo(404);
+        assertThat(withoutTimestamp(wrong)).isEqualTo(withoutTimestamp(unknown));
+        assertThat(verify(token).getResponse().getStatus()).as("the link still works with the right password").isEqualTo(200);
     }
 
     @Test
@@ -148,7 +183,7 @@ class EmailVerificationIntegrationTest {
         pause();
         assertThat(mailbox.sentTo(email)).as("inside the cooldown, no second mail").hasSize(1);
 
-        jdbc.update("update email_verifications set created_at = now() - interval '2 minutes' where user_id = "
+        jdbc.update("update email_verifications set last_sent_at = now() - interval '2 minutes' where user_id = "
                 + "(select id from users where email = ?)", email);
         resend(email);
         String second = mailbox.verificationToken(email, 1);
@@ -172,21 +207,104 @@ class EmailVerificationIntegrationTest {
     }
 
     @Test
+    void wrongPasswordsOnALink_areLimitedPerAccount_likeLoginGuesses() throws Exception {
+        String email = newEmail();
+        register(email, PASSWORD);
+        String token = mailbox.verificationToken(email);
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(verify(token, "wrong-guess-" + i).getResponse().getStatus()).isEqualTo(404);
+        }
+
+        assertThat(verify(token, "wrong-guess-5").getResponse().getStatus()).isEqualTo(429);
+        assertThat(verify(token, PASSWORD).getResponse().getStatus()).as("blocked, even with the right password").isEqualTo(429);
+    }
+
+    @Test
+    void aRightPasswordGivesTheGuessesBack() throws Exception {
+        String email = newEmail();
+        register(email, PASSWORD);
+        String token = mailbox.verificationToken(email);
+        for (int i = 0; i < 4; i++) {
+            verify(token, "wrong-guess-" + i);
+        }
+
+        assertThat(verify(token, PASSWORD).getResponse().getStatus()).isEqualTo(200);
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(login(email, "wrong-guess-" + i).getResponse().getStatus()).as("a fresh budget for login").isEqualTo(401);
+        }
+    }
+
+    @Test
+    void atFiveMailsAnHour_aSignUpChangesNothing_notThePassword_notTheLink_andSendsNothing() throws Exception {
+        String email = newEmail();
+        for (int i = 0; i < 5; i++) {
+            register(email, "password-number-" + i);
+        }
+        String lastLink = mailbox.verificationToken(email, 4);
+        assertThat(mailbox.sentTo(email)).hasSize(5);
+
+        register(email, "strangers-password-1");
+
+        pause();
+        assertThat(mailbox.sentTo(email)).as("no sixth mail").hasSize(5);
+        assertThat(verify(lastLink, "strangers-password-1").getResponse().getStatus()).as("the password was not replaced").isEqualTo(404);
+        assertThat(verify(lastLink, "password-number-4").getResponse().getStatus()).as("the link was not replaced").isEqualTo(200);
+    }
+
+    @Test
+    void theCapIsPerAddress_andItEndsWithTheHour() throws Exception {
+        String email = newEmail();
+        String other = newEmail();
+        for (int i = 0; i < 5; i++) {
+            register(email, "password-number-" + i);
+        }
+        mailbox.verificationToken(email, 4);
+
+        register(other, PASSWORD);
+        assertThat(mailbox.verificationToken(other)).as("another address is not capped").isNotBlank();
+
+        jdbc.update("update email_verifications set window_started_at = now() - interval '2 hours' where user_id = "
+                + "(select id from users where email = ?)", email);
+        register(email, PASSWORD);
+        String afterTheHour = mailbox.verificationToken(email, 5);
+
+        assertThat(verify(afterTheHour).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void resendIsCappedToo_evenAfterTheGap() throws Exception {
+        String email = newEmail();
+        for (int i = 0; i < 5; i++) {
+            register(email, PASSWORD);
+        }
+        mailbox.verificationToken(email, 4);
+        jdbc.update("update email_verifications set last_sent_at = now() - interval '2 minutes' where user_id = "
+                + "(select id from users where email = ?)", email);
+
+        assertThat(resend(email).getResponse().getStatus()).isEqualTo(200);
+
+        pause();
+        assertThat(mailbox.sentTo(email)).hasSize(5);
+    }
+
+    @Test
     void twoRequestsWithTheSameLink_letExactlyOneThrough() throws Exception {
         String email = newEmail();
         register(email, PASSWORD);
         String token = mailbox.verificationToken(email);
 
         List<BrowserSession> browsers = new ArrayList<>();
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 4; i++) {
             browsers.add(freshBrowser());
         }
-        ExecutorService pool = Executors.newFixedThreadPool(8);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
         try {
             List<Future<Integer>> results = new ArrayList<>();
             for (BrowserSession each : browsers) {
                 Callable<Integer> call = () -> each.send(post("/api/auth/verify")
-                        .contentType(MediaType.APPLICATION_JSON).content(json("token", token))).getResponse().getStatus();
+                        .contentType(MediaType.APPLICATION_JSON).content(json("token", token, "password", PASSWORD))).getResponse().getStatus();
                 results.add(pool.submit(call));
             }
             List<Integer> statuses = new ArrayList<>();
@@ -241,7 +359,12 @@ class EmailVerificationIntegrationTest {
     }
 
     private MvcResult verify(String token) throws Exception {
-        return browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON).content(json("token", token)));
+        return verify(token, PASSWORD);
+    }
+
+    private MvcResult verify(String token, String password) throws Exception {
+        return browser.send(post("/api/auth/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(json("token", token, "password", password)));
     }
 
     private MvcResult resend(String email) throws Exception {

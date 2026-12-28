@@ -72,14 +72,17 @@ public class AuthController {
         return ResponseEntity.ok(ResponseUtil.success());
     }
 
-    @Operation(summary = "Verify an email", description = "Uses the link from the email. It works once. The account can "
-            + "log in after this.")
+    @Operation(summary = "Verify an email", description = "Uses the link from the email, with the password of the account. "
+            + "It works once. The account can log in after this.")
     @SecurityRequirements
     @ApiData
-    @ApiResponse(responseCode = "404", description = "The link is unknown, expired or already used.")
+    @ApiResponse(responseCode = "404", description = "The link is unknown, expired or already used, or the password is not the account's.")
+    @ApiResponse(responseCode = "429", description = "Too many requests from this address. Wait the `Retry-After` seconds.")
     @PostMapping("/verify")
-    public ResponseEntity<ResponseUtil> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-        authService.verifyEmail(request.token());
+    public ResponseEntity<ResponseUtil> verifyEmail(@Valid @RequestBody VerifyEmailRequest request,
+                                                    HttpServletRequest httpRequest) {
+        addressRateLimiter.consume(AddressRateLimiter.Endpoint.VERIFY, httpRequest.getRemoteAddr());
+        authService.verifyEmail(request.token(), request.password());
         return ResponseEntity.ok(ResponseUtil.success());
     }
 

@@ -8,15 +8,21 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { FormField, form, required } from '@angular/forms/signals';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-types';
 import { Auth } from '../../core/session/auth';
+import { FieldErrors } from '../../shared/field-errors';
 
-/** `/verify#<token>`. Opening it verifies nothing: the person presses the button, so a mail scanner cannot use the link. */
+/**
+ * `/verify#<token>`. Opening it verifies nothing: the person types the password they signed up with and presses the
+ * button. A mail scanner cannot use the link, and a link mailed for someone else's sign-up cannot verify an account
+ * with their password.
+ */
 @Component({
   selector: 'app-verify-email',
-  imports: [RouterLink],
+  imports: [RouterLink, FormField, FieldErrors],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="mx-auto max-w-sm">
@@ -33,25 +39,41 @@ import { Auth } from '../../core/session/auth';
         >
       } @else if (!token() || rejected()) {
         <p role="alert" class="mt-3 text-sm text-red-700" data-testid="bad-link">
-          This link does not work. It may have expired or been used. Log in to ask for a new one.
+          This link does not work, or that is not the password you signed up with. It may have
+          expired or been used, or you may have signed up again since. Sign up again to get a new
+          link.
         </p>
-        <a routerLink="/login" class="mt-4 inline-block font-medium text-blue-700 underline"
-          >Go to log in</a
+        <a routerLink="/register" class="mt-4 inline-block font-medium text-blue-700 underline"
+          >Sign up again</a
         >
       } @else {
-        <p class="mt-3 text-sm text-slate-600">Press the button to turn your account on.</p>
-        @if (error()) {
-          <p role="alert" class="mt-3 text-sm text-red-700" data-testid="error">{{ error() }}</p>
-        }
-        <button
-          type="button"
-          class="btn-primary mt-4"
-          data-testid="confirm"
-          [attr.aria-disabled]="confirming()"
-          (click)="confirm()"
-        >
-          Confirm my email
-        </button>
+        <p class="mt-3 text-sm text-slate-600">
+          Type the password you signed up with, then press the button to turn your account on.
+        </p>
+        <form class="mt-4 space-y-4" novalidate (submit)="confirm($event)">
+          <div>
+            <label class="block text-sm font-medium text-slate-700" for="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              autocomplete="current-password"
+              class="field"
+              [formField]="form.password"
+            />
+            <app-field-errors [field]="form.password" />
+          </div>
+          @if (error()) {
+            <p role="alert" class="text-sm text-red-700" data-testid="error">{{ error() }}</p>
+          }
+          <button
+            type="submit"
+            class="btn-primary"
+            data-testid="confirm"
+            [attr.aria-disabled]="confirming()"
+          >
+            Confirm my email
+          </button>
+        </form>
       }
     </section>
   `,
@@ -65,23 +87,33 @@ export class VerifyEmail {
   protected readonly token = toSignal(this.route.fragment, {
     initialValue: this.route.snapshot.fragment,
   });
+  protected readonly model = signal({ password: '' });
+  protected readonly form = form(this.model, (path) => {
+    required(path.password, { message: 'Enter your password.' });
+  });
   // What happened belongs to one token. Another token starts over.
   protected readonly verified = linkedSignal({ source: this.token, computation: () => false });
   protected readonly rejected = linkedSignal({ source: this.token, computation: () => false });
   protected readonly error = linkedSignal({ source: this.token, computation: () => '' });
   protected readonly confirming = signal(false);
 
-  protected async confirm(): Promise<void> {
+  protected async confirm(event: Event): Promise<void> {
+    event.preventDefault();
     const token = this.token();
+    const password = this.model().password;
     if (!token || this.confirming()) {
+      return;
+    }
+    if (password === '') {
+      this.form.password().markAsTouched();
       return;
     }
     this.error.set('');
     this.confirming.set(true);
     try {
-      await firstValueFrom(this.auth.verifyEmail(token));
+      await firstValueFrom(this.auth.verifyEmail(token, password));
       if (this.token() === token) {
-        // The button is about to go.
+        // The form is about to go.
         this.heading().nativeElement.focus();
         this.verified.set(true);
       }
@@ -90,7 +122,7 @@ export class VerifyEmail {
       if (this.token() !== token) {
         return;
       }
-      // Unknown, expired and used are one 404. A 400 is a token of the wrong shape.
+      // Unknown, expired and used links and a wrong password are one 404. A 400 is a token of the wrong shape.
       if (status === 400 || status === 404) {
         this.heading().nativeElement.focus();
         this.rejected.set(true);

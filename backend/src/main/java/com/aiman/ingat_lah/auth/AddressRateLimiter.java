@@ -30,7 +30,7 @@ import java.util.function.UnaryOperator;
 public class AddressRateLimiter {
 
     /** The endpoints that have their own count. */
-    public enum Endpoint { LOGIN, REGISTER, RESEND }
+    public enum Endpoint { LOGIN, REGISTER, RESEND, VERIFY }
 
     private final KeyedRateLimiter limiter;
 

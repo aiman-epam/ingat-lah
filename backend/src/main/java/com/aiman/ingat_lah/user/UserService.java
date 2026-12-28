@@ -14,10 +14,15 @@ public interface UserService {
     UserResponse create(User user, String passwordHash);
 
     /**
-     * Register for an email whose account is not verified yet: the name and the password hash of this request replace
-     * the earlier ones, and the account is returned. The last registration wins, so someone who registered another
-     * person's email cannot keep a password on it once the real owner registers. Returns empty, and changes nothing,
-     * when there is no such account or it is verified already.
+     * The account for this email if it is not verified yet, with its row locked until the caller's transaction ends.
+     * Verifying an email and replacing a registration both take this lock, so one cannot run in the middle of the other.
+     * Must run inside a transaction.
      */
-    Optional<UserResponse> replacePendingRegistration(String email, String fullName, String passwordHash);
+    Optional<UserResponse> lockPendingByEmail(String email);
+
+    /**
+     * Gives an account that is not verified the name and the password hash of a new registration: the last registration
+     * wins. The caller has locked the account with {@link #lockPendingByEmail}. Must run inside a transaction.
+     */
+    void replacePendingRegistration(UUID userId, String fullName, String passwordHash);
 }

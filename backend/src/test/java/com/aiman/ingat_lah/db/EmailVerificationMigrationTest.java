@@ -43,7 +43,8 @@ class EmailVerificationMigrationTest {
     }
 
     private static void insertLink(JdbcTemplate jdbc, UUID user, String hash) {
-        jdbc.update("insert into email_verifications (id, user_id, token_hash, expires_at) values (?, ?, ?, now())",
+        jdbc.update("insert into email_verifications (id, user_id, token_hash, expires_at, last_sent_at, window_started_at, send_count) "
+                + "values (?, ?, ?, now(), now(), now(), 1)",
                 UUID.randomUUID(), user, hash);
     }
 }

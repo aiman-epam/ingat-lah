@@ -41,8 +41,8 @@ You never handle the two tokens yourself. The browser stores them and sends them
 |---|---|---|---|
 | `GET /api/health` | no | 200, or 503 when the database is down | `{status, database}` |
 | `GET /api/auth/csrf` | no | 200 | none |
-| `POST /api/auth/register` | no | 202 | none. The same answer for a new, a waiting and a taken email. A waiting one gets its name and password replaced, and its old link stops working |
-| `POST /api/auth/verify` | no | 200 | none. The body is `{token}`, the part after `#` in the link. A used, expired or unknown link is a 404 |
+| `POST /api/auth/register` | no | 202 | none. The same answer for a new, a waiting and a taken email. A waiting one gets its name and password replaced and its old link stops working, but at most 5 mails go to one address per hour: after that a sign-up changes nothing |
+| `POST /api/auth/verify` | no | 200 | none. The body is `{token, password}`: the part after `#` in the link, and the password the account was signed up with. A used, expired or unknown link, or a wrong password, is the same 404, and a wrong password does not use the link up. Wrong passwords count against the 5 logins per 15 minutes of that email (429) |
 | `POST /api/auth/verify/resend` | no | 200 | none. The body is `{email}`. The same answer for any email |
 | `POST /api/auth/login` | no | 200 | `{user, expiresIn}` |
 | `POST /api/auth/refresh` | no (needs the refresh cookie) | 200 | `{user, expiresIn}` |
@@ -90,7 +90,7 @@ A page comes back as `{content, page, size, totalElements, totalPages}`.
 | 400 | A wrong field, a bad enum value, a bad date or id, a sort field that is not allowed (or any `sort` on a team list), a page number that is too large, or a rule such as an assignee who is not a team member | For field problems, each field and its message, for example `{"title": "must not be blank"}` |
 | 401 | No login, the access token has expired, or a wrong email or password at login | nothing |
 | 403 | The `X-XSRF-TOKEN` header is missing or wrong. A login with the right password for an email that is not verified yet (`Verify your email first`). Also an action you may not do on something you can see: deleting a team task that is not yours (and you are not the leader), or a leader-only team action | nothing |
-| 404 | No such task, team, member or invite. A task or team that belongs to someone else, or was deleted, gives the same 404, and so does a bad invite token or a bad verification link | nothing |
+| 404 | No such task, team, member or invite. A task or team that belongs to someone else, or was deleted, gives the same 404, and so does a bad invite token or a bad verification link or password | nothing |
 | 409 | A task was changed since you loaded it (`PUT` with an old `version`), or the team leader tries to leave. Reload the task and try again | nothing |
 | 429 | Too many attempts: 5 logins per email, or 60 logins (a successful one is not counted) and 60 registrations per client address, in 15 minutes. The message is "Too many attempts, try again later" and the `Retry-After` header says how many seconds to wait. The same answer whether or not the email has an account | nothing |
 | 500 | Our bug. The message is always generic, and the details stay in the server log | nothing |

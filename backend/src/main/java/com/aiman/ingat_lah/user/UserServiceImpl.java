@@ -3,6 +3,7 @@ package com.aiman.ingat_lah.user;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -33,17 +34,21 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    @Transactional
-    public Optional<UserResponse> replacePendingRegistration(String email, String fullName, String passwordHash) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UserResponse> lockPendingByEmail(String email) {
         return userRepository.findIdByEmail(User.normalizeEmail(email))
                 .flatMap(userRepository::findByIdForUpdate)
                 .filter(user -> !user.isEmailVerified())
-                .map(user -> {
-                    user.setFullName(fullName);
-                    credentialRepository.findById(user.getId())
-                            .orElseThrow(() -> new IllegalStateException("A user has no credential: " + user.getId()))
-                            .changePasswordHash(passwordHash);
-                    return userMapper.toResponse(user);
-                });
+                .map(userMapper::toResponse);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void replacePendingRegistration(UUID userId, String fullName, String passwordHash) {
+        User user = userRepository.findById(userId).orElseThrow();
+        user.setFullName(fullName);
+        credentialRepository.findById(userId)
+                .orElseThrow(() -> new IllegalStateException("A user has no credential: " + userId))
+                .changePasswordHash(passwordHash);
     }
 }

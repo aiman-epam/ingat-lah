@@ -56,9 +56,9 @@ describe('Auth', () => {
     resend.flush(success());
     await resent;
 
-    const verified = firstValueFrom(auth.verifyEmail('the-token'));
+    const verified = firstValueFrom(auth.verifyEmail('the-token', 'secret-pass'));
     const verify = http.expectOne('/api/auth/verify');
-    expect(verify.request.body).toEqual({ token: 'the-token' });
+    expect(verify.request.body).toEqual({ token: 'the-token', password: 'secret-pass' });
     verify.flush(success());
     await verified;
   });

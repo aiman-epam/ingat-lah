@@ -41,9 +41,12 @@ export class Auth {
     return this.api.post<void>('/api/auth/verify/resend', { email });
   }
 
-  /** Uses the token from the link in the email. A link that is wrong, expired or used is a 404. */
-  verifyEmail(token: string): Observable<void> {
-    return this.api.post<void>('/api/auth/verify', { token });
+  /**
+   * Uses the token from the link in the email, with the password of the account. A link that is wrong, expired or used,
+   * or a password that is not the account's, is a 404.
+   */
+  verifyEmail(token: string, password: string): Observable<void> {
+    return this.api.post<void>('/api/auth/verify', { token, password });
   }
 
   /** Clears the session whatever the server says: the person asked to leave. */
