@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ReminderEmailRendererTest {
 
-    private final ReminderEmailRenderer renderer = new ReminderEmailRenderer();
+    private final ReminderEmailRenderer renderer = new ReminderEmailRenderer(new com.aiman.ingat_lah.mail.MailTemplates());
 
     @Test
     void theHtmlShowsTheHeading_theTask_andAPriorityColour_andTheTextHasTheSameFacts() {

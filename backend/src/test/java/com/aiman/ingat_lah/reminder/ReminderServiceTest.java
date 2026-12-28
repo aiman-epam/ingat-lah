@@ -190,7 +190,7 @@ class ReminderServiceTest {
         ReminderProperties properties = new ReminderProperties(true, LocalTime.of(10, 0), 100, Duration.ofSeconds(10),
                 "claude-haiku-5-5", "test");
 
-        int sent = new ReminderService(repo, emailSender, aiWriter, new TemplateReminderWriter(), new ReminderEmailRenderer(), properties,
+        int sent = new ReminderService(repo, emailSender, aiWriter, new TemplateReminderWriter(), new ReminderEmailRenderer(new com.aiman.ingat_lah.mail.MailTemplates()), properties,
                 Clock.fixed(TEN_AM, ZoneOffset.UTC)).sendDueReminders();
 
         assertThat(sent).isEqualTo(1);
@@ -303,7 +303,7 @@ class ReminderServiceTest {
     private ReminderService service(Instant now, int batchSize) {
         ReminderProperties properties = new ReminderProperties(true, LocalTime.of(10, 0), batchSize, Duration.ofSeconds(10),
                 "claude-haiku-5-5", "test");
-        return new ReminderService(taskRepository, emailSender, aiWriter, new TemplateReminderWriter(), new ReminderEmailRenderer(), properties,
+        return new ReminderService(taskRepository, emailSender, aiWriter, new TemplateReminderWriter(), new ReminderEmailRenderer(new com.aiman.ingat_lah.mail.MailTemplates()), properties,
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
