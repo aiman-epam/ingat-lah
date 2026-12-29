@@ -3,8 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Task, TaskStatus, Team } from '../../core/api/api-types';
-import { aPage, aTask, failure, success } from '../../core/testing/api-fixtures';
+import { Task, TaskStatus, Team, TeamRole } from '../../core/api/api-types';
+import { Session } from '../../core/session/session';
+import { shimDialog } from '../../core/testing/dialog-shim';
+import { aPage, aTask, aUser, failure, success } from '../../core/testing/api-fixtures';
 import { TeamBoard } from './team-board';
 
 const TEAM: Team = {
@@ -26,7 +28,8 @@ async function settle(harness: RouterTestingHarness) {
   harness.detectChanges();
 }
 
-async function setup(url = '/teams/team-1/board') {
+async function setup(url = '/teams/team-1/board', role: TeamRole = 'MEMBER') {
+  shimDialog();
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
@@ -37,6 +40,7 @@ async function setup(url = '/teams/team-1/board') {
       provideHttpClientTesting(),
     ],
   });
+  TestBed.inject(Session).signIn(aUser);
   const http = TestBed.inject(HttpTestingController);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url, TeamBoard);
@@ -64,7 +68,7 @@ async function setup(url = '/teams/team-1/board') {
   ) => columnRequest(status, params).flush(success(aPage(tasks, overrides)));
   /** The team and the four columns, each with the tasks given. */
   const load = async (tasks: Partial<Record<TaskStatus, Task[]>> = {}) => {
-    http.expectOne('/api/teams/team-1').flush(success(TEAM));
+    http.expectOne('/api/teams/team-1').flush(success({ ...TEAM, role }));
     for (const status of STATUS_ORDER) {
       answer(status, tasks[status] ?? []);
     }
@@ -78,12 +82,12 @@ async function setup(url = '/teams/team-1/board') {
     Array.from(column(status).querySelectorAll<HTMLElement>('[data-testid="card"]'));
   const titles = (status: TaskStatus) =>
     cards(status).map((c) => c.querySelector('[data-testid="title"]')!.textContent!.trim());
-  const card = (id: string) => el.querySelector<HTMLElement>(`#move-${id}`)!.closest('li')!;
-  /** Picks a column in the card's Move to choice and presses Move. */
-  const move = async (id: string, to: TaskStatus) => {
-    const choice = el.querySelector<HTMLSelectElement>(`#move-${id}`)!;
-    choice.value = to;
-    card(id).querySelector<HTMLElement>('[data-testid="move"]')!.click();
+  /** A card is found by its Edit link, which names the task's id. */
+  const card = (id: string) =>
+    el.querySelector<HTMLElement>(`[data-testid="edit"][href$="/${id}/edit"]`)!.closest('li')!;
+  /** Presses the `<` or `>` button of a card. */
+  const step = async (id: string, button: 'move-back' | 'move-forward') => {
+    card(id).querySelector<HTMLElement>(`[data-testid="${button}"]`)!.click();
     await settle(harness);
   };
   const patch = (id: string) => http.expectOne(`/api/tasks/${id}/status`);
@@ -112,7 +116,7 @@ async function setup(url = '/teams/team-1/board') {
     cards,
     titles,
     card,
-    move,
+    step,
     patch,
     drag,
   };
@@ -265,71 +269,108 @@ describe('TeamBoard', () => {
   describe('moving a card', () => {
     const todo = aTeamTask({ id: 'a', title: 'Plan' });
 
-    it('offers the other three columns, the next one first', async () => {
+    it('has no Move choice and no Move button', async () => {
       const { el, load } = await setup();
       await load({ TODO: [todo] });
 
-      const values = Array.from(
-        el.querySelectorAll<HTMLOptionElement>('#move-a option'),
-        (o) => o.value,
-      );
-      expect(values).toEqual(['IN_PROGRESS', 'IN_REVIEW', 'DONE']);
+      expect(el.querySelector('select[id^="move-"]')).toBeNull();
+      expect(el.querySelector('[data-testid="move"]')).toBeNull();
     });
 
-    it('sends only the status, then loads the two columns again and says so', async () => {
-      const { harness, byId, move, patch, answer, load } = await setup();
+    it('moves one column forward with >, sending only the status, and says so', async () => {
+      const { harness, byId, step, patch, answer, load } = await setup();
       await load({ TODO: [todo] });
 
-      await move('a', 'IN_REVIEW');
+      await step('a', 'move-forward');
       const request = patch('a');
       expect(request.request.method).toBe('PATCH');
-      expect(request.request.body).toEqual({ status: 'IN_REVIEW' });
-      request.flush(success(aTeamTask({ id: 'a', status: 'IN_REVIEW' })));
+      expect(request.request.body).toEqual({ status: 'IN_PROGRESS' });
+      request.flush(success(aTeamTask({ id: 'a', status: 'IN_PROGRESS' })));
       await settle(harness);
       answer('TODO', []);
-      answer('IN_REVIEW', [aTeamTask({ id: 'a', title: 'Plan', status: 'IN_REVIEW' })]);
+      answer('IN_PROGRESS', [aTeamTask({ id: 'a', title: 'Plan', status: 'IN_PROGRESS' })]);
       await settle(harness);
 
-      expect(byId('notice')!.textContent).toContain('Moved “Plan” to In review.');
+      expect(byId('notice')!.textContent).toContain('Moved “Plan” to In progress.');
+    });
+
+    it('moves one column back with <', async () => {
+      const { harness, step, patch, answer, load } = await setup();
+      await load({ IN_REVIEW: [aTeamTask({ id: 'r', title: 'Check', status: 'IN_REVIEW' })] });
+
+      await step('r', 'move-back');
+      const request = patch('r');
+      expect(request.request.body).toEqual({ status: 'IN_PROGRESS' });
+      request.flush(success(aTeamTask({ id: 'r', status: 'IN_PROGRESS' })));
+      await settle(harness);
+      answer('IN_REVIEW', []);
+      answer('IN_PROGRESS', []);
+      await settle(harness);
+    });
+
+    it('disables < in the first column and > in the last, and does not hide them', async () => {
+      const { card, load } = await setup();
+      await load({
+        TODO: [todo],
+        DONE: [aTeamTask({ id: 'd', title: 'Ship', status: 'DONE' })],
+      });
+
+      const button = (id: string, name: string) =>
+        card(id).querySelector<HTMLButtonElement>(`[data-testid="${name}"]`)!;
+      expect(button('a', 'move-back').disabled).toBe(true);
+      expect(button('a', 'move-forward').disabled).toBe(false);
+      expect(button('d', 'move-back').disabled).toBe(false);
+      expect(button('d', 'move-forward').disabled).toBe(true);
+    });
+
+    it('names the column each button goes to', async () => {
+      const { card, load } = await setup();
+      await load({
+        IN_PROGRESS: [aTeamTask({ id: 'p', title: 'Fix login', status: 'IN_PROGRESS' })],
+      });
+
+      const label = (name: string) =>
+        card('p').querySelector(`[data-testid="${name}"]`)!.getAttribute('aria-label');
+      expect(label('move-back')).toBe('Move “Fix login” to To do');
+      expect(label('move-forward')).toBe('Move “Fix login” to In review');
     });
 
     it('moves focus to the column it went to', async () => {
-      const { harness, el, move, patch, answer, load } = await setup();
+      const { harness, el, step, patch, answer, load } = await setup();
       await load({ TODO: [todo] });
 
-      await move('a', 'DONE');
-      patch('a').flush(success(aTeamTask({ id: 'a', status: 'DONE' })));
+      await step('a', 'move-forward');
+      patch('a').flush(success(aTeamTask({ id: 'a', status: 'IN_PROGRESS' })));
       await settle(harness);
       answer('TODO', []);
-      answer('DONE', [aTeamTask({ id: 'a', title: 'Plan', status: 'DONE' })]);
+      answer('IN_PROGRESS', [aTeamTask({ id: 'a', title: 'Plan', status: 'IN_PROGRESS' })]);
       await settle(harness);
 
-      expect(document.activeElement).toBe(el.querySelector('#column-DONE'));
+      expect(document.activeElement).toBe(el.querySelector('#column-IN_PROGRESS'));
     });
 
     it('moves one card at a time', async () => {
-      const { harness, card, move, patch, answer, load } = await setup();
+      const { harness, card, step, patch, answer, load } = await setup();
       await load({ TODO: [todo] });
 
-      await move('a', 'DONE');
-      await move('a', 'IN_REVIEW');
+      await step('a', 'move-forward');
+      await step('a', 'move-forward');
       // Not `disabled`, which would drop keyboard focus.
-      const button = card('a').querySelector<HTMLButtonElement>('[data-testid="move"]')!;
-      expect(button.disabled).toBe(false);
+      const button = card('a').querySelector<HTMLButtonElement>('[data-testid="move-forward"]')!;
       expect(button.getAttribute('aria-disabled')).toBe('true');
       // `expectOne` fails when there are two.
-      patch('a').flush(success(aTeamTask({ id: 'a', status: 'DONE' })));
+      patch('a').flush(success(aTeamTask({ id: 'a', status: 'IN_PROGRESS' })));
       await settle(harness);
       answer('TODO', []);
-      answer('DONE', []);
+      answer('IN_PROGRESS', []);
       await settle(harness);
     });
 
     it('shows why a move was refused, and leaves the card where it was', async () => {
-      const { harness, byId, titles, move, patch, load } = await setup();
+      const { harness, byId, titles, step, patch, load } = await setup();
       await load({ TODO: [todo] });
 
-      await move('a', 'DONE');
+      await step('a', 'move-forward');
       patch('a').flush(failure('Only members can do this'), {
         status: 403,
         statusText: 'Forbidden',
@@ -342,10 +383,10 @@ describe('TeamBoard', () => {
     });
 
     it('loads the column again when the task is gone', async () => {
-      const { harness, byId, titles, move, patch, answer, load } = await setup();
+      const { harness, byId, titles, step, patch, answer, load } = await setup();
       await load({ TODO: [todo] });
 
-      await move('a', 'DONE');
+      await step('a', 'move-forward');
       patch('a').flush(failure('Task not found'), { status: 404, statusText: 'Not Found' });
       await settle(harness);
       answer('TODO', []);
@@ -356,14 +397,109 @@ describe('TeamBoard', () => {
     });
 
     it('leaves a lost connection to the shell banner', async () => {
-      const { harness, byId, move, patch, load } = await setup();
+      const { harness, byId, step, patch, load } = await setup();
       await load({ TODO: [todo] });
 
-      await move('a', 'DONE');
+      await step('a', 'move-forward');
       patch('a').error(new ProgressEvent('error'));
       await settle(harness);
 
       expect(byId('action-error')).toBeNull();
+    });
+  });
+
+  describe('the icons and delete', () => {
+    const mine = aTeamTask({ id: 'a', title: 'Plan' });
+    const theirs = aTeamTask({
+      id: 'b',
+      title: 'Their plan',
+      owner: { id: 'someone-else', fullName: 'Siti' },
+    });
+
+    it('puts the clock, pencil and trash in the top row, beside the title', async () => {
+      const { card, load } = await setup();
+      await load({ TODO: [mine] });
+
+      const top = card('a').querySelector('[data-testid="title"]')!.parentElement!;
+      for (const id of ['history', 'edit', 'delete']) {
+        expect(top.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+      }
+      const labels = ['history', 'edit', 'delete'].map((id) =>
+        top.querySelector(`[data-testid="${id}"]`)!.getAttribute('aria-label'),
+      );
+      expect(labels).toEqual(['History: Plan', 'Edit: Plan', 'Delete: Plan']);
+    });
+
+    it('shows the trash to the task owner', async () => {
+      const { card, load } = await setup(undefined, 'MEMBER');
+      await load({ TODO: [mine, theirs] });
+
+      expect(card('a').querySelector('[data-testid="delete"]')).not.toBeNull();
+      expect(card('b').querySelector('[data-testid="delete"]'), 'a plain member').toBeNull();
+    });
+
+    it('shows the trash on every card to the leader', async () => {
+      const { card, load } = await setup(undefined, 'LEADER');
+      await load({ TODO: [mine, theirs] });
+
+      expect(card('a').querySelector('[data-testid="delete"]')).not.toBeNull();
+      expect(card('b').querySelector('[data-testid="delete"]')).not.toBeNull();
+    });
+
+    it('asks first, and Keep it sends nothing', async () => {
+      const { harness, el, byId, card, load } = await setup(undefined, 'LEADER');
+      await load({ TODO: [theirs] });
+
+      card('b').querySelector<HTMLElement>('[data-testid="delete"]')!.click();
+      await settle(harness);
+      expect(el.querySelector('dialog')!.textContent).toContain(
+        '“Their plan” will leave the team board.',
+      );
+
+      byId('cancel')!.click();
+      await settle(harness);
+      expect(el.querySelector('dialog')).toBeNull();
+      // `verify()` in afterEach: no DELETE was sent.
+    });
+
+    it('deletes after the yes, loads the columns again and moves focus to the title', async () => {
+      const { harness, http, el, byId, card, answer, load } = await setup(undefined, 'LEADER');
+      await load({ TODO: [theirs] });
+
+      card('b').querySelector<HTMLElement>('[data-testid="delete"]')!.click();
+      await settle(harness);
+      byId('confirm-delete')!.click();
+      await settle(harness);
+      http.expectOne({ method: 'DELETE', url: '/api/tasks/b' }).flush(success(null));
+      await settle(harness);
+      for (const status of ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'] as const) {
+        answer(status, []);
+      }
+      await settle(harness);
+
+      expect(byId('notice')!.textContent).toContain('Deleted');
+      expect(el.querySelector('[data-testid="card"]')).toBeNull();
+      expect(document.activeElement).toBe(byId('team-name'));
+    });
+
+    it('keeps the dialog open and says why when the delete is refused', async () => {
+      const { harness, http, el, byId, card, load } = await setup(undefined, 'LEADER');
+      await load({ TODO: [theirs] });
+
+      card('b').querySelector<HTMLElement>('[data-testid="delete"]')!.click();
+      await settle(harness);
+      byId('confirm-delete')!.click();
+      await settle(harness);
+      http
+        .expectOne({ method: 'DELETE', url: '/api/tasks/b' })
+        .flush(failure('Only the owner or the leader can delete this'), {
+          status: 403,
+          statusText: 'Forbidden',
+        });
+      await settle(harness);
+
+      expect(el.querySelector('dialog')).not.toBeNull();
+      expect(el.querySelector('dialog')!.textContent).toContain('Only the owner or the leader');
     });
   });
 

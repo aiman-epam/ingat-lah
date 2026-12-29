@@ -12,7 +12,7 @@ import { TaskChanges } from './task-changes';
   template: `
     <app-modal labelledBy="delete-title" (dismiss)="closed.emit()">
       <h2 id="delete-title" class="text-lg font-semibold">Delete this task?</h2>
-      <p class="mt-2 break-words text-slate-700">“{{ task().title }}” will leave your list.</p>
+      <p class="mt-2 break-words text-slate-700">“{{ task().title }}” will leave {{ place() }}.</p>
       @if (error()) {
         <p class="mt-3 text-sm text-red-700" role="alert">{{ error() }}</p>
       }
@@ -35,6 +35,8 @@ import { TaskChanges } from './task-changes';
 })
 export class DeleteTask {
   readonly task = input.required<Task>();
+  /** Where the task goes from, in the sentence "will leave ...". */
+  readonly place = input('your list');
   readonly closed = output<void>();
 
   private readonly api = inject(ApiClient);
