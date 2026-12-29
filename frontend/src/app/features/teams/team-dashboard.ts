@@ -1,10 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskStatus, Team, TeamMember } from '../../core/api/api-types';
 import { LoadError } from '../../shared/load-error';
 import { STATUSES } from '../tasks/task-query';
+import { EditTeamDescription } from './edit-team-description';
 import { StatusDonut } from './status-donut';
 import { TeamNav } from './team-nav';
 
@@ -27,7 +36,7 @@ function statusCount(status: TaskStatus, teamId: () => string) {
 /** A team's first page: who it is, how its tasks are spread over the statuses, and who is in it. */
 @Component({
   selector: 'app-team-dashboard',
-  imports: [LoadError, RouterLink, StatusDonut, TeamNav],
+  imports: [EditTeamDescription, LoadError, RouterLink, StatusDonut, TeamNav],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a routerLink="/teams" class="text-sm text-blue-700 underline">All teams</a>
@@ -56,8 +65,24 @@ function statusCount(status: TaskStatus, teamId: () => string) {
           >
             {{ team.name }}
           </h1>
-          <p class="mt-1 text-sm text-slate-600" data-testid="role">
-            You are {{ team.role === 'LEADER' ? 'the leader' : 'a member' }}
+          <div class="mt-1 flex flex-wrap items-center gap-3">
+            <p class="text-sm text-slate-600" data-testid="role">
+              You are {{ team.role === 'LEADER' ? 'the leader' : 'a member' }}
+            </p>
+            @if (team.role === 'LEADER') {
+              <button
+                type="button"
+                class="btn-small text-sm"
+                data-testid="edit-description"
+                [attr.aria-label]="'Edit the description of ' + team.name"
+                (click)="edit()"
+              >
+                Edit
+              </button>
+            }
+          </div>
+          <p role="status" class="mt-2 text-sm font-medium text-green-800" data-testid="notice">
+            {{ notice() }}
           </p>
           @if (team.description) {
             <p
@@ -121,6 +146,10 @@ function statusCount(status: TaskStatus, teamId: () => string) {
           </div>
         </section>
       </div>
+
+      @if (editing()) {
+        <app-edit-team-description [team]="team" (closed)="editing.set(false)" (saved)="saved()" />
+      }
     }
   `,
 })
@@ -129,6 +158,10 @@ export class TeamDashboard {
   readonly teamId = input.required<string>();
 
   private readonly api = inject(ApiClient);
+
+  protected readonly editing = signal(false);
+  /** The last success message. Another team, or opening the dialog again, clears it. */
+  protected readonly notice = linkedSignal({ source: this.teamId, computation: () => '' });
 
   protected readonly team = rxResource({
     params: () => this.teamId(),
@@ -155,6 +188,16 @@ export class TeamDashboard {
       this.statusCounts.map((c) => [c.status, c.count.value()!.totalElements]),
     ) as Record<TaskStatus, number>;
   });
+
+  protected edit(): void {
+    this.notice.set('');
+    this.editing.set(true);
+  }
+
+  protected saved(): void {
+    this.notice.set('Description saved.');
+    this.team.reload();
+  }
 
   protected retryCounts(): void {
     this.failedCounts().forEach((count) => count.reload());

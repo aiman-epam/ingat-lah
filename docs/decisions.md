@@ -1891,6 +1891,22 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limit:** until FE 6.2, the task page's Done filter shows nothing.
 
+## Writing the team description (FE 8.8, #139)
+
+**What we built.** The create form on `/teams` has an optional Description textarea (up to 500 characters). On the dashboard the leader has an Edit button that opens a dialog with the current text. Saving sends `PATCH /api/teams/{id}`, and the dashboard reloads the team and says "Description saved."
+
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Blank on create | A blank description is left out of the request | The API treats it as none, and an omitted field is the clean way to say so | Send an empty string |
+| Blank on edit | Always sent, trimmed. An empty one clears the description | `PATCH` with a missing field also clears it (BE 7.5), but sending it says what we mean | Send nothing when empty: it would look like "no change" |
+| Length | Checked in the form at 500, and the server's field error lands on the field | The user sees the limit before the request, and a server 400 still has a place to go | Server only |
+| Dialog | The shared `Modal`, with its own error line | The dialog covers the shell banner, so a 403 or a 5xx must show inside it (as the task dialogs do) | A page, or editing in place |
+| Who sees Edit | Only the leader, from the role the team already carries | A member's save would be a 403 | Show it to everyone and let the server refuse |
+
+**Known limits.** The name cannot be changed. The dialog starts from the description the page loaded, so a description changed by another leader meanwhile is overwritten without a warning (a team has one leader).
+
+**How it is tested.** `team-list.spec.ts` (trimmed text sent, a blank one left out, the 500 limit, a server error on the field) and `team-dashboard.spec.ts` (Edit for the leader only, the saved body, clearing, the limit, a refused save keeps the dialog and the text, Cancel). Broken on purpose: Edit shown to members (1 test failed), no trim (2 failed), a blank description sent on create (2 failed), no length limit (3 failed). Review fix: the success message is cleared when the dialog opens again or the team changes (broken: the new test failed).
+
 ## The team dashboard (FE 8.7, #138)
 
 **What we built.** `/teams/:teamId` is a dashboard and `/teams/:teamId/board` stays the board. A two-link switch (Dashboard, Board, with `aria-current`) is on both pages. The dashboard has a top card (name, role, description or "No description yet"), a donut of the four statuses with a legend, and a members card. The "Open" link on `/teams` goes to the dashboard. In the history, the team name in the details box links to the dashboard.
