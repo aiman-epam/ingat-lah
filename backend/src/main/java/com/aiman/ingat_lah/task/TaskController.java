@@ -41,7 +41,7 @@ public class TaskController {
      * Examples: {@code ?status=TODO&priority=HIGH&page=0&size=20&sort=dueDate,asc}. Pages count from 0, the default
      * is 20 tasks (newest first, decided in {@code TaskSortPolicy}), and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
      */
-    @Operation(summary = "List my tasks", description = "My personal tasks and the team tasks assigned to me. With `teamId`, every task of that team (the board; a team that is not mine gives an empty page). Filter by status, priority and team, sort, and page. Newest first unless `sort` says otherwise.")
+    @Operation(summary = "List my tasks", description = "My personal tasks that are not done. Team tasks are on the board, and finished tasks are in the history. With `teamId`, every task of that team (the board; a team that is not mine gives an empty page). Filter by status, priority and team, sort, and page. Newest first unless `sort` says otherwise.")
     @ApiData(value = TaskResponse.class, page = true)
     @GetMapping
     public ResponseEntity<ResponseUtil> search(

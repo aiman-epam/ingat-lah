@@ -1878,6 +1878,19 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limit:** a task finished by one member and then reassigned moves to the new assignee's history. The history keeps no record of who finished it. A task whose assignee left has no assignee, so it is in nobody's list until it is assigned.
 
+## The task list shows personal tasks that are not done (BE 4.2, #135)
+
+**What:** `GET /api/tasks` without `teamId` returns the user's personal tasks that are not `DONE`. A team task never shows there, even when it is assigned to the user. With `teamId` the list is unchanged (the board, done tasks included). `GET /api/tasks/history` is unchanged. `status=DONE` without `teamId` gives an empty page, not a 400.
+
+| Decision | Reason |
+|---|---|
+| `isPersonal().and(notDone())` in `search`, and `myWork` stays for the history only | The owner decided it on 2026-12-29: the task page is for work still to do, the board is where a team works, and finished tasks are in the history. This replaces the list part of BE 4.1 (#128) |
+| `status=DONE` is an empty page, not a 400 | The frontend still offers the Done filter until FE 6.2 (#136), and an old link must not fail |
+
+**Tested by:** `TeamTasksTest`, `TaskSearchTest` and `MainFlowIntegrationTest`. Broken on purpose: without `notDone()`, 3 tests failed. With `myWork` in place of `isPersonal`, 2 tests failed. Full build: 435 tests. No index added: the list uses the `owner_id` index as before.
+
+**Known limit:** until FE 6.2, the task page's Done filter shows nothing.
+
 ## Finished team tasks in the history page (FE 6.1, #129)
 
 **What we built.** The history page has chips All, Personal and Team. The choice is `?scope=` in the URL, and the API (BE 4.1) does the filtering. A team row has a badge with the team's name. Sort, paging, `TaskRow` and Reopen are unchanged.
