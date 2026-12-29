@@ -594,7 +594,7 @@ one extra trigger line, and was deleted afterwards):
 - Attempt 1 broken on purpose (a directory that does not exist): the error showed, the 45 s wait ran, attempt 2 passed, attempt 3 was
   skipped, and the job succeeded (66 s).
 
-**Known limits.** GitHub disables scheduled workflows in a public repository after 60 days without repository activity, as far as I know. The
+**Known limits.** If the teams request fails, the badge reads "Team". GitHub disables scheduled workflows in a public repository after 60 days without repository activity, as far as I know. The
 push and manual triggers are unaffected. If all three attempts fail, the job still fails, which is the intent.
 
 **What the first run on `main` showed (2026-12-14).** The run triggered by the merge of this very change failed: Maven Central
@@ -1877,6 +1877,22 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 **Tested by:** `TeamTasksTest` (list without and with `teamId`, history scopes, a user who left, `HistoryScope.parse`), `TaskControllerTest` (the `scope` parameter and a 400) and `MainFlowIntegrationTest`. I changed `myWork` to match every task: two `TeamTasksTest` tests failed. Not covered: a frontend change (FE 6.1, #129).
 
 **Known limit:** a task finished by one member and then reassigned moves to the new assignee's history. The history keeps no record of who finished it. A task whose assignee left has no assignee, so it is in nobody's list until it is assigned.
+
+## Finished team tasks in the history page (FE 6.1, #129)
+
+**What we built.** The history page has chips All, Personal and Team. The choice is `?scope=` in the URL, and the API (BE 4.1) does the filtering. A team row has a badge with the team's name. Sort, paging, `TaskRow` and Reopen are unchanged.
+
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Chips | Buttons with `aria-pressed`, in a `role="group"` | They change the URL, they are not tabs and not a form | A `<select>`: hides the choice. Tabs: need a panel for each |
+| URL | `scope` is left out for All. A bad value reads as All | A clean list has a clean URL, and a hand-edited link never makes a 400 (as for `sort`) | Always write it |
+| Page | A chip, like a sort, goes back to page 0 | The old page may not exist in the new list | Keep the page |
+| Team name | A second `GET /api/teams?size=100`, only when a row on the page has a `teamId`. A team that is not in the answer shows "Team" | The task has only `teamId`, and the API was out of scope for this issue | Add `teamName` to `TaskResponse`: a backend change, and it is needed by the board too, so it may come later |
+| Empty text | One text for each chip | "Nothing finished yet" is wrong for Team when personal tasks exist | One text |
+
+**Known limits.** If the teams request fails, the badge reads "Team". A user in more than 100 teams sees "Team" on the rest. The team lookup is a second request. The chip is not a link, so it cannot be opened in a new tab.
+
+**How it is tested.** Vitest with `HttpTestingController`. Broken on purpose: the page reset on a chip (the URL test failed), the badge shown on every row (the badge test failed), and `scope` left out of the request (18 tests failed, since every request is matched on its params). Review fixes: a failed teams request (broken: the list crashed) and a refetch of the teams on every page (broken: the test failed). Not run in a browser yet.
 
 ## Working agreements (2026-12-15)
 

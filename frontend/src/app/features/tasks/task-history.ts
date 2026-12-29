@@ -11,19 +11,33 @@ import {
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
-import { Page, Task } from '../../core/api/api-types';
+import { Page, Task, Team } from '../../core/api/api-types';
 import { announcement } from '../../shared/announcement';
 import { LoadError } from '../../shared/load-error';
 import { Pager } from '../../shared/pager';
 import { reloadAfterChange } from '../../shared/reload-after-change';
 import { statusChanger } from './status-changer';
 import {
+  HISTORY_SCOPES,
   HistoryQuery,
+  HistoryScope,
   parseHistoryQuery,
   toHistoryApiParams,
   toHistoryUrlParams,
 } from './task-query';
 import { TaskRow } from './task-row';
+
+const SCOPE_LABELS: Record<HistoryScope, string> = {
+  all: 'All',
+  personal: 'Personal',
+  team: 'Team',
+};
+
+const EMPTY_TEXT: Record<HistoryScope, string> = {
+  all: 'Nothing finished yet. No pressure. Some pressure.',
+  personal: 'No personal task finished yet.',
+  team: 'No team task of yours finished yet.',
+};
 
 const SORT_OPTIONS = [
   { value: 'completedAt,desc', label: 'Finished last' },
@@ -56,6 +70,25 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
         {{ actionError() }}
       </p>
     }
+
+    <div class="mt-4 flex gap-2" role="group" aria-label="Show">
+      @for (s of scopes; track s) {
+        <button
+          type="button"
+          class="rounded-full border px-3 py-1 text-sm"
+          [class]="
+            s === query().scope
+              ? 'border-blue-700 bg-blue-700 text-white'
+              : 'border-slate-300 bg-white text-slate-700'
+          "
+          [attr.aria-pressed]="s === query().scope"
+          [attr.data-testid]="'scope-' + s"
+          (click)="filterBy(s)"
+        >
+          {{ scopeLabels[s] }}
+        </button>
+      }
+    </div>
 
     <label class="mt-4 inline-block text-sm text-slate-700">
       Sort
@@ -91,7 +124,7 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
               </button>
             } @else {
               <p class="text-xl font-semibold text-slate-900">
-                Nothing finished yet. No pressure. Some pressure.
+                {{ emptyText[query().scope] }}
               </p>
             }
           </section>
@@ -99,6 +132,13 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
           <ul class="divide-y divide-slate-200 rounded border border-slate-200 bg-white">
             @for (task of page.content; track task.id) {
               <li app-task-row [task]="task">
+                @if (task.teamId) {
+                  <span
+                    class="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800"
+                    data-testid="team-badge"
+                    >{{ teamName(task.teamId) }}</span
+                  >
+                }
                 <span class="basis-full text-sm text-slate-600 sm:basis-auto" data-testid="finished"
                   >Finished {{ finishedAt(task) }}</span
                 >
@@ -125,6 +165,7 @@ export class TaskHistory {
   // Router input binding fills these from the URL query.
   readonly sort = input<string>();
   readonly page = input<string>();
+  readonly scope = input<string>();
 
   private readonly api = inject(ApiClient);
   private readonly router = inject(Router);
@@ -132,13 +173,29 @@ export class TaskHistory {
   private readonly format = new Intl.DateTimeFormat(undefined, FINISHED_AT);
 
   protected readonly sortOptions = SORT_OPTIONS;
+  protected readonly scopes = HISTORY_SCOPES;
+  protected readonly scopeLabels = SCOPE_LABELS;
+  protected readonly emptyText = EMPTY_TEXT;
   protected readonly query = computed(() =>
-    parseHistoryQuery({ sort: this.sort(), page: this.page() }),
+    parseHistoryQuery({ sort: this.sort(), page: this.page(), scope: this.scope() }),
   );
 
   protected readonly tasks = rxResource({
     params: () => toHistoryApiParams(this.query()),
     stream: ({ params }) => this.api.get<Page<Task>>('/api/tasks/history', params),
+  });
+
+  /** Once a team row has been seen it stays true, so a new page does not ask for the teams again. */
+  private readonly hasTeamRows = linkedSignal<Page<Task> | undefined, boolean>({
+    source: () => (this.tasks.hasValue() ? this.tasks.value() : undefined),
+    computation: (page, previous) =>
+      page ? page.content.some((t) => t.teamId) || !!previous?.value : (previous?.value ?? false),
+  });
+
+  /** Team names, asked for only once a row on the page belongs to a team. */
+  private readonly teams = rxResource({
+    params: () => (this.hasTeamRows() ? true : undefined),
+    stream: () => this.api.get<Page<Team>>('/api/teams', { size: 100 }),
   });
   protected readonly announcement = announcement(this.tasks, 'history');
 
@@ -172,13 +229,25 @@ export class TaskHistory {
     });
   }
 
+  protected teamName(teamId: string): string {
+    return (
+      (this.teams.hasValue() ? this.teams.value() : undefined)?.content.find((t) => t.id === teamId)
+        ?.name ?? 'Team'
+    );
+  }
+
   protected finishedAt(task: Task): string {
     return task.completedAt ? this.format.format(new Date(task.completedAt)) : '';
   }
 
+  protected filterBy(scope: HistoryScope): void {
+    // A new filter starts again at the first page.
+    this.navigate({ ...this.query(), scope, page: 0 });
+  }
+
   protected sortBy(event: Event): void {
     // A new sort starts again at the first page.
-    this.navigate({ sort: (event.target as HTMLSelectElement).value, page: 0 });
+    this.navigate({ ...this.query(), sort: (event.target as HTMLSelectElement).value, page: 0 });
   }
 
   protected goTo(page: number): void {

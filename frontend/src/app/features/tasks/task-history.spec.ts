@@ -8,7 +8,7 @@ import { aPage, aTask, failure, success } from '../../core/testing/api-fixtures'
 import { TaskHistory } from './task-history';
 
 const ID = aTask().id;
-const DEFAULTS = { sort: 'completedAt,desc', page: '0', size: '20' };
+const DEFAULTS = { sort: 'completedAt,desc', page: '0', size: '20', scope: 'all' };
 
 function aDoneTask(overrides: Partial<Task> = {}): Task {
   return aTask({ status: 'DONE', completedAt: '2026-12-22T06:30:00Z', ...overrides });
@@ -83,7 +83,7 @@ describe('TaskHistory', () => {
 
   it('takes the sort and page from the URL', async () => {
     const { harness, el, request, byId } = await setup('/history?sort=title,asc&page=1');
-    request({ sort: 'title,asc', page: '1', size: '20' }).flush(
+    request({ ...DEFAULTS, sort: 'title,asc', page: '1' }).flush(
       success(aPage([aDoneTask()], { page: 1, totalPages: 2 })),
     );
     await settle(harness);
@@ -118,6 +118,117 @@ describe('TaskHistory', () => {
     expect(router.url).toBe('/history?sort=priority,desc');
     request({ ...DEFAULTS, sort: 'priority,desc' }).flush(page);
     await settle(harness);
+  });
+
+  describe('scope', () => {
+    it('asks for the scope in the URL and marks its chip', async () => {
+      const { harness, request, byId } = await setup('/history?scope=team');
+      request({ ...DEFAULTS, scope: 'team' }).flush(success(aPage([aDoneTask()])));
+      await settle(harness);
+
+      expect(byId('scope-team')!.getAttribute('aria-pressed')).toBe('true');
+      expect(byId('scope-all')!.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('falls back to All for an unknown scope', async () => {
+      const { harness, request, byId } = await setup('/history?scope=nope');
+      request().flush(success(aPage([])));
+      await settle(harness);
+
+      expect(byId('scope-all')!.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('writes the chip to the URL and goes back to the first page', async () => {
+      const { harness, router, request, click } = await setup('/history?page=2');
+      request({ ...DEFAULTS, page: '2' }).flush(
+        success(aPage([aDoneTask()], { page: 2, totalPages: 3 })),
+      );
+      await settle(harness);
+
+      await click('scope-personal');
+      expect(router.url).toBe('/history?scope=personal');
+      request({ ...DEFAULTS, scope: 'personal' }).flush(success(aPage([aDoneTask()])));
+      await settle(harness);
+
+      await click('scope-all');
+      expect(router.url).toBe('/history');
+      request().flush(success(aPage([aDoneTask()])));
+      await settle(harness);
+    });
+
+    it('shows the team name on a team row only', async () => {
+      const { harness, http, request, rows } = await setup();
+      request().flush(
+        success(
+          aPage([
+            aDoneTask({ id: 'p', title: 'Mine' }),
+            aDoneTask({ id: 't', title: 'Ours', teamId: 'team-1' }),
+          ]),
+        ),
+      );
+      await settle(harness);
+      http
+        .expectOne((r) => r.url === '/api/teams')
+        .flush(
+          success({
+            content: [{ id: 'team-1', name: 'Platform', role: 'MEMBER', createdAt: '' }],
+          }),
+        );
+      await settle(harness);
+
+      expect(rows()[0].querySelector('[data-testid="team-badge"]')).toBeNull();
+      expect(rows()[1].querySelector('[data-testid="team-badge"]')!.textContent).toContain(
+        'Platform',
+      );
+      expect(rows()[1].querySelector('[data-testid="reopen"]')).not.toBeNull();
+    });
+
+    it('still lists the rows with a plain "Team" badge when the teams cannot load', async () => {
+      const { harness, http, request, rows } = await setup();
+      request().flush(success(aPage([aDoneTask({ teamId: 'team-1' })])));
+      await settle(harness);
+      http
+        .expectOne((r) => r.url === '/api/teams')
+        .flush(failure('Boom'), { status: 500, statusText: 'Server Error' });
+      await settle(harness);
+
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].querySelector('[data-testid="team-badge"]')!.textContent).toContain('Team');
+    });
+
+    it('does not ask for the teams again on a new page', async () => {
+      const { harness, http, request, click } = await setup();
+      const page = success(
+        aPage([aDoneTask({ teamId: 'team-1' })], { totalElements: 21, totalPages: 2 }),
+      );
+      request().flush(page);
+      await settle(harness);
+      http.expectOne((r) => r.url === '/api/teams').flush(success({ content: [] }));
+      await settle(harness);
+
+      await click('next');
+      request({ ...DEFAULTS, page: '1' }).flush(page);
+      await settle(harness);
+      // afterEach verify() fails on a second /api/teams request.
+    });
+
+    it('does not ask for teams when no row belongs to one', async () => {
+      const { harness, request } = await setup();
+      request().flush(success(aPage([aDoneTask()])));
+      await settle(harness);
+      // afterEach verify() fails on an unexpected /api/teams request.
+    });
+
+    it.each([
+      ['personal', 'No personal task finished yet.'],
+      ['team', 'No team task of yours finished yet.'],
+    ])('has its own empty text for %s', async (scope, text) => {
+      const { harness, request, byId } = await setup(`/history?scope=${scope}`);
+      request({ ...DEFAULTS, scope }).flush(success(aPage([])));
+      await settle(harness);
+
+      expect(byId('empty')!.textContent).toContain(text);
+    });
   });
 
   it('says so when nothing is finished', async () => {
