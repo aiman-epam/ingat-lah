@@ -71,6 +71,24 @@ describe('RowPopover', () => {
     expect(isOpen(0)).toBe(false);
   });
 
+  it('keeps the details open when a click follows the hover, as a tap does', () => {
+    const { el, details, isOpen, flush } = setup();
+    const host = el.querySelector('app-row-popover')!;
+
+    host.dispatchEvent(new Event('mouseenter'));
+    details.click();
+    flush();
+    expect(isOpen(0)).toBe(true);
+
+    host.dispatchEvent(new Event('mouseleave'));
+    flush();
+    expect(isOpen(0), 'pinned by the click, so leaving does not close it').toBe(true);
+
+    details.click();
+    flush();
+    expect(isOpen(0)).toBe(false);
+  });
+
   it('closes on Escape and gives focus back to its button', () => {
     const { el, actions, isOpen, flush } = setup();
     actions.click();

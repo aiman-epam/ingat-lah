@@ -1906,7 +1906,7 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limits.** The team name in the history is not a link yet (FE 8.7). The closed boxes of every row stay in the page, which is a few small elements for each row of 20.
 
-**How it is tested.** Vitest. New: `row-popover.spec.ts` (open, close, hover, Escape, outside click, menu item, dot), the rows and Done filter in `task-list.spec.ts`, and team rows and Delete in `task-history.spec.ts`. Broken on purpose: a menu on team rows (1 test failed), Escape without returning focus (1 failed), the Done filter kept (2 failed), hover turned off (1 failed). The review fixes, if any, are in the PR.
+**How it is tested.** Vitest. New: `row-popover.spec.ts` (open, close, hover, Escape, outside click, menu item, dot), the rows and Done filter in `task-list.spec.ts`, and team rows and Delete in `task-history.spec.ts`. Broken on purpose: a menu on team rows (1 test failed), Escape without returning focus (1 failed), the Done filter kept (2 failed), hover turned off (1 failed). Review fix: a tap fires `mouseenter` before `click`, so a click closed a popover that hover had just opened. A click now pins or unpins it (broken: the new test failed).
 
 ## Finished team tasks in the history page (FE 6.1, #129)
 
