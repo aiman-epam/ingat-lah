@@ -29,6 +29,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -66,7 +67,7 @@ class TeamControllerTest {
     @Test
     void create_returns201WithTheTeam() throws Exception {
         when(teamService.create(any(CreateTeamRequest.class), eq(userId)))
-                .thenReturn(new TeamResponse(teamId, "Kancil", TeamRole.LEADER, Instant.parse("2026-12-15T08:00:00Z")));
+                .thenReturn(new TeamResponse(teamId, "Kancil", null, TeamRole.LEADER, Instant.parse("2026-12-15T08:00:00Z")));
 
         mockMvc.perform(post("/api/teams").cookie(accessToken).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -94,7 +95,7 @@ class TeamControllerTest {
     @Test
     void listMine_returnsAPage() throws Exception {
         when(teamService.listMine(any(), eq(userId)))
-                .thenReturn(new PageResponse<>(List.of(new TeamResponse(teamId, "Kancil", TeamRole.MEMBER, Instant.now())), 0, 20, 1, 1));
+                .thenReturn(new PageResponse<>(List.of(new TeamResponse(teamId, "Kancil", null, TeamRole.MEMBER, Instant.now())), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/teams").cookie(accessToken))
                 .andExpect(status().isOk())
@@ -121,6 +122,30 @@ class TeamControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.result").value(false))
                 .andExpect(jsonPath("$.msg").value("Only the team leader can do this"));
+    }
+
+    @Test
+    void updateDescription_passesTheTextAndTheLoggedInUser() throws Exception {
+        when(teamService.updateDescription(eq(teamId), any(UpdateTeamRequest.class), eq(userId)))
+                .thenReturn(new TeamResponse(teamId, "Kancil", "Hello", TeamRole.LEADER, Instant.parse("2026-12-15T08:00:00Z")));
+
+        mockMvc.perform(patch("/api/teams/{id}", teamId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\": \"Hello\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.description").value("Hello"));
+
+        verify(teamService).updateDescription(eq(teamId), eq(new UpdateTeamRequest("Hello")), eq(userId));
+    }
+
+    @Test
+    void updateDescription_over500Characters_returns400() throws Exception {
+        mockMvc.perform(patch("/api/teams/{id}", teamId).cookie(accessToken).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\": \"" + "x".repeat(501) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.description").exists());
+        verifyNoInteractions(teamService);
     }
 
     @Test

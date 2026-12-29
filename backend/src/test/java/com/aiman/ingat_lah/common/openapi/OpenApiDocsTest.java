@@ -47,7 +47,7 @@ class OpenApiDocsTest {
             "GET /api/tasks", "POST /api/tasks", "GET /api/tasks/history",
             "GET /api/tasks/{id}", "PUT /api/tasks/{id}", "PATCH /api/tasks/{id}/complete", "PATCH /api/tasks/{id}/status", "PUT /api/tasks/{id}/assignee", "GET /api/tasks/{id}/history", "DELETE /api/tasks/{id}",
             "POST /api/teams", "GET /api/teams", "GET /api/teams/{id}", "DELETE /api/teams/{id}", "GET /api/teams/{id}/members",
-            "DELETE /api/teams/{id}/members/me", "DELETE /api/teams/{id}/members/{userId}", "PUT /api/teams/{id}/leader",
+            "DELETE /api/teams/{id}/members/me", "DELETE /api/teams/{id}/members/{userId}", "PUT /api/teams/{id}/leader", "PATCH /api/teams/{id}",
             "POST /api/teams/{id}/invite", "DELETE /api/teams/{id}/invite", "POST /api/teams/join");
 
     /** The endpoints a person can call without a login: the same ones {@code SecurityConfig} permits. */

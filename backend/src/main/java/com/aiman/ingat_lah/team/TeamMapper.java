@@ -11,6 +11,7 @@ public interface TeamMapper {
     /** The team as one of its members sees it: the role is theirs. */
     @Mapping(target = "id", source = "team.id")
     @Mapping(target = "name", source = "team.name")
+    @Mapping(target = "description", source = "team.description")
     @Mapping(target = "createdAt", source = "team.createdAt")
     TeamResponse toResponse(TeamMember membership);
 

@@ -9,6 +9,8 @@ public interface TeamService {
 
     TeamResponse create(CreateTeamRequest request, UUID userId);
 
+    TeamResponse updateDescription(UUID teamId, UpdateTeamRequest request, UUID userId);
+
     PageResponse<TeamResponse> listMine(Pageable pageable, UUID userId);
 
     TeamResponse get(UUID teamId, UUID userId);

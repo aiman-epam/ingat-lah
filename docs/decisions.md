@@ -1891,6 +1891,22 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limit:** until FE 6.2, the task page's Done filter shows nothing.
 
+## A team description (BE 7.5, #137)
+
+**What we built.** `teams.description` (V16, `VARCHAR(500)`, nullable). `POST /api/teams` takes an optional `description`, every team response carries it (`null` when none), and `PATCH /api/teams/{id}` changes it. Only the leader may: a member gets 403 and a non-member 404. A blank or missing value clears it.
+
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Column | Nullable, no default, no backfill | Old teams have no description, and NULL says so. The migration has no `UPDATE` | An empty string default: two ways to say "none" |
+| Blank | Trimmed, and blank is stored as NULL (`cleaned`) | One meaning for "none" in the column and in the API | Keep what was sent |
+| Endpoint | `PATCH /api/teams/{id}` with only `description` | The name is not editable (out of scope), so the body is one field. A later field can join it | `PUT /api/teams/{id}/description` |
+| Locking | `TeamAccess.leaderForUpdate`, the same as hand-over and remove | A leader who just handed over must not change it from a stale read | No lock: a description is low risk, but the rule is one rule |
+| Old app version | It can run on V16 | It never reads the column, and it is nullable | n/a |
+
+**Known limits.** The name cannot be changed. A description is plain text, up to 500 characters (after the request is validated, before it is trimmed). No ADR file: the column is nullable and easy to drop, so it is not hard to undo.
+
+**How it is tested.** `TeamServiceDatabaseTest` (set, clear, trim, blank as none, member 403, outsider 404, a leader who just handed over), `TeamControllerTest` (the body, the user from the login, over 500 is a 400), `TeamDescriptionMigrationTest` (a V15 database with a team upgrades, the team keeps its name, the new column is NULL, 501 characters are refused), and `OpenApiDocsTest` (the new endpoint is documented). Broken on purpose: `memberForUpdate` in place of `leaderForUpdate` (2 tests failed), no trim (1 failed), no `@Size` on the update (1 failed). Full build: 441 tests. `ReminderServiceTest.aRunSendsAtMostBatchSizeReminders` failed once in the first full run and passed alone and in the second full run: it looks timing dependent and is not part of this slice.
+
 ## Details and actions in popovers on the task rows (FE 6.2, #136)
 
 **What we built.** A row on the task page and the history page has the title and two icon buttons. The info button opens a box with the status, priority, due date (and the finish time and team in the history). The pencil button opens a menu of the row's actions. The task page no longer shows done tasks or team tasks (BE 4.2), so its menu has Start, Done, Edit and Delete, and its Done filter is gone. In the history a personal row has Reopen and Delete, and a team row has no pencil.

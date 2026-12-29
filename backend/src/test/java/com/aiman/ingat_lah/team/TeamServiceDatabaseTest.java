@@ -2,6 +2,7 @@ package com.aiman.ingat_lah.team;
 
 import com.aiman.ingat_lah.TestcontainersConfiguration;
 import com.aiman.ingat_lah.common.ClockConfig;
+import com.aiman.ingat_lah.common.exception.ForbiddenException;
 import com.aiman.ingat_lah.common.exception.ResourceNotFoundException;
 import com.aiman.ingat_lah.task.TaskHistoryRecorder;
 import com.aiman.ingat_lah.task.TeamTaskUnassigner;
@@ -89,6 +90,47 @@ class TeamServiceDatabaseTest {
         assertThatThrownBy(() -> teamService.get(teamId, leader.getId())).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> teamService.get(teamId, member.getId())).isInstanceOf(ResourceNotFoundException.class);
         assertThat(teamService.listMine(org.springframework.data.domain.PageRequest.of(0, 10), member.getId()).totalElements()).isZero();
+    }
+
+    @Test
+    void create_keepsADescription_andTreatsABlankOneAsNone() {
+        UUID withText = teamService.create(new CreateTeamRequest("A", "  We ship things  "), leader.getId()).id();
+        UUID blank = teamService.create(new CreateTeamRequest("B", "   "), leader.getId()).id();
+        UUID none = teamService.create(new CreateTeamRequest("C"), leader.getId()).id();
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(teamService.get(withText, leader.getId()).description()).isEqualTo("We ship things");
+        assertThat(teamService.get(blank, leader.getId()).description()).isNull();
+        assertThat(teamService.get(none, leader.getId()).description()).isNull();
+    }
+
+    @Test
+    void theLeaderSetsAndClearsTheDescription_aMemberGets403_anOutsiderGets404() {
+        TeamResponse set = teamService.updateDescription(teamId, new UpdateTeamRequest("Hello"), leader.getId());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(set.description()).isEqualTo("Hello");
+        assertThat(teamService.get(teamId, member.getId()).description()).isEqualTo("Hello");
+
+        assertThatThrownBy(() -> teamService.updateDescription(teamId, new UpdateTeamRequest("Mine now"), member.getId()))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> teamService.updateDescription(teamId, new UpdateTeamRequest("Hi"), user("Outsider").getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        teamService.updateDescription(teamId, new UpdateTeamRequest("  "), leader.getId());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(teamService.get(teamId, member.getId()).description()).isNull();
+    }
+
+    @Test
+    void aLeaderWhoJustHandedOver_cannotChangeTheDescription() {
+        teamService.handOverLeadership(teamId, member.getId(), leader.getId());
+        entityManager.clear();
+
+        assertThatThrownBy(() -> teamService.updateDescription(teamId, new UpdateTeamRequest("Still me"), leader.getId()))
+                .isInstanceOf(ForbiddenException.class);
     }
 
     private User user(String name) {
