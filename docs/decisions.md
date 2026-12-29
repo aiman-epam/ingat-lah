@@ -1905,7 +1905,7 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limits.** The name cannot be changed. The dialog starts from the description the page loaded, so a description changed by another leader meanwhile is overwritten without a warning (a team has one leader).
 
-**How it is tested.** `team-list.spec.ts` (trimmed text sent, a blank one left out, the 500 limit, a server error on the field) and `team-dashboard.spec.ts` (Edit for the leader only, the saved body, clearing, the limit, a refused save keeps the dialog and the text, Cancel). Broken on purpose: Edit shown to members (1 test failed), no trim (2 failed), a blank description sent on create (2 failed), no length limit (3 failed).
+**How it is tested.** `team-list.spec.ts` (trimmed text sent, a blank one left out, the 500 limit, a server error on the field) and `team-dashboard.spec.ts` (Edit for the leader only, the saved body, clearing, the limit, a refused save keeps the dialog and the text, Cancel). Broken on purpose: Edit shown to members (1 test failed), no trim (2 failed), a blank description sent on create (2 failed), no length limit (3 failed). Review fix: the success message is cleared when the dialog opens again or the team changes (broken: the new test failed).
 
 ## The team dashboard (FE 8.7, #138)
 

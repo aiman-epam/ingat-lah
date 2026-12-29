@@ -297,6 +297,23 @@ describe('TeamDashboard', () => {
       expect(context.byId('notice')!.textContent).toContain('Description saved.');
     });
 
+    it('clears the old success message when the dialog is opened again', async () => {
+      const context = await asLeader();
+      await open(context);
+      await save(context, 'One');
+      context.http
+        .expectOne('/api/teams/team-1')
+        .flush(success({ ...LEADER_TEAM, description: 'One' }));
+      await settle(context.harness);
+      context.team().flush(success({ ...LEADER_TEAM, description: 'One' }));
+      await settle(context.harness);
+      expect(context.byId('notice')!.textContent).toContain('Description saved.');
+
+      await open(context);
+
+      expect(context.byId('notice')!.textContent!.trim()).toBe('');
+    });
+
     it('clears the description when it is saved empty', async () => {
       const context = await asLeader();
       await open(context);

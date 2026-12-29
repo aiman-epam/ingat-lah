@@ -67,7 +67,7 @@ function statusCount(status: TaskStatus, teamId: () => string) {
                 class="btn-small text-sm"
                 data-testid="edit-description"
                 [attr.aria-label]="'Edit the description of ' + team.name"
-                (click)="editing.set(true)"
+                (click)="edit()"
               >
                 Edit
               </button>
@@ -152,7 +152,8 @@ export class TeamDashboard {
   private readonly api = inject(ApiClient);
 
   protected readonly editing = signal(false);
-  protected readonly notice = signal('');
+  /** The last success message. Another team, or opening the dialog again, clears it. */
+  protected readonly notice = linkedSignal({ source: this.teamId, computation: () => '' });
 
   protected readonly team = rxResource({
     params: () => this.teamId(),
@@ -179,6 +180,11 @@ export class TeamDashboard {
       this.statusCounts.map((c) => [c.status, c.count.value()!.totalElements]),
     ) as Record<TaskStatus, number>;
   });
+
+  protected edit(): void {
+    this.notice.set('');
+    this.editing.set(true);
+  }
 
   protected saved(): void {
     this.notice.set('Description saved.');
