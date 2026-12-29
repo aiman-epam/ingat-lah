@@ -72,7 +72,7 @@ public class TaskServiceImpl implements TaskService {
             TaskStatus status, TaskPriority priority, UUID teamId, Pageable pageable, UUID userId
     ) {
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
-                .and(TaskSpecifications.inTeam(teamId))
+                .and(teamId == null ? TaskSpecifications.myWork(userId) : TaskSpecifications.inTeam(teamId))
                 .and(TaskSpecifications.hasStatus(status))
                 .and(TaskSpecifications.hasPriority(priority));
 
@@ -81,9 +81,14 @@ public class TaskServiceImpl implements TaskService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<TaskResponse> history(Pageable pageable, UUID userId) {
+    public PageResponse<TaskResponse> history(HistoryScope scope, Pageable pageable, UUID userId) {
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
-                .and(TaskSpecifications.isPersonal())
+                .and(TaskSpecifications.myWork(userId))
+                .and(switch (scope) {
+                    case ALL -> Specification.<Task>unrestricted();
+                    case PERSONAL -> TaskSpecifications.isPersonal();
+                    case TEAM -> TaskSpecifications.isTeamTask();
+                })
                 .and(TaskSpecifications.hasStatus(TaskStatus.DONE));
 
         return page(specification, pageable, TaskSortPolicy::toHistoryEntitySort);

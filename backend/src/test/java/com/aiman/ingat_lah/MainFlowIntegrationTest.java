@@ -266,7 +266,7 @@ class MainFlowIntegrationTest {
         assertThat(statusOf(carl, post("/api/tasks").contentType(MediaType.APPLICATION_JSON)
                 .content(json("title", "Sneaky", "teamId", teamId)))).as("a non-member cannot add to the board").isEqualTo(404);
 
-        assertThat(totalOf(bella, "/api/tasks")).as("Bella sees the shared task and nothing of Ali's own").isEqualTo(1);
+        assertThat(totalOf(bella, "/api/tasks")).as("the shared task is Ali's, so it is not in Bella's list").isZero();
         assertThat(totalOf(bella, "/api/tasks?teamId=" + teamId)).isEqualTo(1);
         assertThat(statusOf(bella, get("/api/tasks/" + personalId))).as("a personal task stays private").isEqualTo(404);
         assertThat(totalOf(carl, "/api/tasks")).isZero();
@@ -277,11 +277,14 @@ class MainFlowIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(json("assigneeId", bellaId)));
         assertThat(status(assigned)).isEqualTo(200);
         assertThat(read(assigned, "$.data.assignee.id")).isEqualTo(bellaId);
+        assertThat(totalOf(bella, "/api/tasks")).as("assigned to Bella, so now in her list").isEqualTo(1);
         assertThat(statusOf(ali, put("/api/tasks/" + sharedId + "/assignee")
                 .contentType(MediaType.APPLICATION_JSON).content(json("assigneeId", carlId)))).as("only a member can be assigned").isEqualTo(400);
 
         setStatus(bella, sharedId, "DONE");
-        assertThat(totalOf(ali, "/api/tasks/history")).as("a team task is not in the personal history").isZero();
+        assertThat(totalOf(ali, "/api/tasks/history")).as("finished, but assigned to Bella now").isZero();
+        assertThat(totalOf(bella, "/api/tasks/history?scope=team")).as("in the assignee's history").isEqualTo(1);
+        assertThat(totalOf(bella, "/api/tasks/history?scope=personal")).isZero();
 
         MvcResult timeline = carl.send(get("/api/tasks/" + sharedId + "/history"));
         assertThat(status(timeline)).as("an outsider cannot read the timeline").isEqualTo(404);

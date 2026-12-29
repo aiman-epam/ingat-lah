@@ -153,7 +153,7 @@ class TaskControllerTest {
 
     @Test
     void history_returnsAPageInTheResponseUtilShape() throws Exception {
-        when(taskService.history(any(), eq(userId)))
+        when(taskService.history(any(), any(), eq(userId)))
                 .thenReturn(new PageResponse<>(List.of(taskResponse(TaskStatus.DONE)), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/tasks/history").cookie(accessToken))
@@ -166,12 +166,12 @@ class TaskControllerTest {
 
     @Test
     void history_asksForTheFirstTwenty_andLeavesTheDefaultSortToTheService() throws Exception {
-        when(taskService.history(any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+        when(taskService.history(any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/tasks/history").cookie(accessToken)).andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(taskService).history(pageable.capture(), eq(userId));
+        verify(taskService).history(eq(HistoryScope.ALL), pageable.capture(), eq(userId));
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
         assertThat(pageable.getValue().getSort().isUnsorted()).isTrue();
@@ -179,22 +179,33 @@ class TaskControllerTest {
 
     @Test
     void history_passesPageAndSortToTheService_andCapsTheSizeAt100() throws Exception {
-        when(taskService.history(any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 1, 100, 0, 0));
+        when(taskService.history(any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 1, 100, 0, 0));
 
         mockMvc.perform(get("/api/tasks/history").cookie(accessToken)
                         .param("page", "1").param("size", "100000").param("sort", "completedAt,asc"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(taskService).history(pageable.capture(), eq(userId));
+        verify(taskService).history(eq(HistoryScope.ALL), pageable.capture(), eq(userId));
         assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
         assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
         assertThat(pageable.getValue().getSort()).containsExactly(Sort.Order.asc("completedAt"));
     }
 
     @Test
+    void history_passesTheScope_andRejectsAnUnknownOne() throws Exception {
+        when(taskService.history(any(), any(), eq(userId))).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/tasks/history").cookie(accessToken).param("scope", "team")).andExpect(status().isOk());
+        verify(taskService).history(eq(HistoryScope.TEAM), any(), eq(userId));
+
+        mockMvc.perform(get("/api/tasks/history").cookie(accessToken).param("scope", "everything"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void history_withASortFieldThatIsNotAllowed_returns400() throws Exception {
-        when(taskService.history(any(), eq(userId)))
+        when(taskService.history(any(), any(), eq(userId)))
                 .thenThrow(new BadRequestException(
                         "Cannot sort by 'password'. Allowed: [completedAt, createdAt, dueDate, priority, status, title]"));
 

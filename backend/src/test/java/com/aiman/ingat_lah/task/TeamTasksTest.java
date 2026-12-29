@@ -76,8 +76,8 @@ class TeamTasksTest {
 
         assertThat(taskService.get(id, member.getId()).title()).isEqualTo("Shared");
         assertThatThrownBy(() -> taskService.get(id, outsider.getId())).isInstanceOf(ResourceNotFoundException.class);
-        assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactly("Shared");
-        assertThat(taskService.search(null, null, null, FIRST_100, outsider.getId()).content()).isEmpty();
+        assertThat(titles(taskService.search(null, null, teamId, FIRST_100, member.getId()))).containsExactly("Shared");
+        assertThat(taskService.search(null, null, teamId, FIRST_100, outsider.getId()).content()).isEmpty();
     }
 
     @Test
@@ -91,9 +91,11 @@ class TeamTasksTest {
     @Test
     void search_showsPersonalAndTeamTasks_andTheTeamFilterNarrowsIt() {
         taskService.create(personal("Mine"), member.getId());
-        taskService.create(teamTask("Shared"), leader.getId());
+        UUID sharedId = taskService.create(teamTask("Shared"), leader.getId()).id();
         UUID otherTeam = teamService.create(new CreateTeamRequest("Other"), outsider.getId()).id();
         taskService.create(new CreateTaskRequest("Not for me", null, null, null, otherTeam), outsider.getId());
+
+        taskService.assign(sharedId, member.getId(), leader.getId());
 
         assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactlyInAnyOrder("Mine", "Shared");
         assertThat(titles(taskService.search(null, null, teamId, FIRST_100, member.getId()))).containsExactly("Shared");
@@ -168,13 +170,49 @@ class TeamTasksTest {
     }
 
     @Test
-    void history_listsOnlyPersonalTasks() {
-        UUID personal = taskService.create(personal("Mine"), member.getId()).id();
-        UUID shared = taskService.create(teamTask("Shared"), member.getId()).id();
-        taskService.complete(personal, member.getId());
-        taskService.complete(shared, member.getId());
+    void list_withoutTeamId_hidesTeamTasksOfOthersAndOfNobody_butTheBoardShowsThem() {
+        UUID byLeader = taskService.create(teamTask("Leader's"), leader.getId()).id();
+        User ghost = user("Ghost");
+        inviteService.join(inviteService.create(teamId, leader.getId()).token(), ghost.getId());
+        taskService.create(teamTask("Nobody's"), ghost.getId());
+        teamService.leave(teamId, ghost.getId());
+        taskService.create(teamTask("Mine"), member.getId());
 
-        assertThat(titles(taskService.history(FIRST_100, member.getId()))).containsExactly("Mine");
+        assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactly("Mine");
+        assertThat(titles(taskService.search(null, null, teamId, FIRST_100, member.getId())))
+                .containsExactlyInAnyOrder("Leader's", "Nobody's", "Mine");
+        assertThat(taskService.get(byLeader, member.getId()).title()).isEqualTo("Leader's");
+    }
+
+    @Test
+    void history_andItsScope_showMyFinishedTasksOnly() {
+        UUID personal = taskService.create(personal("Mine"), member.getId()).id();
+        UUID mineInTeam = taskService.create(teamTask("Team mine"), member.getId()).id();
+        UUID others = taskService.create(teamTask("Team theirs"), leader.getId()).id();
+        taskService.complete(personal, member.getId());
+        taskService.complete(mineInTeam, member.getId());
+        taskService.complete(others, leader.getId());
+
+        assertThat(titles(taskService.history(HistoryScope.ALL, FIRST_100, member.getId())))
+                .containsExactlyInAnyOrder("Mine", "Team mine");
+        assertThat(titles(taskService.history(HistoryScope.PERSONAL, FIRST_100, member.getId()))).containsExactly("Mine");
+        assertThat(titles(taskService.history(HistoryScope.TEAM, FIRST_100, member.getId()))).containsExactly("Team mine");
+    }
+
+    @Test
+    void history_dropsTeamTasksOfAUserWhoLeft() {
+        UUID mineInTeam = taskService.create(teamTask("Team mine"), member.getId()).id();
+        taskService.complete(mineInTeam, member.getId());
+        teamService.leave(teamId, member.getId());
+
+        assertThat(taskService.history(HistoryScope.ALL, FIRST_100, member.getId()).content()).isEmpty();
+    }
+
+    @Test
+    void historyScope_parsesAnyCase_andRejectsUnknownValues() {
+        assertThat(HistoryScope.parse(null)).isEqualTo(HistoryScope.ALL);
+        assertThat(HistoryScope.parse("Team")).isEqualTo(HistoryScope.TEAM);
+        assertThatThrownBy(() -> HistoryScope.parse("mine")).isInstanceOf(BadRequestException.class);
     }
 
     @Test

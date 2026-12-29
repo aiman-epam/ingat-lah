@@ -14,17 +14,19 @@ public interface TaskService {
     TaskResponse create(CreateTaskRequest request, UUID userId);
 
     /**
-     * The tasks the user can see (their personal tasks and the tasks of their teams), filtered, sorted and paged. A null
-     * filter means "any". A team the user does not belong to gives an empty page. Sorting is limited to the fields in
+     * Without a team: the user's personal tasks and the team tasks assigned to them. With {@code teamId}: every task of
+     * that team (the board). Filtered, sorted and paged. A null filter means "any". A team the user does not belong to
+     * gives an empty page. Sorting is limited to the fields in
      * {@link TaskSortPolicy}; anything else is a {@link com.aiman.ingat_lah.common.exception.BadRequestException}.
      */
     PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, UUID teamId, Pageable pageable, UUID userId);
 
     /**
-     * The user's finished personal tasks (status DONE), most recently finished first unless the client sorts. Same paging
-     * and sort rules as {@link #search}. A task that is reopened or deleted is not in it, and neither is a team task.
+     * The user's finished tasks (status DONE): personal ones and team tasks assigned to them now, narrowed by {@code scope}.
+     * Most recently finished first unless the client sorts. Same paging and sort rules as {@link #search}. A task that is
+     * reopened or deleted is not in it.
      */
-    PageResponse<TaskResponse> history(Pageable pageable, UUID userId);
+    PageResponse<TaskResponse> history(HistoryScope scope, Pageable pageable, UUID userId);
 
     TaskResponse get(UUID taskId, UUID userId);
 
