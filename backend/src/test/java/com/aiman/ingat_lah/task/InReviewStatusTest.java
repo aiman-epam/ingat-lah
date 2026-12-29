@@ -47,7 +47,7 @@ class InReviewStatusTest {
     void setUp() {
         leader = user("Leader");
         member = user("Member");
-        teamId = teamService.create(new CreateTeamRequest("Review"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Review", null), leader.getId()).id();
         inviteService.join(inviteService.create(teamId, leader.getId()).token(), member.getId());
     }
 

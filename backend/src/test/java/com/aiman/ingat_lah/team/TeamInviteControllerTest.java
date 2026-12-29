@@ -88,7 +88,7 @@ class TeamInviteControllerTest {
     @Test
     void join_returnsTheTeam() throws Exception {
         when(inviteService.join("raw-token", userId))
-                .thenReturn(new TeamResponse(teamId, "Kancil", TeamRole.MEMBER, Instant.parse("2026-12-15T08:00:00Z")));
+                .thenReturn(new TeamResponse(teamId, "Kancil", null, TeamRole.MEMBER, Instant.parse("2026-12-15T08:00:00Z")));
 
         mockMvc.perform(post("/api/teams/join").cookie(accessToken).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"token\": \"raw-token\"}"))

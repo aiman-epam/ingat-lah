@@ -58,9 +58,10 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `PUT /api/tasks/{id}/assignee` | yes | 200 | the task. The body is `{assigneeId}`: a team member, else 400. A personal task: its owner |
 | `DELETE /api/tasks/{id}` | yes | 200 | none. A team task: owner or team leader only, other members get 403 |
 | `GET /api/tasks/history` | yes | 200 | a page of your finished tasks: personal ones and team tasks assigned to you now. `?scope=all` (default), `personal` or `team`; any other value is a 400 |
-| `POST /api/teams` | yes | 201 | the team. You become its leader |
+| `POST /api/teams` | yes | 201 | the team. You become its leader. `description` is optional (up to 500 characters, blank is none) |
+| `PATCH /api/teams/{id}` | yes | 200 | the team, with the new `description` (up to 500 characters). Leader only: a member gets 403, a non-member 404. Blank or missing clears it |
 | `GET /api/teams` | yes | 200 | a page of your teams, by name. `sort` is a 400 |
-| `GET /api/teams/{id}` | yes | 200 | the team, with your role. A non-member gets 404 |
+| `GET /api/teams/{id}` | yes | 200 | the team, with your role and its `description` (null when none). A non-member gets 404 |
 | `GET /api/teams/{id}/members` | yes | 200 | a page of members, in the order they joined |
 | `DELETE /api/teams/{id}/members/me` | yes | 200 | none. The leader gets 409 |
 | `DELETE /api/teams/{id}/members/{userId}` | yes | 200 | none. Leader only, other members get 403 |

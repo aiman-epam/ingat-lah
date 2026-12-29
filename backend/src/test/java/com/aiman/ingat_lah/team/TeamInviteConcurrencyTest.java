@@ -60,7 +60,7 @@ class TeamInviteConcurrencyTest {
     void aJoinThatStartsWhileTheLinkIsBeingRevoked_waitsAndThenFindsItGone() throws Exception {
         User leader = user("Leader");
         User joiner = user("Joiner");
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), leader.getId()).id();
         String token = inviteService.create(teamId, leader.getId()).token();
 
         CountDownLatch revoked = new CountDownLatch(1);

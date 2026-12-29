@@ -57,7 +57,7 @@ class TeamInviteServiceDatabaseTest {
     void setUp() {
         leader = user("Leader");
         joiner = user("Joiner");
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), leader.getId()).id();
     }
 
     @Test

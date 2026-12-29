@@ -41,11 +41,30 @@ public class TeamServiceImpl implements TeamService {
 
         Team team = new Team();
         team.setName(request.name().trim());
+        team.setDescription(cleaned(request.description()));
         teamRepository.save(team);
         TeamMember leader = memberRepository.saveAndFlush(TeamMember.of(team, creator, TeamRole.LEADER));
 
         log.info("User {} created team {}", userId, team.getId());
         return teamMapper.toResponse(leader);
+    }
+
+    @Override
+    @Transactional
+    public TeamResponse updateDescription(UUID teamId, UpdateTeamRequest request, UUID userId) {
+        TeamMember leader = access.leaderForUpdate(teamId, userId);
+        leader.getTeam().setDescription(cleaned(request.description()));
+
+        log.info("User {} changed the description of team {}", userId, teamId);
+        return teamMapper.toResponse(leader);
+    }
+
+    /** Blank is the same as none, so the column holds NULL or text with something in it. */
+    private static String cleaned(String description) {
+        if (description == null || description.isBlank()) {
+            return null;
+        }
+        return description.trim();
     }
 
     @Override

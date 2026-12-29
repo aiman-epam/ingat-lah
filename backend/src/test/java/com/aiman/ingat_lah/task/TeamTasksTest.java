@@ -56,7 +56,7 @@ class TeamTasksTest {
         leader = user("Leader");
         member = user("Member");
         outsider = user("Outsider");
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), leader.getId()).id();
         inviteService.join(inviteService.create(teamId, leader.getId()).token(), member.getId());
     }
 
@@ -92,7 +92,7 @@ class TeamTasksTest {
     void search_showsPersonalTasksOnly_andTheTeamFilterShowsTheBoard() {
         taskService.create(personal("Mine"), member.getId());
         UUID sharedId = taskService.create(teamTask("Shared"), leader.getId()).id();
-        UUID otherTeam = teamService.create(new CreateTeamRequest("Other"), outsider.getId()).id();
+        UUID otherTeam = teamService.create(new CreateTeamRequest("Other", null), outsider.getId()).id();
         taskService.create(new CreateTaskRequest("Not for me", null, null, null, otherTeam), outsider.getId());
 
         taskService.assign(sharedId, member.getId(), leader.getId());

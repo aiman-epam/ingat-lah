@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -65,6 +66,17 @@ public class TeamController {
             @AuthenticationPrincipal AuthUser currentUser
     ) {
         return ResponseEntity.ok(ResponseUtil.success(teamService.get(id, currentUser.id())));
+    }
+
+    @Operation(summary = "Change the description of a team", description = "Leader only (403 for other members, 404 for someone who is not a member). A blank or missing description clears it.")
+    @ApiData(TeamResponse.class)
+    @PatchMapping("/{id}")
+    public ResponseEntity<ResponseUtil> updateDescription(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateTeamRequest request,
+            @AuthenticationPrincipal AuthUser currentUser
+    ) {
+        return ResponseEntity.ok(ResponseUtil.success(teamService.updateDescription(id, request, currentUser.id())));
     }
 
     @Operation(summary = "List the members of a team", description = "In the order they joined." + FIXED_ORDER)
