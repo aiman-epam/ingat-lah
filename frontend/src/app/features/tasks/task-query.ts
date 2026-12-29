@@ -86,17 +86,27 @@ const HISTORY_SORT_FIELDS = SORT_FIELDS.filter((f) => f !== 'status');
 /** The default: last finished first. It is not written to the URL. */
 export const HISTORY_DEFAULT_SORT = 'completedAt,desc';
 
+export const HISTORY_SCOPES = ['all', 'personal', 'team'] as const;
+export type HistoryScope = (typeof HISTORY_SCOPES)[number];
+
 export interface HistoryQuery {
   /** `field,direction`, always valid. */
   sort: string;
   /** Starts at 0. */
   page: number;
+  /** Which finished tasks: `all` is the default. */
+  scope: HistoryScope;
 }
 
-export function parseHistoryQuery(raw: { sort?: string; page?: string }): HistoryQuery {
+export function parseHistoryQuery(raw: {
+  sort?: string;
+  page?: string;
+  scope?: string;
+}): HistoryQuery {
   return {
     sort: validSort(raw.sort, HISTORY_SORT_FIELDS) ? raw.sort : HISTORY_DEFAULT_SORT,
     page: parsePage(raw.page),
+    scope: HISTORY_SCOPES.find((s) => s === raw.scope) ?? 'all',
   };
 }
 
@@ -104,12 +114,13 @@ export function toHistoryUrlParams(query: HistoryQuery): Record<string, string |
   return {
     sort: query.sort === HISTORY_DEFAULT_SORT ? null : query.sort,
     page: query.page > 0 ? String(query.page) : null,
+    scope: query.scope === 'all' ? null : query.scope,
   };
 }
 
 /** The request to `GET /api/tasks/history`. */
 export function toHistoryApiParams(query: HistoryQuery): Record<string, string | number> {
-  return { sort: query.sort, page: query.page, size: PAGE_SIZE };
+  return { sort: query.sort, page: query.page, size: PAGE_SIZE, scope: query.scope };
 }
 
 function validSort(sort: string | undefined, fields: readonly SortField[]): sort is string {
