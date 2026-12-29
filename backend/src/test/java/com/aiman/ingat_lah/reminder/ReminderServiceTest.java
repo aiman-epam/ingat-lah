@@ -292,7 +292,7 @@ class ReminderServiceTest {
 
     @Test
     void aTeamTaskOfADeletedTeam_isNotReminded() {
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), assignee.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), assignee.getId()).id();
         Task task = task(TODAY, TaskStatus.TODO, assignee);
         jdbc.update("update tasks set team_id = ? where id = ?", teamId, task.getId());
         jdbc.update("update teams set deleted_at = now() where id = ?", teamId);

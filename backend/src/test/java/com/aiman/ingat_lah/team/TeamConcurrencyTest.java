@@ -62,7 +62,7 @@ class TeamConcurrencyTest {
     void aLeaderWhoJustHandedOver_cannotDeleteTheTeamWithTheOldRole() throws Exception {
         User leader = user("Leader");
         User member = user("Member");
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), leader.getId()).id();
         transactionTemplate.executeWithoutResult(status -> memberRepository.save(
                 TeamMember.of(teamRepository.findById(teamId).orElseThrow(), member, TeamRole.MEMBER)));
 

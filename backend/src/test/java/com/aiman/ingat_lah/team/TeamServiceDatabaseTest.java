@@ -45,7 +45,7 @@ class TeamServiceDatabaseTest {
     void setUp() {
         leader = user("Leader");
         member = user("Member");
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), leader.getId()).id();
         memberRepository.saveAndFlush(TeamMember.of(entityManager.find(Team.class, teamId), member, TeamRole.MEMBER));
         entityManager.clear();
     }
@@ -96,7 +96,7 @@ class TeamServiceDatabaseTest {
     void create_keepsADescription_andTreatsABlankOneAsNone() {
         UUID withText = teamService.create(new CreateTeamRequest("A", "  We ship things  "), leader.getId()).id();
         UUID blank = teamService.create(new CreateTeamRequest("B", "   "), leader.getId()).id();
-        UUID none = teamService.create(new CreateTeamRequest("C"), leader.getId()).id();
+        UUID none = teamService.create(new CreateTeamRequest("C", null), leader.getId()).id();
         entityManager.flush();
         entityManager.clear();
 

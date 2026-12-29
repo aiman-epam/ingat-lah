@@ -75,7 +75,7 @@ class TeamServiceImplTest {
         when(userRepository.findById(leaderUser.getId())).thenReturn(Optional.of(leaderUser));
         when(memberRepository.saveAndFlush(any(TeamMember.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        TeamResponse response = teamService.create(new CreateTeamRequest("  Project Kancil  "), leaderUser.getId());
+        TeamResponse response = teamService.create(new CreateTeamRequest("  Project Kancil  ", null), leaderUser.getId());
 
         assertThat(response.name()).isEqualTo("Project Kancil");
         assertThat(response.role()).isEqualTo(TeamRole.LEADER);

@@ -62,7 +62,7 @@ class TeamTaskConcurrencyTest {
     void setUp() {
         leader = user("Leader");
         member = user("Member");
-        teamId = teamService.create(new CreateTeamRequest("Kancil"), leader.getId()).id();
+        teamId = teamService.create(new CreateTeamRequest("Kancil", null), leader.getId()).id();
         inviteService.join(inviteService.create(teamId, leader.getId()).token(), member.getId());
     }
 
