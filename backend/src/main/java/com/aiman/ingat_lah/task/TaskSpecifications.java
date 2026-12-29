@@ -71,6 +71,11 @@ final class TaskSpecifications {
                 builder.equal(root.get("assignee").get("id"), userId));
     }
 
+    /** Tasks that are not finished. The task list is for work still to do. */
+    static Specification<Task> notDone() {
+        return (root, query, builder) -> builder.notEqual(root.get("status"), TaskStatus.DONE);
+    }
+
     /** A null status means "no filter". */
     static Specification<Task> hasStatus(TaskStatus status) {
         if (status == null) {

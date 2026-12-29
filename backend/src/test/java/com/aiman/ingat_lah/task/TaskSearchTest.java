@@ -73,8 +73,8 @@ class TaskSearchTest {
 
         PageResponse<TaskResponse> page = search(null, null, PageRequest.of(0, 20));
 
-        assertThat(titles(page)).containsExactlyInAnyOrder("mine 1", "mine 2");
-        assertThat(page.totalElements()).isEqualTo(2);
+        assertThat(titles(page)).as("a done task is in the history, not here").containsExactly("mine 1");
+        assertThat(page.totalElements()).isEqualTo(1);
     }
 
     @Test
@@ -87,10 +87,12 @@ class TaskSearchTest {
         assertThat(titles(search(TaskStatus.TODO, null, PageRequest.of(0, 20))))
                 .containsExactlyInAnyOrder("todo low", "todo high");
         assertThat(titles(search(null, TaskPriority.HIGH, PageRequest.of(0, 20))))
-                .containsExactlyInAnyOrder("todo high", "done high");
+                .containsExactly("todo high");
         assertThat(titles(search(TaskStatus.TODO, TaskPriority.HIGH, PageRequest.of(0, 20))))
                 .containsExactly("todo high");
         assertThat(search(TaskStatus.DONE, TaskPriority.LOW, PageRequest.of(0, 20)).content()).isEmpty();
+        assertThat(search(TaskStatus.DONE, null, PageRequest.of(0, 20)).content())
+                .as("DONE gives an empty page, not a 400").isEmpty();
     }
 
     @Test
@@ -160,12 +162,11 @@ class TaskSearchTest {
 
     @Test
     void sortByStatus_usesTheWorkflowOrder() {
-        task(me, "done", TaskStatus.DONE, TaskPriority.LOW, null);
         task(me, "todo", TaskStatus.TODO, TaskPriority.LOW, null);
         task(me, "progress", TaskStatus.IN_PROGRESS, TaskPriority.LOW, null);
 
-        assertThat(titles(search(null, null, sorted("status", Sort.Direction.ASC)))).containsExactly("todo", "progress", "done");
-        assertThat(titles(search(null, null, sorted("status", Sort.Direction.DESC)))).containsExactly("done", "progress", "todo");
+        assertThat(titles(search(null, null, sorted("status", Sort.Direction.ASC)))).containsExactly("todo", "progress");
+        assertThat(titles(search(null, null, sorted("status", Sort.Direction.DESC)))).containsExactly("progress", "todo");
     }
 
     @Test

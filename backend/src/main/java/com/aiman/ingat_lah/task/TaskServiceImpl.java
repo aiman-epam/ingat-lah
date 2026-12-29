@@ -72,7 +72,9 @@ public class TaskServiceImpl implements TaskService {
             TaskStatus status, TaskPriority priority, UUID teamId, Pageable pageable, UUID userId
     ) {
         Specification<Task> specification = TaskSpecifications.visibleTo(userId)
-                .and(teamId == null ? TaskSpecifications.myWork(userId) : TaskSpecifications.inTeam(teamId))
+                .and(teamId == null
+                        ? TaskSpecifications.isPersonal().and(TaskSpecifications.notDone())
+                        : TaskSpecifications.inTeam(teamId))
                 .and(TaskSpecifications.hasStatus(status))
                 .and(TaskSpecifications.hasPriority(priority));
 

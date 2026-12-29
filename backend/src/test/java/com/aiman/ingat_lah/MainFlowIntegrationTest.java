@@ -277,7 +277,7 @@ class MainFlowIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(json("assigneeId", bellaId)));
         assertThat(status(assigned)).isEqualTo(200);
         assertThat(read(assigned, "$.data.assignee.id")).isEqualTo(bellaId);
-        assertThat(totalOf(bella, "/api/tasks")).as("assigned to Bella, so now in her list").isEqualTo(1);
+        assertThat(totalOf(bella, "/api/tasks")).as("a team task is on the board only, even when assigned to her").isZero();
         assertThat(statusOf(ali, put("/api/tasks/" + sharedId + "/assignee")
                 .contentType(MediaType.APPLICATION_JSON).content(json("assigneeId", carlId)))).as("only a member can be assigned").isEqualTo(400);
 

@@ -48,7 +48,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `POST /api/auth/refresh` | no (needs the refresh cookie) | 200 | `{user, expiresIn}` |
 | `POST /api/auth/logout` | no | 200 | none |
 | `GET /api/users/me` | yes | 200 | the user |
-| `GET /api/tasks` | yes | 200 | a page of tasks: your personal tasks and the team tasks assigned to you. `?teamId=` shows one team's board: every task of that team |
+| `GET /api/tasks` | yes | 200 | a page of your personal tasks that are not done (`status=DONE` gives an empty page). `?teamId=` shows one team's board: every task of that team, done ones too |
 | `POST /api/tasks` | yes | 201 | the task. An optional `teamId` puts it on a team board (you must be a member) |
 | `GET /api/tasks/{id}` | yes | 200 | the task |
 | `PUT /api/tasks/{id}` | yes | 200 | the task. The body needs the `version` from the last response |

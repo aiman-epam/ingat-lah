@@ -89,7 +89,7 @@ class TeamTasksTest {
     }
 
     @Test
-    void search_showsPersonalAndTeamTasks_andTheTeamFilterNarrowsIt() {
+    void search_showsPersonalTasksOnly_andTheTeamFilterShowsTheBoard() {
         taskService.create(personal("Mine"), member.getId());
         UUID sharedId = taskService.create(teamTask("Shared"), leader.getId()).id();
         UUID otherTeam = teamService.create(new CreateTeamRequest("Other"), outsider.getId()).id();
@@ -97,7 +97,7 @@ class TeamTasksTest {
 
         taskService.assign(sharedId, member.getId(), leader.getId());
 
-        assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactlyInAnyOrder("Mine", "Shared");
+        assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactly("Mine");
         assertThat(titles(taskService.search(null, null, teamId, FIRST_100, member.getId()))).containsExactly("Shared");
         assertThat(taskService.search(null, null, otherTeam, FIRST_100, member.getId()).content())
                 .as("a team that is not mine").isEmpty();
@@ -170,6 +170,23 @@ class TeamTasksTest {
     }
 
     @Test
+    void list_withoutTeamId_hidesDoneTasks_butTheBoardAndTheHistoryKeepThem() {
+        UUID doneId = taskService.create(personal("Done one"), member.getId()).id();
+        taskService.create(personal("Open one"), member.getId());
+        UUID teamDone = taskService.create(teamTask("Team done"), member.getId()).id();
+        taskService.complete(doneId, member.getId());
+        taskService.complete(teamDone, member.getId());
+
+        assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactly("Open one");
+        assertThat(taskService.search(TaskStatus.DONE, null, null, FIRST_100, member.getId()).content())
+                .as("a status=DONE filter gives an empty page, not a 400").isEmpty();
+        assertThat(titles(taskService.search(TaskStatus.DONE, null, teamId, FIRST_100, member.getId())))
+                .as("the board still shows done tasks").containsExactly("Team done");
+        assertThat(titles(taskService.history(HistoryScope.ALL, FIRST_100, member.getId())))
+                .containsExactlyInAnyOrder("Done one", "Team done");
+    }
+
+    @Test
     void list_withoutTeamId_hidesTeamTasksOfOthersAndOfNobody_butTheBoardShowsThem() {
         UUID byLeader = taskService.create(teamTask("Leader's"), leader.getId()).id();
         User ghost = user("Ghost");
@@ -178,7 +195,8 @@ class TeamTasksTest {
         teamService.leave(teamId, ghost.getId());
         taskService.create(teamTask("Mine"), member.getId());
 
-        assertThat(titles(taskService.search(null, null, null, FIRST_100, member.getId()))).containsExactly("Mine");
+        assertThat(taskService.search(null, null, null, FIRST_100, member.getId()).content())
+                .as("no team task is in the list, not even one assigned to me").isEmpty();
         assertThat(titles(taskService.search(null, null, teamId, FIRST_100, member.getId())))
                 .containsExactlyInAnyOrder("Leader's", "Nobody's", "Mine");
         assertThat(taskService.get(byLeader, member.getId()).title()).isEqualTo("Leader's");
