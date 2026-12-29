@@ -48,7 +48,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `POST /api/auth/refresh` | no (needs the refresh cookie) | 200 | `{user, expiresIn}` |
 | `POST /api/auth/logout` | no | 200 | none |
 | `GET /api/users/me` | yes | 200 | the user |
-| `GET /api/tasks` | yes | 200 | a page of tasks: your personal tasks and the tasks of your teams. `?teamId=` shows one team's board |
+| `GET /api/tasks` | yes | 200 | a page of tasks: your personal tasks and the team tasks assigned to you. `?teamId=` shows one team's board: every task of that team |
 | `POST /api/tasks` | yes | 201 | the task. An optional `teamId` puts it on a team board (you must be a member) |
 | `GET /api/tasks/{id}` | yes | 200 | the task |
 | `PUT /api/tasks/{id}` | yes | 200 | the task. The body needs the `version` from the last response |
@@ -57,7 +57,7 @@ You never handle the two tokens yourself. The browser stores them and sends them
 | `GET /api/tasks/{id}/history` | yes | 200 | the timeline of a team task: `{entries, durations}`. A personal task is 404 |
 | `PUT /api/tasks/{id}/assignee` | yes | 200 | the task. The body is `{assigneeId}`: a team member, else 400. A personal task: its owner |
 | `DELETE /api/tasks/{id}` | yes | 200 | none. A team task: owner or team leader only, other members get 403 |
-| `GET /api/tasks/history` | yes | 200 | a page of your finished personal tasks (team tasks are not in it) |
+| `GET /api/tasks/history` | yes | 200 | a page of your finished tasks: personal ones and team tasks assigned to you now. `?scope=all` (default), `personal` or `team`; any other value is a 400 |
 | `POST /api/teams` | yes | 201 | the team. You become its leader |
 | `GET /api/teams` | yes | 200 | a page of your teams, by name. `sort` is a 400 |
 | `GET /api/teams/{id}` | yes | 200 | the team, with your role. A non-member gets 404 |
@@ -78,7 +78,7 @@ Fields, limits and examples are in Swagger UI.
 
 - `page` starts at 0, and `size` defaults to 20. A larger `size` is capped to 100.
 - `sort=field,asc` or `sort=field,desc`, repeated for more than one field. The allowed fields are `completedAt`, `createdAt`, `dueDate`, `priority`, `status` and `title`. Any other field is a 400. Priority and status sort in their natural order (status: `TODO`, `IN_PROGRESS`, `IN_REVIEW`, `DONE`) (a descending priority puts HIGH first), and tasks without a due date or completion time come last in both directions.
-- The list also takes `status`, `priority` and `teamId` to filter. The history does not: it is always the finished tasks.
+- The list also takes `status`, `priority` and `teamId` to filter. The history does not: it is always the finished tasks, and takes `scope` instead.
 - The list is newest first, and the history is the last finished first.
 
 A page comes back as `{content, page, size, totalElements, totalPages}`.

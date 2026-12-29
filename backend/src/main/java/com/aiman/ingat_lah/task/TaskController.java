@@ -41,7 +41,7 @@ public class TaskController {
      * Examples: {@code ?status=TODO&priority=HIGH&page=0&size=20&sort=dueDate,asc}. Pages count from 0, the default
      * is 20 tasks (newest first, decided in {@code TaskSortPolicy}), and a larger {@code size} is capped (see {@code spring.data.web.pageable}).
      */
-    @Operation(summary = "List my tasks", description = "My personal tasks and the tasks of my teams. Filter by status, priority and team (`teamId`, a team that is not mine gives an empty page), sort, and page. Newest first unless `sort` says otherwise.")
+    @Operation(summary = "List my tasks", description = "My personal tasks and the team tasks assigned to me. With `teamId`, every task of that team (the board; a team that is not mine gives an empty page). Filter by status, priority and team, sort, and page. Newest first unless `sort` says otherwise.")
     @ApiData(value = TaskResponse.class, page = true)
     @GetMapping
     public ResponseEntity<ResponseUtil> search(
@@ -59,14 +59,15 @@ public class TaskController {
      * The finished tasks, most recently finished first. Paging and {@code sort} work as on the list, for example
      * {@code ?sort=title,asc&page=0&size=20}. A literal path, so it is never read as a task id.
      */
-    @Operation(summary = "List my finished tasks", description = "My personal tasks with status DONE, last finished first. Team tasks are followed on the team board. Same paging and sorting as the list.")
+    @Operation(summary = "List my finished tasks", description = "My finished tasks (DONE): personal ones and team tasks assigned to me now. `scope` is `all` (default), `personal` or `team`, anything else is a 400. Last finished first. Same paging and sorting as the list.")
     @ApiData(value = TaskResponse.class, page = true)
     @GetMapping("/history")
     public ResponseEntity<ResponseUtil> history(
+            @RequestParam(required = false, defaultValue = "all") String scope,
             @ParameterObject @PageableDefault(size = DEFAULT_PAGE_SIZE) Pageable pageable,
             @AuthenticationPrincipal AuthUser currentUser
     ) {
-        return ResponseEntity.ok(ResponseUtil.success(taskService.history(pageable, currentUser.id())));
+        return ResponseEntity.ok(ResponseUtil.success(taskService.history(HistoryScope.parse(scope), pageable, currentUser.id())));
     }
 
     @Operation(summary = "Create a task", description = "The owner is you. The status starts as TODO, and the assignee is you.")

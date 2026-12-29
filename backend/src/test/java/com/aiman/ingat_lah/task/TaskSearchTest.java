@@ -377,7 +377,7 @@ class TaskSearchTest {
     }
 
     private PageResponse<TaskResponse> history(Pageable pageable) {
-        return taskService.history(pageable, me.getId());
+        return taskService.history(HistoryScope.ALL, pageable, me.getId());
     }
 
     private PageResponse<TaskResponse> search(TaskStatus status, TaskPriority priority, Pageable pageable) {

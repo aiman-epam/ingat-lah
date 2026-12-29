@@ -51,9 +51,24 @@ final class TaskSpecifications {
         return (root, query, builder) -> builder.equal(root.get("teamId"), teamId);
     }
 
-    /** Personal tasks only. The finished-task list uses it, because team tasks are followed on the board. */
+    /** Personal tasks only. */
     static Specification<Task> isPersonal() {
         return (root, query, builder) -> builder.isNull(root.get("teamId"));
+    }
+
+    /** Team tasks only. */
+    static Specification<Task> isTeamTask() {
+        return (root, query, builder) -> builder.isNotNull(root.get("teamId"));
+    }
+
+    /**
+     * "My work": a personal task, or a team task whose current assignee is the user. Always combine it with
+     * {@link #visibleTo}, which decides what the user may see at all (a member who left sees nothing of the team).
+     */
+    static Specification<Task> myWork(UUID userId) {
+        return (root, query, builder) -> builder.or(
+                builder.isNull(root.get("teamId")),
+                builder.equal(root.get("assignee").get("id"), userId));
     }
 
     /** A null status means "no filter". */

@@ -1863,6 +1863,21 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Checked by** breaking each rule once. Skipping the verified check at login fails `login_withTheRightPasswordButAnUnverifiedEmail_isForbidden_andIssuesNothing` and `anUnverifiedAccount_cannotLogIn_with403ForTheRightPassword_and401ForAWrongOne`. Not deleting a used link fails `aLink_worksOnce`. Leaving a waiting registration alone fails `registeringAgainBeforeVerifying_lastRegistrationWins_andTheFirstLinkDies`. Removing the cooldown fails `resend_isTheSameForAnyEmail_waitsForTheCooldown_andReplacesTheOldLink`. Ignoring `expires_at` fails `anExpiredLink_anUnknownLink_andAUsedLink_giveTheSame404`. Not checking the password on verify fails `whenAStrangerRegistersSecond_theOwnerCannotVerifyWithTheirOwnPassword_andRegisteringAgainFixesIt` and `aWrongPassword_isTheSame404_andDoesNotUseUpTheLink`. Removing the limit on wrong passwords fails `wrongPasswordsOnALink_areLimitedPerAccount_likeLoginGuesses`. Removing the mail cap fails `atFiveMailsAnHour_aSignUpChangesNothing_notThePassword_notTheLink_andSendsNothing` and `resendIsCappedToo_evenAfterTheGap`. Replacing the password before the cap is checked fails the same first test. A replacement that respected the cooldown failed `registeringAgainBeforeVerifying_lastRegistrationWins_andTheFirstLinkDies`, and not giving the attempts back before the 403 fails `login_withTheRightPasswordButAnUnverifiedEmail_givesTheAttemptsBack`. The timing is not measured by a test (a timing test is flaky): `register_withAVerifiedEmail_changesNothing_sendsNothing_andStillHashesThePassword` checks that the BCrypt run is on every path, and the tests use a mail sender that records. The migration test (`EmailVerificationMigrationTest`) applies V15 on a database with users.
 
+## The task list and history show only my work (BE 4.1, #128)
+
+**What:** `GET /api/tasks` without `teamId` returns the user's personal tasks and the team tasks assigned to them. With `teamId` it is still the whole team (the board). `GET /api/tasks/history` returns finished tasks that are personal or assigned to the user, and takes `scope=all|personal|team` (any case, anything else is a 400). One new specification, `TaskSpecifications.myWork`, is combined with `visibleTo` by `and`. `visibleTo` and `findAccessibleTask` are unchanged, so a single task is still visible to every member.
+
+| Decision | Reason |
+|---|---|
+| `myWork` narrows `visibleTo` and does not replace it | A member who left a team, or a deleted team, stays hidden through the one visibility rule |
+| "Mine" means the current assignee | The `assignee_id` column already exists, and it needs no migration |
+| `scope` is a string parsed by `HistoryScope.parse` | The API uses lower case (`team`), and Spring's enum binding is case-sensitive |
+| No index added | Measured on 150,000 tasks (50,000 personal, 100,000 team, a user in 20 teams, 272 matching rows): the list is a parallel sequential scan, 10.8 ms for the first page, close to the 13.5 ms of "Team tasks and the board list". `idx_tasks_assignee_id` already exists, and the planner does not need it at this size |
+
+**Tested by:** `TeamTasksTest` (list without and with `teamId`, history scopes, a user who left, `HistoryScope.parse`), `TaskControllerTest` (the `scope` parameter and a 400) and `MainFlowIntegrationTest`. I changed `myWork` to match every task: two `TeamTasksTest` tests failed. Not covered: a frontend change (FE 6.1, #129).
+
+**Known limit:** a task finished by one member and then reassigned moves to the new assignee's history. The history keeps no record of who finished it. A task whose assignee left has no assignee, so it is in nobody's list until it is assigned.
+
 ## Working agreements (2026-12-15)
 
 Decisions made in conversation that no slice entry covers. The order of work is in `STATUS.md` ("Next step").
