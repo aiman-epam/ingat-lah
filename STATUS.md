@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-29 (`main` at `04568bf`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
+Last updated: 2026-12-29 (`main` at `b8007c9`). Updated at the end of each slice, before its PR (see the `git-workflow` skill).
 Details live in the linked issues and in `docs/decisions.md`. This file only says where things stand.
 
 ## Current state
@@ -48,10 +48,10 @@ GitHub's dependency graph holds the full resolved Maven tree.
 
 **Skills** (`.claude/skills/`): `git-workflow`, `finish-slice` (with `review-report.md`, the format of the review comment on a PR), `db-migration` and `github-issues` (the issue standard). For the frontend: `api-contract` (ours: the envelope, cookies, CSRF, refresh and error rules), `angular-developer` (from the Angular team, `angular/skills`) and `frontend-design` (from `anthropics/skills`), installed with `npx skills add` and pinned in `skills-lock.json`. Where `angular-developer` differs from #42 and `api-contract`, the project wins: types stay in `core/api/api-types.ts`, no Bearer header, no `httpResource` (the API client unwraps), no route resolvers.
 
-**Open PRs:** FE 6.1 (#129) in #134 (Dependabot #122 aside). BE 4.1 (#128) is merged in #132. BE 8.0 (#115) is merged in #126. BE 2.7 (#63) is merged in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
+**Open PRs:** none (Dependabot #122 aside). FE 6.1 (#129) is merged in #134. BE 4.1 (#128) is merged in #132. BE 8.0 (#115) is merged in #126. BE 2.7 (#63) is merged in #120. BE 2.4 (#60) is merged in #114. BE 2.6 (#62) is merged in #118. FE 8.1 to FE 8.5 (#103 to #106, #109) are merged in #107, #108, #110, #111 and #112. The frontend teams screens (#50) are all built.
 
-**In progress:** nothing; #129 (FE 6.1) is waiting for review in #134. #128 (BE 4.1) is merged in #132, after a `/code-review` at low with no findings. BE 8.0 (#115) is merged in #126. BE 10.0 is merged in #125 and BE 2.7 in #120. #61 (BE 2.5) is parked until a slice deletes users.
-  **Next step (2026-12-29):** #129 FE 6.1 is built and in review (#134). #130 FE 8.6 is next after it. Three small slices come before CD, in this order: #128 BE 4.1 (DONE, #132) (the task list and history show only the user's own tasks), #129 FE 6.1 (built, in review in #134: finished team tasks in the history page, with filter chips) and #130 FE 8.6 (board cards: drag only, `<` and `>` buttons, icons at the top right, delete for the owner and the leader). The owner approved the order on 2026-12-29. Considered and not built: a Backlog column, and hiding old cards in the Done column (see #130). The owner dropped the UI review for now, and the epics #13, #42 and #50 are closed. After those three comes #18 (CD, last), which must set `APP_FRONTEND_URL` (the link in the verification email) and the mail settings (`MAIL_*`, `MAIL_FROM`), besides `TRUSTED_PROXIES`. #116 comes only if a second replica is run. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-up: a shared store before a second replica (#116, BE 9.0). Not built from BE 8.0: password reset, changing an email, and a purge of accounts that never verify (see ADR-0004).
+**In progress:** nothing. #129 (FE 6.1) is merged in #134. #128 (BE 4.1) is merged in #132, after a `/code-review` at low with no findings. BE 8.0 (#115) is merged in #126. BE 10.0 is merged in #125 and BE 2.7 in #120. #61 (BE 2.5) is parked until a slice deletes users.
+  **Next step (2026-12-29):** BE 4.2 (#135) is next. The owner changed the plan on 2026-12-29, after FE 6.1 was in review: the task page shows personal tasks that are not done, and team tasks live on the board only. The history keeps finished personal and team tasks. Rows on both pages get a pencil menu (actions) and an info icon (details), and a team row in the history has no action. A team gets a description, and the board gets a dashboard before it (a donut of the four statuses, the members, the description). The order is in "Remaining slices", lines 20 to 25. Considered and not built: a Backlog column, and hiding old cards in the Done column (see #130). The owner dropped the UI review for now, and the epics #13, #42 and #50 are closed. After those comes #18 (CD, last), which must set `APP_FRONTEND_URL` (the link in the verification email) and the mail settings (`MAIL_*`, `MAIL_FROM`), besides `TRUSTED_PROXIES`. #116 comes only if a second replica is run. The rate limit from #60 is limited in memory and per instance, and `TRUSTED_PROXIES` must be set for the real proxy in #18 (it is on that issue's checklist) (see `docs/decisions.md`, "Rate limiting for login and register"). Follow-up: a shared store before a second replica (#116, BE 9.0). Not built from BE 8.0: password reset, changing an email, and a purge of accounts that never verify (see ADR-0004).
   The owner's plan of 2026-12-23 (a whole-UI review and an "FE 9.0" issue before CD) was dropped on 2026-12-28.
   Some worktrees are not from a current slice (`git worktree list`, the `status-*` ones): ask the owner before removing them. The teams design is ADR-0003, and `docs/api.md` lists every endpoint for the frontend.
 
@@ -147,7 +147,7 @@ The full list of problems we hit, with causes and fixes, is in `docs/issues-face
 
 ## Remaining slices (in build order)
 
-The owner approved this order on 2026-12-15. The first open line is the next task. BE 2.1 (#13) is the tracker for 2.2 to 2.7, not a slice.
+The owner approved this order on 2026-12-15. Lines 20 to 25 were set by the owner on 2026-12-29. The first open line is the next task. BE 2.1 (#13) is the tracker for 2.2 to 2.7, not a slice.
 
 1. #58 BE 2.2: Add optimistic locking to tasks (DONE, #66)
 2. #59 BE 2.3: Make email uniqueness case-insensitive (DONE, #68)
@@ -175,9 +175,14 @@ The owner approved this order on 2026-12-15. The first open line is the next tas
 16. #123 BE 10.0: Add due date reminder emails (DONE, #125, 10:00 Malaysia time, assignee or owner only, AI text with a template fallback, Brevo SMTP; builds the mail sender #115 reuses)
 17. #115 BE 8.0: Add email verification and stop leaking emails on register (DONE, #126: no login before the link, 403 for the right password, a resend endpoint and a page for the link that asks for the password, a cap of 5 mails per address per hour. The owner chose this over limited access for unverified accounts on 2026-12-28. ADR-0004)
 18. #128 BE 4.1: Show only my tasks in the task list and history (DONE, #132: personal tasks and team tasks assigned to me, and a `scope` filter on the history; the board's `teamId` list is unchanged)
-19. #129 FE 6.1: Show finished team tasks in the history page (DONE, PR open: filter chips All, Personal and Team, and a team badge)
-20. #130 FE 8.6: Rework board cards: drag only, buttons, icons, delete (OPEN, frontend only: the owner and the leader can delete from the board)
-21. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
+19. #129 FE 6.1: Show finished team tasks in the history page (DONE, #134: filter chips All, Personal and Team, and a team badge)
+20. #135 BE 4.2: Show only personal tasks that are not done in the task list (OPEN: team tasks and done tasks leave `GET /api/tasks` without `teamId`. The history and the board list are unchanged)
+21. #136 FE 6.2: Show details and actions in popovers on the task rows (OPEN, needs #135: a pencil menu and an info icon on each row. Task page: Start, Done, Edit, Delete. History: Reopen and Delete on a personal row, no action on a team row)
+22. #137 BE 7.5: Add a team description and let the leader change it (OPEN: V16, nullable `teams.description`, `PATCH /api/teams/{id}`, leader only. Review at `medium`: a migration and a team change)
+23. #138 FE 8.7: Add the team dashboard (OPEN, needs #137: `/teams/:id` before the board, a donut of the four statuses from four requests, the members, and the history badge links to it)
+24. #139 FE 8.8: Add and edit the team description (OPEN, needs #137 and #138: a field on the create form and an Edit button for the leader)
+25. #130 FE 8.6: Rework board cards: drag only, buttons, icons, delete (OPEN, frontend only: the owner and the leader can delete from the board)
+26. #18 CD 1.0: Add deployment to DigitalOcean (OPEN, last)
 
 Not placed: #116 BE 9.0 (shared rate limit store: only before a second replica is run, so after #18 if at all). #61 BE 2.5: Reject tokens of users that no longer exist (OPEN). It goes with whichever slice first deletes users.
 Not settled by the owner: the order inside the frontend block (it follows the issue numbers), and the order of lines 13 to 15.
