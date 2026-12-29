@@ -148,6 +148,7 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
                     [task]="task"
                     [finished]="finishedAt(task)"
                     [team]="task.teamId ? teamName(task.teamId) : ''"
+                    [teamLink]="task.teamId ? teamLink(task.teamId) : null"
                   />
                 </app-row-popover>
                 @if (!task.teamId) {
@@ -276,11 +277,17 @@ export class TaskHistory {
     });
   }
 
+  /** The dashboard of a team the user is in. A team they left is not in their list, so it has no link. */
+  protected teamLink(teamId: string): readonly string[] | null {
+    return this.teamNames()?.find((t) => t.id === teamId) ? ['/teams', teamId] : null;
+  }
+
+  private teamNames(): Team[] | undefined {
+    return this.teams.hasValue() ? this.teams.value().content : undefined;
+  }
+
   protected teamName(teamId: string): string {
-    return (
-      (this.teams.hasValue() ? this.teams.value() : undefined)?.content.find((t) => t.id === teamId)
-        ?.name ?? 'Team'
-    );
+    return this.teamNames()?.find((t) => t.id === teamId)?.name ?? 'Team';
   }
 
   protected finishedAt(task: Task): string {

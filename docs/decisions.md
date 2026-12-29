@@ -1891,6 +1891,23 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limit:** until FE 6.2, the task page's Done filter shows nothing.
 
+## The team dashboard (FE 8.7, #138)
+
+**What we built.** `/teams/:teamId` is a dashboard and `/teams/:teamId/board` stays the board. A two-link switch (Dashboard, Board, with `aria-current`) is on both pages. The dashboard has a top card (name, role, description or "No description yet"), a donut of the four statuses with a legend, and a members card. The "Open" link on `/teams` goes to the dashboard. In the history, the team name in the details box links to the dashboard.
+
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Counts | Four requests to `GET /api/tasks?teamId=&status=&size=1`, reading `totalElements` | The owner chose it: small data, no backend change | A `summary` endpoint: one query, but new backend work |
+| Donut | Plain SVG, four circles of radius 15.915 (a circumference of 100), a legend with the numbers and the total in the middle | No chart library, and colour is never the only cue. An empty team shows an empty ring | A chart library: a dependency for one chart |
+| Partial counts | The donut waits for all four. One failed count shows one error with a retry in that card | A ring with an arc missing would show wrong shares | Draw what loaded |
+| Members | `GET /api/teams/{id}/members?size=100`, and a line when there are more | The API pages at 100. Member management is out of scope | Page through all |
+| Not yours | The same "gone" page as the board for a 404 or 400 | A non-member must not learn whether a team exists | A redirect |
+| History link | The team name links only when the team is in the user's own list | A team the user left has no dashboard for them (it would be a 404) | Always link |
+
+**Known limits.** The counts and the members are asked for at the same time as the team, so for a team that is not yours there are six requests that all get a 404. A team with more than 100 members shows the first 100. The page was checked in a browser together with the other slices of the stack (see the PR).
+
+**How it is tested.** `team-dashboard.spec.ts` (the cards, the counts, an empty ring, no donut while a count loads, a failed count and its retry, a failed member list, a team that is not yours, the switch) and the link in `task-history.spec.ts`. Broken on purpose: the arc maths (1 test failed), the donut drawn with a count missing (10 failed), a link for a team the user left (2 failed), no `aria-current` (1 failed). The count test for a missing count was added after the break was not caught at first.
+
 ## A team description (BE 7.5, #137)
 
 **What we built.** `teams.description` (V16, `VARCHAR(500)`, nullable). `POST /api/teams` takes an optional `description`, every team response carries it (`null` when none), and `PATCH /api/teams/{id}` changes it. Only the leader may: a member gets 403 and a non-member 404. A blank or missing value clears it.

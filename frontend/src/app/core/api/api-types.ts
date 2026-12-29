@@ -93,6 +93,8 @@ export type TeamRole = 'LEADER' | 'MEMBER';
 export interface Team {
   id: string;
   name: string;
+  /** What the team is about, or `null` when nobody wrote one. */
+  description: string | null;
   /** Your role in this team. */
   role: TeamRole;
   /** UTC instant, ISO-8601. */

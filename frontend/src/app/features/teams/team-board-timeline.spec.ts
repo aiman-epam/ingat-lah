@@ -19,6 +19,7 @@ import { formatDuration } from './task-timeline';
 const TEAM: Team = {
   id: 'team-1',
   name: 'Project Kancil',
+  description: null,
   role: 'MEMBER',
   createdAt: '2026-12-20T02:00:00Z',
 };

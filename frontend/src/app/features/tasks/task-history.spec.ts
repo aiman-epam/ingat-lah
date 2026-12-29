@@ -181,6 +181,10 @@ describe('TaskHistory', () => {
 
       expect(rows()[0].querySelector('[data-testid="team"]')).toBeNull();
       expect(rows()[1].querySelector('[data-testid="team"]')!.textContent).toContain('Platform');
+      expect(
+        rows()[1].querySelector('[data-testid="team-link"]')!.getAttribute('href'),
+        'the team name goes to its dashboard',
+      ).toBe('/teams/team-1');
       expect(rows()[0].querySelector('[data-testid="reopen"]')).not.toBeNull();
       expect(rows()[0].querySelector('[data-testid="delete"]')).not.toBeNull();
       expect(
@@ -202,6 +206,18 @@ describe('TaskHistory', () => {
 
       expect(rows()).toHaveLength(1);
       expect(rows()[0].querySelector('[data-testid="team"]')!.textContent).toContain('Team');
+      expect(rows()[0].querySelector('[data-testid="team-link"]')).toBeNull();
+    });
+
+    it('shows the name of a team the user left as plain text, with no link', async () => {
+      const { harness, http, request, rows } = await setup();
+      request().flush(success(aPage([aDoneTask({ teamId: 'gone-team' })])));
+      await settle(harness);
+      http.expectOne((r) => r.url === '/api/teams').flush(success({ content: [] }));
+      await settle(harness);
+
+      expect(rows()[0].querySelector('[data-testid="team"]')!.textContent).toContain('Team');
+      expect(rows()[0].querySelector('[data-testid="team-link"]')).toBeNull();
     });
 
     it('does not ask for the teams again on a new page', async () => {

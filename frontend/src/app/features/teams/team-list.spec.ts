@@ -12,6 +12,7 @@ function aTeam(overrides: Partial<Team> = {}): Team {
   return {
     id: 'team-1',
     name: 'Project Kancil',
+    description: null,
     role: 'LEADER',
     createdAt: '2026-12-20T02:00:00Z',
     ...overrides,
@@ -134,12 +135,12 @@ describe('TeamList', () => {
     expect(byId('announce')!.textContent).toContain('2 teams, page 1 of 1');
   });
 
-  it('links each team to its board', async () => {
+  it('links each team to its dashboard', async () => {
     const { all, list } = await setup();
     await list([aTeam(), aTeam({ id: 'team-2', role: 'MEMBER' })]);
 
-    const hrefs = all('board').map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['/teams/team-1/board', '/teams/team-2/board']);
+    const hrefs = all('open').map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(['/teams/team-1', '/teams/team-2']);
   });
 
   it('offers an invite link to the leader only', async () => {
