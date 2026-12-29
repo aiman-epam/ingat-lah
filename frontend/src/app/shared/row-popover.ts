@@ -86,8 +86,9 @@ export class RowPopover {
   private readonly hovered = signal(false);
   protected readonly open = computed(() => this.pinned() || this.hovered());
 
+  /** A click pins or unpins it. Hover alone must not make the click close it: a tap fires `mouseenter` first. */
   protected toggle(): void {
-    if (this.open()) {
+    if (this.pinned()) {
       this.close();
     } else {
       this.pinned.set(true);
