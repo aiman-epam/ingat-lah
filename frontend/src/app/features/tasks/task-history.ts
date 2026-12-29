@@ -5,10 +5,13 @@ import {
   computed,
   inject,
   input,
+  Injector,
+  afterNextRender,
   linkedSignal,
+  signal,
   viewChild,
 } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { Page, Task, Team } from '../../core/api/api-types';
@@ -25,7 +28,11 @@ import {
   toHistoryApiParams,
   toHistoryUrlParams,
 } from './task-query';
+import { DeleteTask } from './delete-task';
+import { TaskChange, TaskChanges } from './task-changes';
+import { TaskDetails } from './task-details';
 import { TaskRow } from './task-row';
+import { RowPopover } from '../../shared/row-popover';
 
 const SCOPE_LABELS: Record<HistoryScope, string> = {
   all: 'All',
@@ -57,7 +64,8 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
 
 @Component({
   selector: 'app-task-history',
-  imports: [LoadError, Pager, TaskRow],
+  imports: [DeleteTask, LoadError, Pager, RowPopover, TaskDetails, TaskRow],
+  providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 #heading tabindex="-1" class="text-2xl font-semibold text-slate-900">History</h1>
@@ -104,6 +112,9 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
     </label>
 
     <p class="sr-only" aria-live="polite" data-testid="announce">{{ announcement() }}</p>
+    @if (deleting(); as task) {
+      <app-delete-task [task]="task" (closed)="deleting.set(null)" />
+    }
     <div class="mt-6">
       @if (tasks.error(); as error) {
         <app-load-error [error]="error" (retry)="tasks.reload()" />
@@ -132,26 +143,38 @@ const FINISHED_AT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle
           <ul class="divide-y divide-slate-200 rounded border border-slate-200 bg-white">
             @for (task of page.content; track task.id) {
               <li app-task-row [task]="task">
-                @if (task.teamId) {
-                  <span
-                    class="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800"
-                    data-testid="team-badge"
-                    >{{ teamName(task.teamId) }}</span
-                  >
+                <app-row-popover [label]="'Details: ' + task.title">
+                  <app-task-details
+                    [task]="task"
+                    [finished]="finishedAt(task)"
+                    [team]="task.teamId ? teamName(task.teamId) : ''"
+                  />
+                </app-row-popover>
+                @if (!task.teamId) {
+                  <app-row-popover [label]="'Actions: ' + task.title" kind="menu">
+                    <button
+                      type="button"
+                      class="btn-small text-left"
+                      role="menuitem"
+                      data-testid="reopen"
+                      [attr.aria-label]="'Reopen: ' + task.title"
+                      [attr.aria-disabled]="busy().has(task.id)"
+                      (click)="reopen(task)"
+                    >
+                      Reopen
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-small text-left text-red-700"
+                      role="menuitem"
+                      data-testid="delete"
+                      [attr.aria-label]="'Delete: ' + task.title"
+                      (click)="askToDelete(task)"
+                    >
+                      Delete
+                    </button>
+                  </app-row-popover>
                 }
-                <span class="basis-full text-sm text-slate-600 sm:basis-auto" data-testid="finished"
-                  >Finished {{ finishedAt(task) }}</span
-                >
-                <button
-                  type="button"
-                  class="btn-small text-sm"
-                  data-testid="reopen"
-                  [attr.aria-label]="'Reopen: ' + task.title"
-                  [attr.aria-disabled]="busy().has(task.id)"
-                  (click)="reopen(task)"
-                >
-                  Reopen
-                </button>
               </li>
             }
           </ul>
@@ -169,6 +192,7 @@ export class TaskHistory {
 
   private readonly api = inject(ApiClient);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly format = new Intl.DateTimeFormat(undefined, FINISHED_AT);
 
@@ -206,6 +230,29 @@ export class TaskHistory {
   private readonly statusChange = statusChanger();
   protected readonly busy = this.statusChange.busy;
   private readonly markStale = reloadAfterChange(this.tasks);
+  protected readonly deleting = signal<Task | null>(null);
+
+  constructor() {
+    inject(TaskChanges)
+      .changes.pipe(takeUntilDestroyed())
+      .subscribe((change) => this.changed(change));
+  }
+
+  protected askToDelete(task: Task): void {
+    this.notice.set('');
+    this.actionError.set('');
+    this.deleting.set(task);
+  }
+
+  private changed(change: TaskChange): void {
+    this.notice.set(change.message);
+    this.actionError.set(change.error ?? '');
+    this.markStale();
+    if (change.removed) {
+      // The row and its menu are about to go.
+      afterNextRender(() => this.heading().nativeElement.focus(), { injector: this.injector });
+    }
+  }
 
   protected reopen(task: Task): void {
     if (this.busy().has(task.id)) {

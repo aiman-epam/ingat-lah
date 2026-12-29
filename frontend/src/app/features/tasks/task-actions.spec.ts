@@ -105,7 +105,8 @@ describe('task actions', () => {
       expect(escape.defaultPrevented).toBe(true);
       expect(router.url).toBe('/tasks');
       expect($('dialog')).toBeNull();
-      expect(document.activeElement).toBe(byId('edit'));
+      // The menu closed when Edit was chosen, so focus waits on the pencil, which is still there.
+      expect(document.activeElement).toBe(byId('actions'));
     });
   });
 
@@ -377,9 +378,6 @@ describe('task actions', () => {
       ['TODO', 'start', 'IN_PROGRESS'],
       ['TODO', 'done', 'DONE'],
       ['IN_PROGRESS', 'done', 'DONE'],
-      ['DONE', 'reopen', 'TODO'],
-      ['IN_REVIEW', 'back', 'IN_PROGRESS'],
-      ['IN_REVIEW', 'done', 'DONE'],
     ] as const)('on a %s task, %s sends only the status %s', async (from, button, to) => {
       const { harness, http, click, answerList } = await setup('/tasks', [aTask({ status: from })]);
 
@@ -390,18 +388,6 @@ describe('task actions', () => {
       patch.flush(success(aTask({ status: to })));
       await settle(harness);
       await answerList();
-    });
-
-    it('offers review on a team task in progress, never on a personal one', async () => {
-      const team = await setup('/tasks', [aTask({ status: 'IN_PROGRESS', teamId: 'team-1' })]);
-      expect(team.el.querySelector('[data-testid="review"]')).not.toBeNull();
-
-      await team.click('review');
-      const patch = team.http.expectOne(`/api/tasks/${ID}/status`);
-      expect(patch.request.body).toEqual({ status: 'IN_REVIEW' });
-      patch.flush(success(aTask({ status: 'IN_REVIEW', teamId: 'team-1' })));
-      await settle(team.harness);
-      await team.answerList();
     });
 
     it('does not offer review on a personal task', async () => {
@@ -415,6 +401,7 @@ describe('task actions', () => {
 
       expect(el.querySelector('[data-testid="start"]')).toBeNull();
       expect(el.querySelector('[data-testid="done"]')).toBeNull();
+      expect(el.querySelector('[data-testid="reopen"]')).toBeNull();
     });
 
     it('sends one request for a double click', async () => {

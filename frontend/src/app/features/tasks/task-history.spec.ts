@@ -5,6 +5,7 @@ import { Router, provideRouter, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Task } from '../../core/api/api-types';
 import { aPage, aTask, failure, success } from '../../core/testing/api-fixtures';
+import { shimDialog } from '../../core/testing/dialog-shim';
 import { TaskHistory } from './task-history';
 
 const ID = aTask().id;
@@ -21,6 +22,7 @@ async function settle(harness: RouterTestingHarness) {
 }
 
 async function setup(url = '/history') {
+  shimDialog();
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'history', component: TaskHistory }], withComponentInputBinding()),
@@ -75,9 +77,10 @@ describe('TaskHistory', () => {
     expect(rows()).toHaveLength(2);
     expect(rows()[0].textContent).toContain('Second');
     expect(rows()[0].textContent).toContain('High');
-    expect(rows()[0].textContent).toContain(
-      `Finished ${format.format(new Date('2026-12-22T06:30:00Z'))}`,
+    expect(rows()[0].querySelector('[data-testid="finished"]')!.textContent).toContain(
+      format.format(new Date('2026-12-22T06:30:00Z')),
     );
+    expect(rows()[0].querySelectorAll('button.btn-icon')).toHaveLength(2);
     expect(rows()[1].textContent).toContain('First');
   });
 
@@ -176,14 +179,19 @@ describe('TaskHistory', () => {
         );
       await settle(harness);
 
-      expect(rows()[0].querySelector('[data-testid="team-badge"]')).toBeNull();
-      expect(rows()[1].querySelector('[data-testid="team-badge"]')!.textContent).toContain(
-        'Platform',
-      );
-      expect(rows()[1].querySelector('[data-testid="reopen"]')).not.toBeNull();
+      expect(rows()[0].querySelector('[data-testid="team"]')).toBeNull();
+      expect(rows()[1].querySelector('[data-testid="team"]')!.textContent).toContain('Platform');
+      expect(rows()[0].querySelector('[data-testid="reopen"]')).not.toBeNull();
+      expect(rows()[0].querySelector('[data-testid="delete"]')).not.toBeNull();
+      expect(
+        rows()[1].querySelector('[data-testid="actions"]'),
+        'a team row has no menu',
+      ).toBeNull();
+      expect(rows()[1].querySelector('[data-testid="reopen"]')).toBeNull();
+      expect(rows()[1].querySelector('[data-testid="delete"]')).toBeNull();
     });
 
-    it('still lists the rows with a plain "Team" badge when the teams cannot load', async () => {
+    it('still lists the rows with a plain "Team" when the teams cannot load', async () => {
       const { harness, http, request, rows } = await setup();
       request().flush(success(aPage([aDoneTask({ teamId: 'team-1' })])));
       await settle(harness);
@@ -193,7 +201,7 @@ describe('TaskHistory', () => {
       await settle(harness);
 
       expect(rows()).toHaveLength(1);
-      expect(rows()[0].querySelector('[data-testid="team-badge"]')!.textContent).toContain('Team');
+      expect(rows()[0].querySelector('[data-testid="team"]')!.textContent).toContain('Team');
     });
 
     it('does not ask for the teams again on a new page', async () => {
@@ -317,5 +325,25 @@ describe('TaskHistory', () => {
 
     expect(byId('action-error')!.textContent).toContain('Task not found');
     expect(rows()).toHaveLength(0);
+  });
+
+  it('asks first when deleting a personal task, then deletes it and reloads', async () => {
+    const { harness, http, el, request, byId, click, rows } = await setup();
+    request().flush(success(aPage([aDoneTask()])));
+    await settle(harness);
+
+    await click('delete');
+    expect(el.querySelector('dialog')).not.toBeNull();
+    http.expectNone(`/api/tasks/${ID}`);
+
+    await click('confirm-delete');
+    http.expectOne(`/api/tasks/${ID}`).flush(success(null));
+    await settle(harness);
+    request().flush(success(aPage([])));
+    await settle(harness);
+
+    expect(rows()).toHaveLength(0);
+    expect(byId('notice')!.textContent).toContain('Deleted');
+    expect(document.activeElement).toBe(el.querySelector('h1'));
   });
 });

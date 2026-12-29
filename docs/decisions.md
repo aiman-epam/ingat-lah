@@ -1891,6 +1891,23 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limit:** until FE 6.2, the task page's Done filter shows nothing.
 
+## Details and actions in popovers on the task rows (FE 6.2, #136)
+
+**What we built.** A row on the task page and the history page has the title and two icon buttons. The info button opens a box with the status, priority, due date (and the finish time and team in the history). The pencil button opens a menu of the row's actions. The task page no longer shows done tasks or team tasks (BE 4.2), so its menu has Start, Done, Edit and Delete, and its Done filter is gone. In the history a personal row has Reopen and Delete, and a team row has no pencil.
+
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Popover | One `RowPopover` in `shared/`: a button, a box that stays in the page and is `hidden` when closed, Escape and click outside close it, focus returns to the button | jsdom has no `popover` attribute or `showPopover()`, so the native API could not be tested. A hidden box is not reachable by keyboard or screen reader | The native `popover` attribute: untestable here. A library: a dependency for two icons |
+| Hover | The details also open on hover, the menu does not | Hover helps with a mouse and never replaces the click. A menu opening under a passing pointer is annoying | Hover for both |
+| Menu choice | Choosing an item closes the menu and moves focus to the pencil, before the action runs | A dialog (Edit, Delete) gives focus back to what had it when it opened. The item is hidden by then, so focus would be lost | Leave focus on the item |
+| Overdue | A red dot on the info button, and the due date in red inside the box | The due date is hidden now, and an overdue task must not be missed | No cue |
+| Team rows in the history | Info only, with the team name in the box. No Reopen, no Delete | A team task is changed on the board, with its timeline and its permissions. A reassigned task is no longer yours | Reopen for team rows (FE 6.1 had it) |
+| Done filter | Removed from the task page. `?status=DONE` reads as no filter | The list has no done tasks (BE 4.2) | Keep it: it would always be empty |
+
+**Known limits.** The team name in the history is not a link yet (FE 8.7). The closed boxes of every row stay in the page, which is a few small elements for each row of 20.
+
+**How it is tested.** Vitest. New: `row-popover.spec.ts` (open, close, hover, Escape, outside click, menu item, dot), the rows and Done filter in `task-list.spec.ts`, and team rows and Delete in `task-history.spec.ts`. Broken on purpose: a menu on team rows (1 test failed), Escape without returning focus (1 failed), the Done filter kept (2 failed), hover turned off (1 failed). The review fixes, if any, are in the PR.
+
 ## Finished team tasks in the history page (FE 6.1, #129)
 
 **What we built.** The history page has chips All, Personal and Team. The choice is `?scope=` in the URL, and the API (BE 4.1) does the filtering. A team row has a badge with the team's name. Sort, paging, `TaskRow` and Reopen are unchanged.
