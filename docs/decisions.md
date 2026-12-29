@@ -1891,6 +1891,27 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 
 **Known limit:** until FE 6.2, the task page's Done filter shows nothing.
 
+## Board cards: drag, step buttons, icons and delete (FE 8.6, #130)
+
+**What we built.** A board card has the title and three icons at the top right (clock for the timeline, pencil for Edit, trash for Delete), the priority, due date and assignee, and `<` and `>` buttons at the bottom. The Move to choice and the Move button are gone. A card still moves by drag and drop. The trash shows to the task's owner and the team leader, and opens the same confirmation as the task page, reworded: "will leave the team board".
+
+This replaces the keyboard decision of FE 8.3 (#105), which was a Move to choice.
+
+| Topic | Choice | Why | Alternatives |
+|---|---|---|---|
+| Keyboard move | `<` and `>` buttons that move one column, with the full name in the label (`Move “Fix login” to In review`). At the end of the row a button is `disabled`, not hidden | A drag cannot be done from the keyboard, and one step is the likeliest move. A hidden button would shift the other one | The Move choice (the old way: it fired on every arrow key when closed). Hidden at the ends |
+| Busy | A card that is moving has `aria-disabled` buttons, and a second press does nothing | `disabled` would drop keyboard focus mid-move (the same rule as FE 8.3) | `disabled` |
+| Who sees the trash | The task's owner and the leader, from the team the page already loaded and the session | The API allows only those two and says 403 to others. Hiding it for a plain member saves a refusal, and the dialog still shows a 403 if the role was out of date | Show it to everyone |
+| Delete dialog | The task page's `DeleteTask` with a `place` input ("the team board") | One dialog and one set of rules for a delete | A second dialog |
+| Focus after delete | The team heading (`tabindex="-1"`) | The card and its trash button are gone, and the dialog gives focus back to a button that no longer exists | The first card |
+| Icon controls | Keep their labels and test ids (`Edit: <title>`, `History: <title>`, `Delete: <title>`) | An icon alone has no name for a screen reader | Visible text |
+
+**Considered and not built.** A Backlog column, and hiding old cards in the Done column. Both are in #130's out of scope and may come later.
+
+**Known limits.** The role of the user is read from the team the board loaded, so a leader who was just replaced sees the trash until the next load and gets a 403 in the dialog. A long title wraps beside the icons: it is checked in a browser, not by a test (jsdom has no layout).
+
+**How it is tested.** `team-board.spec.ts`: no Move choice or button, `>` and `<` send only the status, both disabled at the ends and named, one move at a time, the icons next to the title, the trash for the owner and the leader and not for a plain member, the confirmation, delete and reload, and a refused delete. Broken on purpose: the trash for everyone (1 test failed), the owner ignored (2 failed), `<` never disabled (1 failed), `<` moving forward (3 failed), the board wording (1 failed).
+
 ## Writing the team description (FE 8.8, #139)
 
 **What we built.** The create form on `/teams` has an optional Description textarea (up to 500 characters). On the dashboard the leader has an Edit button that opens a dialog with the current text. Saving sends `PATCH /api/teams/{id}`, and the dashboard reloads the team and says "Description saved."

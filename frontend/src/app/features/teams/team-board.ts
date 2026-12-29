@@ -19,6 +19,8 @@ import { ApiError, Page, Task, TaskStatus, Team } from '../../core/api/api-types
 import { LoadError } from '../../shared/load-error';
 import { reloadAfterChange } from '../../shared/reload-after-change';
 import { isOverdue, formatDay } from '../tasks/dates';
+import { DeleteTask } from '../tasks/delete-task';
+import { Session } from '../../core/session/session';
 import { statusChanger } from '../tasks/status-changer';
 import { TaskChange, TaskChanges } from '../tasks/task-changes';
 import { PRIORITY_LABELS, STATUSES, STATUS_LABELS } from '../tasks/task-query';
@@ -33,14 +35,6 @@ const SORT_OPTIONS = [
   { value: DEFAULT_SORT, label: 'Priority, high first' },
   { value: 'dueDate,asc', label: 'Due soonest' },
 ];
-/** The other columns, the one after this one first: that is the likeliest move. */
-const TARGETS: Record<TaskStatus, readonly TaskStatus[]> = {
-  TODO: ['IN_PROGRESS', 'IN_REVIEW', 'DONE'],
-  IN_PROGRESS: ['IN_REVIEW', 'DONE', 'TODO'],
-  IN_REVIEW: ['DONE', 'TODO', 'IN_PROGRESS'],
-  DONE: ['TODO', 'IN_PROGRESS', 'IN_REVIEW'],
-};
-
 interface ColumnTasks {
   tasks: Task[];
   total: number;
@@ -78,7 +72,7 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
 
 @Component({
   selector: 'app-team-board',
-  imports: [LoadError, RouterLink, RouterOutlet, TaskTimelineDialog, TeamNav],
+  imports: [DeleteTask, LoadError, RouterLink, RouterOutlet, TaskTimelineDialog, TeamNav],
   // The dialogs on top of the board tell it a task changed.
   providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,7 +90,11 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
     } @else if (team.value(); as team) {
       <app-team-nav [teamId]="teamId()" current="board" />
       <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold break-words text-slate-900" data-testid="team-name">
+        <h1
+          tabindex="-1"
+          class="text-2xl font-semibold break-words text-slate-900"
+          data-testid="team-name"
+        >
           {{ team.name }}
         </h1>
         <div class="flex flex-wrap items-end gap-3">
@@ -173,9 +171,76 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
                       (dragstart)="dragStart($event, task)"
                       (dragend)="dragEnd()"
                     >
-                      <p class="font-medium break-words text-slate-900" data-testid="title">
-                        {{ task.title }}
-                      </p>
+                      <div class="flex items-start gap-2">
+                        <p
+                          class="min-w-0 flex-1 font-medium break-words text-slate-900"
+                          data-testid="title"
+                        >
+                          {{ task.title }}
+                        </p>
+                        <div class="flex shrink-0 gap-1">
+                          <button
+                            type="button"
+                            class="btn-icon"
+                            data-testid="history"
+                            [attr.aria-label]="'History: ' + task.title"
+                            (click)="timelineOf.set(task)"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 20 20"
+                              class="size-4"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.6"
+                              stroke-linecap="round"
+                            >
+                              <circle cx="10" cy="10" r="7.5" />
+                              <path d="M10 5.5V10l3 2" />
+                            </svg>
+                          </button>
+                          <a
+                            class="btn-icon"
+                            data-testid="edit"
+                            queryParamsHandling="preserve"
+                            [routerLink]="[task.id, 'edit']"
+                            [attr.aria-label]="'Edit: ' + task.title"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 20 20"
+                              class="size-4"
+                              fill="currentColor"
+                            >
+                              <path
+                                d="M13.6 2.6a2 2 0 0 1 2.8 2.8l-9 9-3.9 1 1-3.9 9.1-8.9Zm-1.4 3.2-6.4 6.3-.5 1.9 1.9-.5 6.3-6.4-1.3-1.3Z"
+                              />
+                            </svg>
+                          </a>
+                          @if (canDelete(task)) {
+                            <button
+                              type="button"
+                              class="btn-icon text-red-700"
+                              data-testid="delete"
+                              [attr.aria-label]="'Delete: ' + task.title"
+                              (click)="askToDelete(task)"
+                            >
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 20 20"
+                                class="size-4"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.6"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6M8.5 9v4M11.5 9v4" />
+                              </svg>
+                            </button>
+                          }
+                        </div>
+                      </div>
                       <p class="mt-2 flex flex-wrap items-center gap-2 text-xs">
                         <span
                           class="rounded px-2 py-0.5 font-medium"
@@ -198,57 +263,29 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
                       <p class="mt-2 text-sm text-slate-600" data-testid="assignee">
                         {{ task.assignee ? task.assignee.fullName : 'Unassigned' }}
                       </p>
-                      <div class="mt-3 flex flex-wrap items-center gap-1">
-                        <label class="sr-only" [for]="'move-' + task.id"
-                          >Move “{{ task.title }}” to</label
-                        >
-                        <select
-                          #target
-                          [id]="'move-' + task.id"
-                          class="min-w-24 flex-1 rounded border border-slate-300 px-1 py-1 text-sm"
-                        >
-                          @for (s of targets[task.status]; track s) {
-                            <option [value]="s">{{ statusLabels[s] }}</option>
-                          }
-                        </select>
+                      <div class="mt-3 flex items-center justify-between gap-1">
                         <button
                           type="button"
-                          class="btn-small text-sm"
-                          data-testid="move"
-                          [attr.aria-label]="'Move: ' + task.title"
+                          class="btn-small"
+                          data-testid="move-back"
+                          [disabled]="!neighbour(task, -1)"
+                          [attr.aria-label]="moveLabel(task, -1)"
                           [attr.aria-disabled]="busy().has(task.id)"
-                          (click)="moveTo(task, target.value)"
+                          (click)="step(task, -1)"
                         >
-                          Move
+                          <span aria-hidden="true">&lt;</span>
                         </button>
                         <button
                           type="button"
-                          class="btn-small ml-auto"
-                          data-testid="history"
-                          [attr.aria-label]="'History: ' + task.title"
-                          (click)="timelineOf.set(task)"
+                          class="btn-small"
+                          data-testid="move-forward"
+                          [disabled]="!neighbour(task, 1)"
+                          [attr.aria-label]="moveLabel(task, 1)"
+                          [attr.aria-disabled]="busy().has(task.id)"
+                          (click)="step(task, 1)"
                         >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 20 20"
-                            class="size-4"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.6"
-                            stroke-linecap="round"
-                          >
-                            <circle cx="10" cy="10" r="7.5" />
-                            <path d="M10 5.5V10l3 2" />
-                          </svg>
+                          <span aria-hidden="true">&gt;</span>
                         </button>
-                        <a
-                          class="btn-small text-sm"
-                          data-testid="edit"
-                          queryParamsHandling="preserve"
-                          [routerLink]="[task.id, 'edit']"
-                          [attr.aria-label]="'Edit: ' + task.title"
-                          >Edit</a
-                        >
                       </div>
                     </li>
                   }
@@ -272,6 +309,9 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
     } @else {
       <p class="mt-4 text-slate-600" data-testid="loading-team">Loading the board…</p>
     }
+    @if (deleting(); as task) {
+      <app-delete-task [task]="task" place="the team board" (closed)="deleting.set(null)" />
+    }
     @if (timelineOf(); as task) {
       <app-task-timeline [task]="task" (closed)="timelineOf.set(null)" />
     }
@@ -287,12 +327,12 @@ export class TeamBoard {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly session = inject(Session);
 
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly priorityLabels = PRIORITY_LABELS;
   protected readonly priorityStyles = PRIORITY_STYLES;
-  protected readonly targets = TARGETS;
   protected readonly isOverdue = isOverdue;
   protected readonly day = formatDay;
 
@@ -329,6 +369,8 @@ export class TeamBoard {
 
   /** The card whose timeline is open. It is fetched when this is set, never with the board. */
   protected readonly timelineOf = signal<Task | null>(null);
+  /** The card whose delete confirmation is open. */
+  protected readonly deleting = signal<Task | null>(null);
 
   private readonly dragging = signal<Task | null>(null);
   protected readonly dropTarget = signal<TaskStatus | null>(null);
@@ -339,6 +381,12 @@ export class TeamBoard {
     this.actionError.set(change.error ?? '');
     for (const column of this.columns) {
       column.markStale();
+    }
+    if (change.removed) {
+      // The card and its trash button are about to go, so focus moves to the heading.
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('h1')?.focus(), {
+        injector: this.injector,
+      });
     }
   }
 
@@ -352,11 +400,32 @@ export class TeamBoard {
     void this.router.navigate([], { queryParams: { sort: value === DEFAULT_SORT ? null : value } });
   }
 
-  protected moveTo(task: Task, value: string): void {
-    const status = STATUSES.find((s) => s === value);
-    if (status) {
-      this.move(task, status);
+  /** The column next to the task's, or `undefined` at the end of the row. */
+  protected neighbour(task: Task, step: -1 | 1): TaskStatus | undefined {
+    return STATUSES[STATUSES.indexOf(task.status) + step];
+  }
+
+  protected moveLabel(task: Task, step: -1 | 1): string {
+    const to = this.neighbour(task, step);
+    return to ? `Move “${task.title}” to ${STATUS_LABELS[to]}` : `Move “${task.title}”`;
+  }
+
+  protected step(task: Task, step: -1 | 1): void {
+    const to = this.neighbour(task, step);
+    if (to && !this.busy().has(task.id)) {
+      this.move(task, to);
     }
+  }
+
+  /** The owner and the leader may delete. The API says 403 to anyone else, and the dialog shows it. */
+  protected canDelete(task: Task): boolean {
+    return this.team.value()?.role === 'LEADER' || task.owner.id === this.session.user()?.id;
+  }
+
+  protected askToDelete(task: Task): void {
+    this.notice.set('');
+    this.actionError.set('');
+    this.deleting.set(task);
   }
 
   protected dragStart(event: DragEvent, task: Task): void {
