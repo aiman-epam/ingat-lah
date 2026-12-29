@@ -31,6 +31,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/teams/team-list').then((m) => m.TeamList),
       },
       {
+        path: ':teamId',
+        title: 'Team dashboard',
+        loadComponent: () => import('./features/teams/team-dashboard').then((m) => m.TeamDashboard),
+      },
+      {
         path: ':teamId/board',
         title: 'Team board',
         loadComponent: () => import('./features/teams/team-board').then((m) => m.TeamBoard),

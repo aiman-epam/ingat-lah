@@ -24,6 +24,7 @@ import { TaskChange, TaskChanges } from '../tasks/task-changes';
 import { PRIORITY_LABELS, STATUSES, STATUS_LABELS } from '../tasks/task-query';
 import { PRIORITY_STYLES } from '../tasks/task-row';
 import { TaskTimelineDialog } from './task-timeline';
+import { TeamNav } from './team-nav';
 
 /** A column asks for this many tasks at a time. The API allows 100 at most. */
 const COLUMN_SIZE = 100;
@@ -77,7 +78,7 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
 
 @Component({
   selector: 'app-team-board',
-  imports: [LoadError, RouterLink, RouterOutlet, TaskTimelineDialog],
+  imports: [LoadError, RouterLink, RouterOutlet, TaskTimelineDialog, TeamNav],
   // The dialogs on top of the board tell it a task changed.
   providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,7 +94,8 @@ function boardColumn(status: TaskStatus, teamId: Signal<string>, sort: Signal<st
         <div class="mt-4"><app-load-error [error]="error" (retry)="team.reload()" /></div>
       }
     } @else if (team.value(); as team) {
-      <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+      <app-team-nav [teamId]="teamId()" current="board" />
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold break-words text-slate-900" data-testid="team-name">
           {{ team.name }}
         </h1>

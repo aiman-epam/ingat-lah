@@ -111,10 +111,10 @@ interface ShownInvite {
                   }}</span>
                   <a
                     class="btn-small text-sm"
-                    data-testid="board"
-                    [routerLink]="['/teams', team.id, 'board']"
-                    [attr.aria-label]="'Open the board of ' + team.name"
-                    >Open board</a
+                    data-testid="open"
+                    [routerLink]="['/teams', team.id]"
+                    [attr.aria-label]="'Open ' + team.name"
+                    >Open</a
                   >
                   @if (team.role === 'LEADER') {
                     <button
