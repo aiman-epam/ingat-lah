@@ -5,6 +5,8 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Page, TaskStatus, Team, TeamMember } from '../../core/api/api-types';
 import { aPage, aTask, failure, success } from '../../core/testing/api-fixtures';
+import { alerts } from '../../core/testing/form-helpers';
+import { shimDialog } from '../../core/testing/dialog-shim';
 import { TeamDashboard } from './team-dashboard';
 
 const TEAM: Team = {
@@ -31,6 +33,7 @@ async function settle(harness: RouterTestingHarness) {
 }
 
 async function setup(url = '/teams/team-1') {
+  shimDialog();
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
@@ -76,6 +79,8 @@ async function setup(url = '/teams/team-1') {
   };
   return { harness, http, el, byId, all, team, members, countOf, answerAll };
 }
+
+const LEADER_TEAM: Team = { ...TEAM, role: 'LEADER' };
 
 describe('TeamDashboard', () => {
   afterEach(() => {
@@ -235,5 +240,117 @@ describe('TeamDashboard', () => {
     expect(byId('nav-board')!.getAttribute('aria-current')).toBeNull();
     expect(byId('nav-board')!.getAttribute('href')).toBe('/teams/team-1/board');
     expect(byId('nav-dashboard')!.getAttribute('href')).toBe('/teams/team-1');
+  });
+
+  describe('the description dialog', () => {
+    async function asLeader(team: Team = LEADER_TEAM) {
+      const context = await setup();
+      context.team().flush(success(team));
+      await settle(context.harness);
+      STATUS_ORDER.forEach((s) => context.countOf(s).flush(success(aPage([]))));
+      context.members().flush(success(membersPage([])));
+      await settle(context.harness);
+      return context;
+    }
+    const open = async (context: Awaited<ReturnType<typeof asLeader>>) => {
+      context.byId('edit-description')!.click();
+      await settle(context.harness);
+    };
+    const save = async (context: Awaited<ReturnType<typeof asLeader>>, text?: string) => {
+      const area = context.el.querySelector<HTMLTextAreaElement>('#team-description')!;
+      if (text !== undefined) {
+        area.value = text;
+        area.dispatchEvent(new Event('input'));
+      }
+      context.byId('save')!.click();
+      await settle(context.harness);
+    };
+
+    it('has an Edit button for the leader only', async () => {
+      const leader = await asLeader();
+      expect(leader.byId('edit-description')).not.toBeNull();
+
+      document.body.innerHTML = '';
+      TestBed.resetTestingModule();
+      const member = await asLeader(TEAM);
+      expect(member.byId('edit-description')).toBeNull();
+    });
+
+    it('starts with the current description, saves the trimmed text, and reloads the team', async () => {
+      const context = await asLeader();
+      await open(context);
+      expect(context.el.querySelector<HTMLTextAreaElement>('#team-description')!.value).toBe(
+        TEAM.description,
+      );
+
+      await save(context, '  A new text  ');
+      const patch = context.http.expectOne('/api/teams/team-1');
+      expect(patch.request.method).toBe('PATCH');
+      expect(patch.request.body).toEqual({ description: 'A new text' });
+      patch.flush(success({ ...LEADER_TEAM, description: 'A new text' }));
+      await settle(context.harness);
+
+      context.team().flush(success({ ...LEADER_TEAM, description: 'A new text' }));
+      await settle(context.harness);
+      expect(context.el.querySelector('dialog')).toBeNull();
+      expect(context.byId('description')!.textContent).toContain('A new text');
+      expect(context.byId('notice')!.textContent).toContain('Description saved.');
+    });
+
+    it('clears the description when it is saved empty', async () => {
+      const context = await asLeader();
+      await open(context);
+
+      await save(context, '   ');
+      const patch = context.http.expectOne('/api/teams/team-1');
+      expect(patch.request.body).toEqual({ description: '' });
+      patch.flush(success({ ...LEADER_TEAM, description: null }));
+      await settle(context.harness);
+      context.team().flush(success({ ...LEADER_TEAM, description: null }));
+      await settle(context.harness);
+
+      expect(context.byId('no-description')).not.toBeNull();
+    });
+
+    it('stops a description over 500 characters before the request', async () => {
+      const context = await asLeader();
+      await open(context);
+
+      await save(context, 'x'.repeat(501));
+
+      expect(alerts(context.el)).toContain('Keep the description to 500 characters.');
+      expect(context.el.querySelector('dialog')).not.toBeNull();
+      // `verify()` in afterEach: no request was made.
+    });
+
+    it('keeps the dialog open and says why when the save is refused', async () => {
+      const context = await asLeader();
+      await open(context);
+
+      await save(context, 'Mine now');
+      context.http
+        .expectOne('/api/teams/team-1')
+        .flush(failure('Only the team leader can do this'), {
+          status: 403,
+          statusText: 'Forbidden',
+        });
+      await settle(context.harness);
+
+      expect(context.el.querySelector('dialog')).not.toBeNull();
+      expect(context.byId('error')!.textContent).toContain('Only the team leader');
+      expect(context.el.querySelector<HTMLTextAreaElement>('#team-description')!.value).toBe(
+        'Mine now',
+      );
+    });
+
+    it('closes without a request on Cancel', async () => {
+      const context = await asLeader();
+      await open(context);
+
+      context.byId('cancel')!.click();
+      await settle(context.harness);
+
+      expect(context.el.querySelector('dialog')).toBeNull();
+    });
   });
 });

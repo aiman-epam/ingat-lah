@@ -210,6 +210,56 @@ describe('TeamList', () => {
     expect(alerts(el)).toEqual([]);
   });
 
+  it('sends a trimmed description, leaves a blank one out, and clears both fields', async () => {
+    const { harness, http, el, create, list } = await setup();
+    await list([]);
+
+    type(el, '#description', '  We ship things  ');
+    await create('Kancil');
+    const withText = http.expectOne({ method: 'POST', url: '/api/teams' });
+    expect(withText.request.body).toEqual({ name: 'Kancil', description: 'We ship things' });
+    withText.flush(success(aTeam()), { status: 201, statusText: 'Created' });
+    await settle(harness);
+    await list([aTeam()]);
+    expect(el.querySelector<HTMLTextAreaElement>('#description')!.value).toBe('');
+
+    type(el, '#description', '   ');
+    await create('Second');
+    const blank = http.expectOne({ method: 'POST', url: '/api/teams' });
+    expect(blank.request.body).toEqual({ name: 'Second' });
+    blank.flush(success(aTeam()), { status: 201, statusText: 'Created' });
+    await settle(harness);
+    await list([aTeam()]);
+  });
+
+  it('checks the description length before asking the API', async () => {
+    const { el, create, list } = await setup();
+    await list([]);
+
+    type(el, '#description', 'x'.repeat(501));
+    await create('Kancil');
+    expect(alerts(el)).toContain('Keep the description to 500 characters.');
+    // `verify()` in afterEach: no request was made.
+  });
+
+  it("puts the API's message on the description field", async () => {
+    const { harness, http, el, create, list } = await setup();
+    await list([]);
+
+    type(el, '#description', 'Hello');
+    await create('Kancil');
+    http
+      .expectOne({ method: 'POST', url: '/api/teams' })
+      .flush(failure('Validation failed', { description: 'size must be between 0 and 500' }), {
+        status: 400,
+        statusText: 'Bad Request',
+      });
+    await settle(harness);
+
+    expect(alerts(el)).toEqual(['size must be between 0 and 500']);
+    expect(el.querySelector<HTMLTextAreaElement>('#description')!.value).toBe('Hello');
+  });
+
   it('does not call the emptied field an error once the person moves on', async () => {
     const { harness, http, el, byId, create, list } = await setup();
     await list([]);

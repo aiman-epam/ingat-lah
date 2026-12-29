@@ -27,6 +27,7 @@ import { reloadAfterChange } from '../../shared/reload-after-change';
 import { mapServerErrors } from '../../shared/server-errors';
 
 const NAME_MAX = 100;
+const DESCRIPTION_MAX = 500;
 const TEAMS: Noun = { one: 'team', many: 'teams' };
 
 /** An invite link that was just made. It exists only here: the server keeps a hash. */
@@ -55,18 +56,21 @@ interface ShownInvite {
 
     <form class="mt-4 max-w-sm" novalidate aria-label="New team" (submit)="create($event)">
       <label class="block text-sm font-medium text-slate-700" for="name">Team name</label>
-      <div class="flex items-start gap-2">
-        <input id="name" autocomplete="off" class="field" [formField]="form.name" />
-        <button
-          type="submit"
-          class="btn-primary mt-1 shrink-0"
-          data-testid="create"
-          [attr.aria-disabled]="creating()"
-        >
-          Create team
-        </button>
-      </div>
+      <input id="name" autocomplete="off" class="field" [formField]="form.name" />
       <app-field-errors [field]="form.name" />
+      <label class="mt-3 block text-sm font-medium text-slate-700" for="description"
+        >Description <span class="font-normal text-slate-600">(optional)</span></label
+      >
+      <textarea id="description" rows="3" class="field" [formField]="form.description"></textarea>
+      <app-field-errors [field]="form.description" />
+      <button
+        type="submit"
+        class="btn-primary mt-3"
+        data-testid="create"
+        [attr.aria-disabled]="creating()"
+      >
+        Create team
+      </button>
     </form>
 
     <p class="sr-only" aria-live="polite" data-testid="announce">{{ announcement() }}</p>
@@ -202,7 +206,7 @@ export class TeamList {
   protected readonly notice = linkedSignal({ source: this.pageNumber, computation: () => '' });
   protected readonly actionError = linkedSignal({ source: this.pageNumber, computation: () => '' });
 
-  protected readonly model = signal({ name: '' });
+  protected readonly model = signal({ name: '', description: '' });
   protected readonly form = form(this.model, (path) => {
     required(path.name, { message: 'Give the team a name.' });
     validate(path.name, ({ value }) =>
@@ -211,6 +215,9 @@ export class TeamList {
         : undefined,
     );
     maxLength(path.name, NAME_MAX, { message: `Keep the name to ${NAME_MAX} characters.` });
+    maxLength(path.description, DESCRIPTION_MAX, {
+      message: `Keep the description to ${DESCRIPTION_MAX} characters.`,
+    });
   });
   protected readonly creating = signal(false);
 
@@ -229,7 +236,12 @@ export class TeamList {
     this.creating.set(true);
     try {
       await submit(this.form, async () => {
-        const request: CreateTeamRequest = { name: this.model().name.trim() };
+        const description = this.model().description.trim();
+        // A blank description is left out, as the API treats it as none anyway.
+        const request: CreateTeamRequest = {
+          name: this.model().name.trim(),
+          ...(description ? { description } : {}),
+        };
         try {
           await firstValueFrom(this.api.post<Team>('/api/teams', request));
         } catch (caught) {
@@ -239,7 +251,7 @@ export class TeamList {
         if (this.model().name.trim() === request.name) {
           // Focus first: leaving the emptied input later would call the empty name an error.
           this.heading().nativeElement.focus();
-          this.form().reset({ name: '' });
+          this.form().reset({ name: '', description: '' });
         }
         this.notice.set(`${request.name} is ready. You lead it.`);
         this.markStale();
@@ -342,7 +354,10 @@ export class TeamList {
   }
 
   private fail(error: ApiError) {
-    const { errors, unmapped } = mapServerErrors({ name: this.form.name }, error.fieldErrors);
+    const { errors, unmapped } = mapServerErrors(
+      { name: this.form.name, description: this.form.description },
+      error.fieldErrors,
+    );
     if (unmapped.length > 0) {
       this.actionError.set(unmapped.join(' '));
     } else if (errors.length === 0) {

@@ -104,6 +104,13 @@ export interface Team {
 /** `POST /api/teams`. */
 export interface CreateTeamRequest {
   name: string;
+  /** Leave it out rather than send it empty. */
+  description?: string;
+}
+
+/** `PATCH /api/teams/{id}`. A blank or missing description clears it. */
+export interface UpdateTeamRequest {
+  description: string;
 }
 
 /** `POST /api/teams/{id}/invite`. The token is never shown again. */
