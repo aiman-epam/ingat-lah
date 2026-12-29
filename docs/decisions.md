@@ -594,7 +594,7 @@ one extra trigger line, and was deleted afterwards):
 - Attempt 1 broken on purpose (a directory that does not exist): the error showed, the 45 s wait ran, attempt 2 passed, attempt 3 was
   skipped, and the job succeeded (66 s).
 
-**Known limits.** GitHub disables scheduled workflows in a public repository after 60 days without repository activity, as far as I know. The
+**Known limits.** If the teams request fails, the badge reads "Team". GitHub disables scheduled workflows in a public repository after 60 days without repository activity, as far as I know. The
 push and manual triggers are unaffected. If all three attempts fail, the job still fails, which is the intent.
 
 **What the first run on `main` showed (2026-12-14).** The run triggered by the merge of this very change failed: Maven Central
@@ -1890,9 +1890,9 @@ Not covered: password reset and changing an email (out of scope in the issue); d
 | Team name | A second `GET /api/teams?size=100`, only when a row on the page has a `teamId`. A team that is not in the answer shows "Team" | The task has only `teamId`, and the API was out of scope for this issue | Add `teamName` to `TaskResponse`: a backend change, and it is needed by the board too, so it may come later |
 | Empty text | One text for each chip | "Nothing finished yet" is wrong for Team when personal tasks exist | One text |
 
-**Known limits.** A user in more than 100 teams sees "Team" on the rest. The team lookup is a second request. The chip is not a link, so it cannot be opened in a new tab.
+**Known limits.** If the teams request fails, the badge reads "Team". A user in more than 100 teams sees "Team" on the rest. The team lookup is a second request. The chip is not a link, so it cannot be opened in a new tab.
 
-**How it is tested.** Vitest with `HttpTestingController`. Broken on purpose: the page reset on a chip (the URL test failed), the badge shown on every row (the badge test failed), and `scope` left out of the request (18 tests failed, since every request is matched on its params). Not run in a browser yet.
+**How it is tested.** Vitest with `HttpTestingController`. Broken on purpose: the page reset on a chip (the URL test failed), the badge shown on every row (the badge test failed), and `scope` left out of the request (18 tests failed, since every request is matched on its params). Review fixes: a failed teams request (broken: the list crashed) and a refetch of the teams on every page (broken: the test failed). Not run in a browser yet.
 
 ## Working agreements (2026-12-15)
 

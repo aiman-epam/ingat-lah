@@ -183,6 +183,35 @@ describe('TaskHistory', () => {
       expect(rows()[1].querySelector('[data-testid="reopen"]')).not.toBeNull();
     });
 
+    it('still lists the rows with a plain "Team" badge when the teams cannot load', async () => {
+      const { harness, http, request, rows } = await setup();
+      request().flush(success(aPage([aDoneTask({ teamId: 'team-1' })])));
+      await settle(harness);
+      http
+        .expectOne((r) => r.url === '/api/teams')
+        .flush(failure('Boom'), { status: 500, statusText: 'Server Error' });
+      await settle(harness);
+
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].querySelector('[data-testid="team-badge"]')!.textContent).toContain('Team');
+    });
+
+    it('does not ask for the teams again on a new page', async () => {
+      const { harness, http, request, click } = await setup();
+      const page = success(
+        aPage([aDoneTask({ teamId: 'team-1' })], { totalElements: 21, totalPages: 2 }),
+      );
+      request().flush(page);
+      await settle(harness);
+      http.expectOne((r) => r.url === '/api/teams').flush(success({ content: [] }));
+      await settle(harness);
+
+      await click('next');
+      request({ ...DEFAULTS, page: '1' }).flush(page);
+      await settle(harness);
+      // afterEach verify() fails on a second /api/teams request.
+    });
+
     it('does not ask for teams when no row belongs to one', async () => {
       const { harness, request } = await setup();
       request().flush(success(aPage([aDoneTask()])));

@@ -185,9 +185,16 @@ export class TaskHistory {
     stream: ({ params }) => this.api.get<Page<Task>>('/api/tasks/history', params),
   });
 
+  /** Once a team row has been seen it stays true, so a new page does not ask for the teams again. */
+  private readonly hasTeamRows = linkedSignal<Page<Task> | undefined, boolean>({
+    source: () => (this.tasks.hasValue() ? this.tasks.value() : undefined),
+    computation: (page, previous) =>
+      page ? page.content.some((t) => t.teamId) || !!previous?.value : (previous?.value ?? false),
+  });
+
   /** Team names, asked for only once a row on the page belongs to a team. */
   private readonly teams = rxResource({
-    params: () => (this.tasks.value()?.content.some((t) => t.teamId) ? true : undefined),
+    params: () => (this.hasTeamRows() ? true : undefined),
     stream: () => this.api.get<Page<Team>>('/api/teams', { size: 100 }),
   });
   protected readonly announcement = announcement(this.tasks, 'history');
@@ -223,7 +230,10 @@ export class TaskHistory {
   }
 
   protected teamName(teamId: string): string {
-    return this.teams.value()?.content.find((t) => t.id === teamId)?.name ?? 'Team';
+    return (
+      (this.teams.hasValue() ? this.teams.value() : undefined)?.content.find((t) => t.id === teamId)
+        ?.name ?? 'Team'
+    );
   }
 
   protected finishedAt(task: Task): string {
