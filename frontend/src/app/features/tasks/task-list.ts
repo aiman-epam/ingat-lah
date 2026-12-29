@@ -16,12 +16,11 @@ import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, Page, Task, TaskPriority, TaskStatus } from '../../core/api/api-types';
 import { announcement } from '../../shared/announcement';
-import { formatDay, isOverdue } from './dates';
-import { Session } from '../../core/session/session';
+import { isOverdue } from './dates';
 import {
   PRIORITIES,
   PRIORITY_LABELS,
-  STATUSES,
+  LIST_STATUSES,
   STATUS_LABELS,
   TaskQuery,
   hasFilters,
@@ -35,7 +34,9 @@ import { Pager } from '../../shared/pager';
 import { reloadAfterChange } from '../../shared/reload-after-change';
 import { statusChanger } from './status-changer';
 import { TaskChange, TaskChanges } from './task-changes';
+import { TaskDetails } from './task-details';
 import { TaskRow } from './task-row';
+import { RowPopover } from '../../shared/row-popover';
 
 interface QuickAction {
   /** The `data-testid` of its button. */
@@ -50,12 +51,7 @@ const DONE_ACTION: QuickAction = {
   status: 'DONE',
   message: 'Done! One less thing for the 2 MB brain.',
 };
-const REVIEW_ACTION: QuickAction = {
-  id: 'review',
-  label: 'Review',
-  status: 'IN_REVIEW',
-  message: 'Sent for review. Fresh eyes incoming.',
-};
+/** The page shows personal tasks that are not done, so there is no review and no reopen here. */
 const QUICK_ACTIONS: Record<TaskStatus, readonly QuickAction[]> = {
   TODO: [
     {
@@ -67,21 +63,9 @@ const QUICK_ACTIONS: Record<TaskStatus, readonly QuickAction[]> = {
     DONE_ACTION,
   ],
   IN_PROGRESS: [DONE_ACTION],
-  IN_REVIEW: [
-    { id: 'back', label: 'Back to work', status: 'IN_PROGRESS', message: 'Back to work it goes.' },
-    DONE_ACTION,
-  ],
-  DONE: [
-    {
-      id: 'reopen',
-      label: 'Reopen',
-      status: 'TODO',
-      message: 'Reopened. It came back for a sequel.',
-    },
-  ],
+  IN_REVIEW: [],
+  DONE: [],
 };
-/** A team task in progress can go to review. A personal one cannot: the API refuses it. */
-const TEAM_IN_PROGRESS_ACTIONS: readonly QuickAction[] = [REVIEW_ACTION, DONE_ACTION];
 const SORT_OPTIONS = [
   { value: 'createdAt,desc', label: 'Newest first' },
   { value: 'createdAt,asc', label: 'Oldest first' },
@@ -90,15 +74,23 @@ const SORT_OPTIONS = [
   { value: 'priority,desc', label: 'Priority, high first' },
   { value: 'priority,asc', label: 'Priority, low first' },
   { value: 'status,asc', label: 'Status, to do first' },
-  { value: 'status,desc', label: 'Status, done first' },
-  { value: 'completedAt,desc', label: 'Finished last' },
+  { value: 'status,desc', label: 'Status, in progress first' },
   { value: 'title,asc', label: 'Title, A to Z' },
   { value: 'title,desc', label: 'Title, Z to A' },
 ];
 
 @Component({
   selector: 'app-task-list',
-  imports: [RouterLink, RouterOutlet, DeleteTask, LoadError, Pager, TaskRow],
+  imports: [
+    RouterLink,
+    RouterOutlet,
+    DeleteTask,
+    LoadError,
+    Pager,
+    RowPopover,
+    TaskDetails,
+    TaskRow,
+  ],
   providers: [TaskChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -203,33 +195,15 @@ const SORT_OPTIONS = [
           <ul class="divide-y divide-slate-200 rounded border border-slate-200 bg-white">
             @for (task of page.content; track task.id) {
               <li app-task-row [task]="task">
-                <span class="text-sm text-slate-700" data-testid="status">{{
-                  statusLabels[task.status]
-                }}</span>
-                @if (task.dueDate) {
-                  <span
-                    class="text-sm"
-                    [class]="isOverdue(task) ? 'font-semibold text-red-700' : 'text-slate-600'"
-                    [attr.data-overdue]="isOverdue(task)"
-                    data-testid="due"
-                    >{{ isOverdue(task) ? 'Overdue: ' : 'Due ' }}{{ day(task.dueDate) }}</span
-                  >
-                }
-                @if (showOwner(task)) {
-                  <span class="text-sm text-slate-600" data-testid="owner"
-                    >Owner: {{ task.owner.fullName }}</span
-                  >
-                }
-                @if (task.assignee && showAssignee(task)) {
-                  <span class="text-sm text-slate-600" data-testid="assignee"
-                    >Assigned to: {{ task.assignee.fullName }}</span
-                  >
-                }
-                <span class="flex basis-full flex-wrap gap-2 text-sm sm:basis-auto">
+                <app-row-popover [label]="'Details: ' + task.title" [dot]="isOverdue(task)">
+                  <app-task-details [task]="task" />
+                </app-row-popover>
+                <app-row-popover [label]="'Actions: ' + task.title" kind="menu">
                   @for (action of actionsFor(task); track action.id) {
                     <button
                       type="button"
-                      class="btn-small"
+                      class="btn-small text-left"
+                      role="menuitem"
                       [attr.data-testid]="action.id"
                       [attr.aria-label]="action.label + ': ' + task.title"
                       [attr.aria-disabled]="busy().has(task.id)"
@@ -240,6 +214,7 @@ const SORT_OPTIONS = [
                   }
                   <a
                     class="btn-small"
+                    role="menuitem"
                     [routerLink]="['/tasks', task.id, 'edit']"
                     queryParamsHandling="preserve"
                     [attr.aria-label]="'Edit: ' + task.title"
@@ -248,14 +223,15 @@ const SORT_OPTIONS = [
                   >
                   <button
                     type="button"
-                    class="btn-small text-red-700"
+                    class="btn-small text-left text-red-700"
+                    role="menuitem"
                     [attr.aria-label]="'Delete: ' + task.title"
                     data-testid="delete"
                     (click)="askToDelete(task)"
                   >
                     Delete
                   </button>
-                </span>
+                </app-row-popover>
               </li>
             }
           </ul>
@@ -280,11 +256,10 @@ export class TaskList {
 
   private readonly api = inject(ApiClient);
   private readonly router = inject(Router);
-  private readonly session = inject(Session);
   private readonly injector = inject(Injector);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
-  protected readonly statuses = STATUSES;
+  protected readonly statuses = LIST_STATUSES;
   protected readonly priorities = PRIORITIES;
   protected readonly sortOptions = SORT_OPTIONS;
   protected readonly statusLabels = STATUS_LABELS;
@@ -361,7 +336,7 @@ export class TaskList {
   }
 
   protected asStatus(event: Event): TaskStatus | undefined {
-    return STATUSES.find((s) => s === this.value(event));
+    return LIST_STATUSES.find((s) => s === this.value(event));
   }
 
   protected asPriority(event: Event): TaskPriority | undefined {
@@ -369,25 +344,11 @@ export class TaskList {
   }
 
   protected actionsFor(task: Task): readonly QuickAction[] {
-    return task.status === 'IN_PROGRESS' && task.teamId
-      ? TEAM_IN_PROGRESS_ACTIONS
-      : QUICK_ACTIONS[task.status];
-  }
-
-  protected day(date: string): string {
-    return formatDay(date);
+    return QUICK_ACTIONS[task.status];
   }
 
   protected isOverdue(task: Task): boolean {
     return isOverdue(task);
-  }
-
-  protected showOwner(task: Task): boolean {
-    return task.owner.id !== this.session.user()?.id;
-  }
-
-  protected showAssignee(task: Task): boolean {
-    return task.assignee !== null && task.assignee.id !== this.session.user()?.id;
   }
 
   private changed(change: TaskChange): void {

@@ -91,11 +91,11 @@ describe('TaskList', () => {
       listRequest(http, DEFAULTS).flush(success(aPage([aTask()])));
       await settle(harness);
 
-      select(el, 'status', 'DONE');
+      select(el, 'status', 'IN_PROGRESS');
       await settle(harness);
 
-      expect(router.url).toBe('/tasks?status=DONE');
-      listRequest(http, { ...DEFAULTS, status: 'DONE' }).flush(success(aPage([])));
+      expect(router.url).toBe('/tasks?status=IN_PROGRESS');
+      listRequest(http, { ...DEFAULTS, status: 'IN_PROGRESS' }).flush(success(aPage([])));
       await settle(harness);
     });
 
@@ -228,8 +228,8 @@ describe('TaskList', () => {
     });
 
     it('says nothing matches when a filter is on, and clears it', async () => {
-      const { harness, http, el, router } = await setup('/tasks?status=DONE');
-      listRequest(http, { ...DEFAULTS, status: 'DONE' }).flush(success(aPage([])));
+      const { harness, http, el, router } = await setup('/tasks?status=IN_PROGRESS');
+      listRequest(http, { ...DEFAULTS, status: 'IN_PROGRESS' }).flush(success(aPage([])));
       await settle(harness);
 
       const text = el.querySelector('[data-testid="empty"]')!.textContent!;
@@ -245,7 +245,45 @@ describe('TaskList', () => {
   });
 
   describe('rows', () => {
-    it('highlights an overdue task that is not done', async () => {
+    it('shows only the title and two icon buttons, and keeps the details in the popover', async () => {
+      const { harness, http, el } = await setup();
+      listRequest(http, DEFAULTS).flush(
+        success(aPage([aTask({ title: 'Fix login', dueDate: '2026-12-31', priority: 'HIGH' })])),
+      );
+      await settle(harness);
+
+      const [row] = rows(el);
+      const visible = Array.from(row.children).filter((child) => !child.hasAttribute('hidden'));
+      expect(row.querySelector('[data-testid="details"]')!.getAttribute('aria-label')).toBe(
+        'Details: Fix login',
+      );
+      expect(row.querySelector('[data-testid="actions"]')!.getAttribute('aria-label')).toBe(
+        'Actions: Fix login',
+      );
+      expect(row.querySelectorAll('button.btn-icon')).toHaveLength(2);
+      expect(visible).toHaveLength(3);
+      expect(row.querySelector('[data-testid="popover"]')!.hasAttribute('hidden')).toBe(true);
+    });
+
+    it('puts the status, priority and due date in the details box', async () => {
+      const { harness, http, el } = await setup();
+      listRequest(http, DEFAULTS).flush(
+        success(aPage([aTask({ dueDate: '2026-12-31', priority: 'HIGH', status: 'IN_PROGRESS' })])),
+      );
+      await settle(harness);
+
+      const trigger = el.querySelector<HTMLButtonElement>('[data-testid="details"]')!;
+      trigger.click();
+      await settle(harness);
+
+      const box = el.querySelector('[data-testid="popover"]')!;
+      expect(box.hasAttribute('hidden')).toBe(false);
+      expect(box.querySelector('[data-testid="status"]')!.textContent).toContain('In progress');
+      expect(box.querySelector('[data-testid="priority"]')!.textContent).toContain('High');
+      expect(box.querySelector('[data-testid="due"]')!.textContent).toContain('Dec 31, 2026');
+    });
+
+    it('marks an overdue task with a red dot and a red due date, and others not', async () => {
       const { harness, http, el } = await setup();
       listRequest(http, DEFAULTS).flush(
         success(
@@ -258,40 +296,29 @@ describe('TaskList', () => {
       );
       await settle(harness);
 
+      const dots = rows(el).map((r) => r.querySelector('[data-testid="overdue-dot"]') !== null);
       const overdue = Array.from(el.querySelectorAll('[data-testid="due"]')).map((d) =>
         d.getAttribute('data-overdue'),
       );
+      expect(dots).toEqual([true, false, false]);
       expect(overdue).toEqual(['true', 'false', 'false']);
     });
 
-    it('shows a due date as the same calendar day', async () => {
+    it('has no Done choice in the status filter', async () => {
       const { harness, http, el } = await setup();
-      listRequest(http, DEFAULTS).flush(success(aPage([aTask({ dueDate: '2026-12-31' })])));
+      listRequest(http, DEFAULTS).flush(success(aPage([aTask()])));
       await settle(harness);
 
-      expect(el.querySelector('[data-testid="due"]')!.textContent).toContain('Dec 31, 2026');
+      const values = Array.from(el.querySelectorAll<HTMLOptionElement>('#status option')).map(
+        (o) => o.value,
+      );
+      expect(values).toEqual(['', 'TODO', 'IN_PROGRESS']);
     });
 
-    it('shows the owner and assignee only when they are someone else', async () => {
-      const other = { id: 'other', fullName: 'Siti Aminah' };
-      const { harness, http, el } = await setup();
-      listRequest(http, DEFAULTS).flush(
-        success(
-          aPage([
-            aTask({ id: 'mine', assignee: { id: aUser.id, fullName: aUser.fullName } }),
-            aTask({ id: 'theirs', owner: other, assignee: other, teamId: 't' }),
-          ]),
-        ),
-      );
+    it('ignores status=DONE in the URL', async () => {
+      const { harness, http } = await setup('/tasks?status=DONE');
+      listRequest(http, DEFAULTS).flush(success(aPage([])));
       await settle(harness);
-
-      const [mine, theirs] = rows(el);
-      expect(mine.querySelector('[data-testid="owner"]')).toBeNull();
-      expect(mine.querySelector('[data-testid="assignee"]')).toBeNull();
-      expect(theirs.querySelector('[data-testid="owner"]')!.textContent).toContain('Siti Aminah');
-      expect(theirs.querySelector('[data-testid="assignee"]')!.textContent).toContain(
-        'Siti Aminah',
-      );
     });
   });
 });

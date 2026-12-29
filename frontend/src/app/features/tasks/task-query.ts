@@ -4,6 +4,8 @@ import { PAGE_SIZE, parsePage } from '../../shared/paging';
 export const STATUSES: readonly TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 /** What a personal task can be: review needs a team. */
 export const PERSONAL_STATUSES = STATUSES.filter((s) => s !== 'IN_REVIEW');
+/** What the task page can show: finished tasks are in the history, and review is for teams. */
+export const LIST_STATUSES = PERSONAL_STATUSES.filter((s) => s !== 'DONE');
 export const PRIORITIES: readonly TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH'];
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   TODO: 'To do',
@@ -49,7 +51,7 @@ export function parseQuery(raw: {
   page?: string;
 }): TaskQuery {
   return {
-    status: STATUSES.find((s) => s === raw.status),
+    status: LIST_STATUSES.find((s) => s === raw.status),
     priority: PRIORITIES.find((p) => p === raw.priority),
     sort: validSort(raw.sort, SORT_FIELDS) ? raw.sort : DEFAULT_SORT,
     page: parsePage(raw.page),
