@@ -1968,3 +1968,16 @@ Decisions made in conversation that no slice entry covers.
 | #50 puts the invite code after `#` (`/join#<code>`), not in the path | The token must not reach server logs, and a browser does not send the part after `#` |
 | In review is for team tasks only, and a personal task refuses it (#95) | The owner decided it. The board is a teams feature |
 | #95 (BE 7.4) is built just before FE 8.0 (#50) | The owner decided it. The team board needs the status first |
+
+## Working agreements (2026-12-29)
+
+Decisions made in conversation after FE 6.1 was in review. They change the plan of BE 4.1 and FE 6.1 and add five slices (#135 to #139).
+
+| Decision | Reason |
+|---|---|
+| The task page shows personal tasks that are not done. Team tasks are on the board only, and done tasks are in the history (#135) | The owner decided it. The page is for work still to do, and the board is where a team works |
+| The history keeps finished personal and team tasks. A personal row has Reopen and Delete, a team row has no action (#136) | A team task's state is changed on the board, with its timeline and its permissions. A reassigned task is not yours any more. Delete of a team task is for its owner and the leader only |
+| A row has a pencil menu for actions and an info icon for details, in place of side-by-side buttons and spans (#136) | The owner found the rows crowded. An overdue task keeps a red dot on the info icon, so it is not missed |
+| A team has an optional description, and the leader changes it (#137, #139) | The dashboard has a card for it. The owner chose "can be empty" |
+| The board gets a dashboard before it: `/teams/:id` is the dashboard and `/teams/:id/board` the board. The donut uses four requests with `size=1`, not a new endpoint (#138) | The owner chose the four requests: the volume is small and it needs no backend work |
+| The new order is #135, #136, #137, #138, #139, then #130 and #18 | The owner approved it on 2026-12-29 |
